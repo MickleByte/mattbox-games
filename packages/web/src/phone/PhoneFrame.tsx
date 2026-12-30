@@ -1,6 +1,7 @@
 import type { PublicPlayer } from '@mattbox/game';
 import type { ReactNode } from 'react';
 import { Art, monsterArt } from '../Art';
+import { Fit } from '../Fit';
 
 type Props = {
   title: string;
@@ -22,7 +23,11 @@ export function PhoneFrame({ title, me, corner, children }: Props) {
             <span>{corner}</span>
           </header>
         )}
-        <h1 className={`marquee ${title.length > 24 ? 'marquee-small' : ''}`}>{title}</h1>
+        <h1 className="marquee">
+          <Fit max={title.length > 24 ? 30 : 40} className="marquee-text">
+            {title}
+          </Fit>
+        </h1>
         {children}
       </div>
     </main>

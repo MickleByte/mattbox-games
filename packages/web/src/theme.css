@@ -81,12 +81,16 @@ button:disabled {
   color: var(--marquee-ink);
   font: 400 2.5rem / 1.14 var(--display);
   text-align: center;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
 }
 
-.marquee-small {
-  font-size: 1.9rem;
+.marquee-text {
+  display: grid;
+  align-content: center;
+  height: 100%;
+  /* Room for this font's tall letters, which would otherwise count as not fitting. */
+  padding: 0.25em 0;
+  margin: -0.25em 0;
+  text-wrap: balance;
 }
 
 .toast {
