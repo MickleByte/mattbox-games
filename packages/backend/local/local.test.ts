@@ -67,3 +67,14 @@ test('a save based on an old version is refused', async () => {
   expect(await store.saveRoom({ room, version: 2 }, 1, 1000)).toBe(false);
   expect(await store.loadRoom('KVTR', 1000)).toEqual({ room, version: 2 });
 });
+
+test('a malformed connection ID is refused, and the server carries on', async () => {
+  const url = `http://localhost:${gateway.port}`;
+  const bad = await fetch(`${url}/@connections/%E0%A4%A`, { method: 'POST', body: '{}' });
+  expect(bad.status).toBe(400);
+  expect((await fetch(`${url}/health`)).status).toBe(200);
+});
+
+test('only this computer can reach the gateway', () => {
+  expect(['127.0.0.1', '::1']).toContain(gateway.address);
+});
