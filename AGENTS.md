@@ -29,10 +29,8 @@ Read [docs/scope.md](docs/scope.md) for the rules of the game and the architectu
 3. When everything passes locally, open a PR that says `Closes #<issue>` and lists how each acceptance criterion was met. CI runs the tests again, then deploys a temporary stack and tests that.
 4. An OpenAI model reviews the PR. The author fixes or answers every comment, then agrees. See [docs/review.md](docs/review.md).
 5. The PR merges itself when CI is green and the author and reviewer both agree on the latest commit. One PR merges at a time, up to date with `main`.
-6. The merge deploys to prod, and the same smoke and E2E tests run there. A failure rolls prod back.
+6. The merge deploys to prod, and the same smoke and E2E tests run there. A failure rolls prod back. See [docs/deploys.md](docs/deploys.md).
 7. After three failed review rounds, label the PR `needs-human` and stop.
-
-Steps 3 to 6 come into force as issues 3 to 6 land.
 
 ## Rules
 

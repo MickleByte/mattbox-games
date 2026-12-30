@@ -1,0 +1,73 @@
+name: Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Never cancels a run, because that could leave a stack half-deployed. Only the newest one waits.
+concurrency:
+  group: preview-${{ github.event.pull_request.number || 'sweep' }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-and-test.yml
+    with:
+      stage: pr-${{ github.event.pull_request.number }}
+      environment: preview
+      ref: ${{ github.sha }}
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+
+  # Runs when a pull request closes, and every hour in case that was missed.
+  sweep:
+    if: >-
+      github.event_name != 'pull_request' || (github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: preview
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # CDK reads this folder even when deleting, but does not mind it being empty.
+      - run: mkdir -p packages/web/dist
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-west-2
+      - name: Delete the stacks of closed pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stacks=$(aws cloudformation describe-stacks --output text \
+            --query "Stacks[?starts_with(StackName, 'mattbox-pr-')].[StackName]")
+          failed=0
+          for stack in $stacks; do
+            number=${stack#mattbox-pr-}
+            state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state) || { failed=1; continue; }
+            [ "$state" = closed ] || continue
+            npm run destroy -w @mattbox/infra -- -c "stage=pr-$number" || failed=1
+          done
+          exit "$failed"

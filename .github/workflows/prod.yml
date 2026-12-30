@@ -1,0 +1,101 @@
+name: Prod
+
+on:
+  push:
+    branches: [main]
+  # Picks up merges that a freeze held back, or that did not start a run themselves.
+  schedule:
+    - cron: "11,41 * * * *"
+  # Deploys the latest main again, even if it failed before.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: prod
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      last-good: ${{ steps.plan.outputs.last-good }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        run: node .github/prod/plan.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FROZEN: ${{ vars.DEPLOY_FREEZE }}
+          FORCED: ${{ github.event_name == 'workflow_dispatch' }}
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.release != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-and-test.yml
+    with:
+      stage: prod
+      environment: prod
+      ref: ${{ needs.plan.outputs.release }}
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+
+  rollback:
+    needs: [plan, release]
+    if: >-
+      always() && needs.plan.outputs.release != '' && needs.release.result != 'success' &&
+      needs.plan.outputs.last-good != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-and-test.yml
+    with:
+      stage: prod
+      environment: prod
+      ref: ${{ needs.plan.outputs.last-good }}
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+
+  record:
+    needs: [plan, release, rollback]
+    if: always() && needs.plan.outputs.release != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node .github/prod/record.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RELEASE: ${{ needs.plan.outputs.release }}
+          LAST_GOOD: ${{ needs.plan.outputs.last-good }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          ROLLBACK_RESULT: ${{ needs.rollback.result }}

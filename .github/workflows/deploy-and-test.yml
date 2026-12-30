@@ -1,0 +1,89 @@
+name: Deploy and test
+
+on:
+  workflow_call:
+    inputs:
+      stage:
+        description: prod, or pr-<number>
+        type: string
+        required: true
+      environment:
+        description: The GitHub environment AWS trusts for this stage
+        type: string
+        required: true
+      ref:
+        type: string
+        required: true
+    secrets:
+      AWS_ROLE_ARN:
+        required: true
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    # The URL shows up on the pull request as "View deployment".
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.deploy.outputs.url }}
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # After the install and build, so that neither ever holds AWS credentials.
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-west-2
+      - id: deploy
+        env:
+          STAGE: ${{ inputs.stage }}
+        run: |
+          npm run deploy -w @mattbox/infra -- -c "stage=$STAGE" --outputs-file "$RUNNER_TEMP/outputs.json"
+          url=$(jq -er '.[].SiteUrl' "$RUNNER_TEMP/outputs.json")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "$STAGE is at $url" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      BASE_URL: ${{ needs.deploy.outputs.url }}
+    steps:
+      # Without a URL the tests would quietly run against the local stack instead.
+      - run: test -n "$BASE_URL"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run smoke
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ inputs.stage }}-${{ inputs.ref }}
+          path: packages/e2e/playwright-report
+          retention-days: 3

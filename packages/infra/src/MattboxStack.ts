@@ -30,11 +30,19 @@ const LOG_RETENTION = RetentionDays.THREE_DAYS;
 const WS_STAGE = 'live';
 const BUCKET_EMPTIER = 'Custom::S3AutoDeleteObjectsCustomResourceProvider';
 
-export type MattboxStackProps = StackProps & { webDist: string };
+export type MattboxStackProps = StackProps & {
+  webDist: string;
+  /** Holds on to the database even if the stack is deleted. */
+  keepData?: boolean;
+};
 
-/** One complete copy of the game. Nothing in it costs money while idle, and all of it is disposable. */
+/** One complete copy of the game. Nothing in it costs money while idle. */
 export class MattboxStack extends Stack {
-  constructor(scope: Construct, id: string, { webDist, ...props }: MattboxStackProps) {
+  constructor(
+    scope: Construct,
+    id: string,
+    { webDist, keepData = false, ...props }: MattboxStackProps,
+  ) {
     super(scope, id, props);
 
     const table = new TableV2(this, 'Table', {
@@ -42,7 +50,8 @@ export class MattboxStack extends Stack {
       sortKey: { name: 'sk', type: AttributeType.STRING },
       billing: Billing.onDemand(),
       timeToLiveAttribute: 'ttl',
-      removalPolicy: RemovalPolicy.DESTROY,
+      deletionProtection: keepData,
+      removalPolicy: keepData ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
 
     const backend = new NodejsFunction(this, 'Backend', {

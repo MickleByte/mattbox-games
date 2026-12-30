@@ -29,9 +29,10 @@ const FREE_WHEN_IDLE = new Set([
 ]);
 
 let template: Template;
+let webDist: string;
 
 beforeAll(() => {
-  const webDist = mkdtempSync(join(tmpdir(), 'mattbox-web-'));
+  webDist = mkdtempSync(join(tmpdir(), 'mattbox-web-'));
   writeFileSync(join(webDist, 'index.html'), '<!doctype html>');
   const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
   template = Template.fromStack(new MattboxStack(app, 'mattbox-pr-1', { webDist }));
@@ -76,6 +77,16 @@ test('leaves nothing behind when it is destroyed', () => {
   );
   expect(usedLogGroups.sort()).toEqual(logGroups.map(([id]) => id).sort());
   for (const [, { Properties }] of logGroups) expect(Properties?.RetentionInDays).toBe(3);
+});
+
+test('keeps the database when prod is deleted by mistake', () => {
+  const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
+  const prod = new MattboxStack(app, 'mattbox-prod', { webDist, keepData: true });
+  Template.fromStack(prod).hasResource('AWS::DynamoDB::GlobalTable', {
+    DeletionPolicy: 'Retain',
+    UpdateReplacePolicy: 'Retain',
+    Properties: { Replicas: [Match.objectLike({ DeletionProtectionEnabled: true })] },
+  });
 });
 
 test('limits how fast the backend can be called', () => {
