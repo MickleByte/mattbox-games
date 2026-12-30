@@ -1,14 +1,14 @@
 /** Gathers what the reviewer needs into .review/, using only text from people we trust. */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { api, type Comment, env } from './github.ts';
+import { api, apiList, type Comment, env } from './github.ts';
 
 const owner = env('REPO').split('/')[0];
 const trusted = new Set([owner, 'github-actions[bot]']);
 const pr = await api<{ title: string; body: string | null; base: { sha: string } }>(
   `pulls/${env('PR')}`,
 );
-const comments = await api<Comment[]>(`issues/${env('PR')}/comments?per_page=100`);
+const comments = await apiList<Comment>(`issues/${env('PR')}/comments`);
 
 const issues: string[] = [];
 for (const [, number] of (pr.body ?? '').matchAll(/\b(?:closes|part of) #(\d+)/gi)) {

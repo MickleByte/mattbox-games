@@ -1,12 +1,12 @@
 /** Re-runs reviews that could not happen, for example because of a spending limit. */
-import { api } from './github.ts';
+import { api, apiList } from './github.ts';
 
 const MAX_ATTEMPTS = 12;
 
 type Issue = { number: number; pull_request?: object };
 type Run = { id: number; status: string; run_attempt: number; display_title: string };
 
-for (const issue of await api<Issue[]>('issues?labels=review-retry&state=open')) {
+for (const issue of await apiList<Issue>('issues?labels=review-retry&state=open')) {
   if (!issue.pull_request) continue;
   const { head } = await api<{ head: { sha: string } }>(`pulls/${issue.number}`);
   const { workflow_runs: runs } = await api<{ workflow_runs: Run[] }>(
