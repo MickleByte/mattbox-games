@@ -21,3 +21,14 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   const text = await response.text();
   return (text ? JSON.parse(text) : null) as T;
 }
+
+/** Fetches every page of a list. */
+export async function apiList<T>(path: string): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; ; page++) {
+    const join = path.includes('?') ? '&' : '?';
+    const items = await api<T[]>(`${path}${join}per_page=100&page=${page}`);
+    all.push(...items);
+    if (items.length < 100) return all;
+  }
+}
