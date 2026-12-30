@@ -149,11 +149,13 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     connectionId: string,
     change: (room: Room, member: Member, context: Context) => Room,
   ): Promise<void> {
+    // Read once, so that an answer which arrived in time is not late because saving took a retry.
+    const context = { now: now(), randomInt };
     const code = await store.roomCodeFor(connectionId);
     if (!code) throw new Refusal('lost-seat');
     let changed = false;
     const stored = await changeRoom(code, (room) => {
-      const next = change(room, requireMember(room, connectionId), { now: now(), randomInt });
+      const next = change(room, requireMember(room, connectionId), context);
       changed = next !== room;
       return next;
     });

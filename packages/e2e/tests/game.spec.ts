@@ -18,8 +18,13 @@ async function answerRound(phones: Page[], round: number) {
   );
 }
 
-/** With three players there is one voter per matchup. They pick A. */
-async function playMatchup(tv: Page, phones: Page[], corner: string, scores: Map<string, number>) {
+/** With three players there is one voter per matchup. They pick A, so A gets every point. */
+async function playMatchup(
+  tv: Page,
+  phones: Page[],
+  { corner, round }: { corner: string; round: number },
+  scores: Map<string, number>,
+) {
   await expect(tv.getByText(corner, { exact: true })).toBeVisible();
   await expect(tv.getByText('0 of 1 votes in')).toBeVisible();
   const isVoting = await Promise.all(
@@ -35,9 +40,13 @@ async function playMatchup(tv: Page, phones: Page[], corner: string, scores: Map
 
   const pills = tv.getByTestId('points');
   await expect(pills).toHaveCount(2);
-  for (const pill of await pills.allInnerTexts()) {
+  // Worked out from the vote and the round, not read from the screen.
+  const expected = [1000 * round, 0];
+  for (const [i, pill] of (await pills.allInnerTexts()).entries()) {
     const [, name = '', points = ''] = pill.match(/^(.+) \+([\d,]+)$/) ?? [];
-    scores.set(name, (scores.get(name) ?? 0) + Number(points.replace(',', '')));
+    const earned = expected[i] ?? 0;
+    expect(Number(points.replace(',', ''))).toBe(earned);
+    scores.set(name, (scores.get(name) ?? 0) + earned);
   }
 }
 
@@ -48,9 +57,12 @@ async function expectScoreboard(tv: Page, scores: Map<string, number>) {
   expect(totals).toEqual(Object.fromEntries(scores));
 }
 
-test('a complete game with three players, then another', async ({ openRoom }) => {
+test('a complete game with three players, then another with a latecomer', async ({
+  openRoom,
+  openPhone,
+}) => {
   test.setTimeout(90_000);
-  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya'], {
+  const { tv, phones, code } = await openRoom(['Jo', 'Dan', 'Priya'], {
     query: '?reveal=3&scoreboard=3',
   });
   await tv.getByRole('button', { name: 'Start the show' }).click();
@@ -59,7 +71,9 @@ test('a complete game with three players, then another', async ({ openRoom }) =>
   for (const round of [1, 2]) {
     await expect(tv.getByRole('heading', { name: 'Write your answers' })).toBeVisible();
     await answerRound(phones, round);
-    for (const number of [1, 2, 3]) await playMatchup(tv, phones, `${number} of 3`, scores);
+    for (const number of [1, 2, 3]) {
+      await playMatchup(tv, phones, { corner: `${number} of 3`, round }, scores);
+    }
     await expect(tv.getByRole('heading', { name: `Scores after round ${round}` })).toBeVisible();
     await expectScoreboard(tv, scores);
   }
@@ -82,8 +96,14 @@ test('a complete game with three players, then another', async ({ openRoom }) =>
 
   await tv.getByRole('button', { name: 'Play again' }).click();
   await expect(tv.getByText('3 of 8')).toBeVisible();
+  const late = await openPhone(`/?room=${code}`);
+  await late.getByLabel('Your name').fill('Theo');
+  await late.getByRole('button', { name: 'Join the show' }).click();
+  await expect(tv.getByText('4 of 8')).toBeVisible();
   await tv.getByRole('button', { name: 'Start the show' }).click();
-  for (const phone of phones) await expect(phone.getByLabel('Your answer')).toBeVisible();
+  for (const phone of [...phones, late]) {
+    await expect(phone.getByLabel('Your answer')).toBeVisible();
+  }
 });
 
 test('a player who does nothing does not hold up the show', async ({ openRoom }) => {
@@ -144,6 +164,8 @@ test('“Send it” stays on screen above an open keyboard, however long the pro
   await jo.getByLabel('Your answer').focus();
   await expect(jo.getByRole('button', { name: 'Send it' })).toBeInViewport({ ratio: 1 });
   await expect(jo.getByRole('heading')).toBeInViewport({ ratio: 1 });
+  await jo.getByLabel('Your answer').pressSequentially('Hello');
+  await expect(jo.getByText('5 of 45')).toBeInViewport({ ratio: 1 });
   const isCutOff = await jo
     .getByText(longest)
     .evaluate(
