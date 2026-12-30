@@ -1,4 +1,6 @@
 name: Review
+# review-retry finds the run by this name.
+run-name: "Review #${{ github.event.pull_request.number }}"
 
 on:
   pull_request:

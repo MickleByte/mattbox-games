@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
-/** Leave BASE_URL unset to start and test the local stack, or point it at a deployed one. */
-const deployedUrl = process.env.BASE_URL;
-const root = new URL('../..', import.meta.url).pathname;
+/** Leave BASE_URL unset or empty to start and test the local stack, or point it at a deployed one. */
+const deployedUrl = process.env.BASE_URL || undefined;
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const reuseExistingServer = !process.env.CI;
 
 export default defineConfig({
