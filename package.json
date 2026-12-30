@@ -14,11 +14,17 @@
     "typecheck": "npm run typecheck --workspaces && tsc -p .github/review",
     "test": "vitest run",
     "build": "npm run build --workspaces --if-present",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "dev": "concurrently -k -n backend,web npm:dev:backend npm:dev:web",
+    "dev:backend": "tsx watch packages/backend/local/server.ts",
+    "dev:web": "npm run dev -w @mattbox/web",
+    "e2e": "npm run e2e -w @mattbox/e2e --",
+    "smoke": "npm run smoke -w @mattbox/e2e --"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "@types/node": "^22.20.8",
+    "concurrently": "^10.1.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

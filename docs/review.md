@@ -1,14 +1,15 @@
 # Review and merge
 
-A PR merges when three checks pass on its latest commit.
+A PR merges when these checks pass on its latest commit.
 
 | Check           | Set by           | Means                                                                           |
 | --------------- | ---------------- | ------------------------------------------------------------------------------- |
 | `unit`          | `ci.yml`         | Lint, types, unit tests and build pass                                          |
+| `e2e-local`     | `ci.yml`         | Browser tests pass against the local stack                                      |
 | `review-openai` | `review.yml`     | The OpenAI reviewer found nothing blocking                                      |
 | `author-agrees` | The author agent | Every review comment is fixed or answered, and the author stands by this commit |
 
-A new push clears all three, because checks belong to one commit.
+A new push clears them all, because checks belong to one commit.
 
 ## For the author agent
 
@@ -35,7 +36,7 @@ In Settings > Branches, add a classic rule for `main`:
 
 - Require a pull request before merging, with 0 required approvals. Agents act as the repo owner, who cannot approve their own PR.
 - Require status checks to pass, and require branches to be up to date.
-- Required checks: `unit`, `review-openai`, `author-agrees`.
+- Required checks: `unit`, `e2e-local`, `review-openai`, `author-agrees`.
 - Do not allow bypassing the above settings.
 - Leave force pushes and deletions off.
 

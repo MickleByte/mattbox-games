@@ -8,9 +8,10 @@ Work is tracked in [issues](https://github.com/MickleByte/mattbox-games/issues).
 
 ```bash
 npm ci
-npm run check
-npm run dev --workspace @mattbox/web
+npm run dev
 ```
+
+`npm run dev` starts the whole game at http://localhost:5173, with an in-memory database.
 
 - [What we are building](docs/scope.md)
 - [How it should look](docs/design/README.md)

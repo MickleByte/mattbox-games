@@ -1,0 +1,41 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/** Leave BASE_URL unset to start and test the local stack, or point it at a deployed one. */
+const deployedUrl = process.env.BASE_URL;
+const root = new URL('../..', import.meta.url).pathname;
+const reuseExistingServer = !process.env.CI;
+
+export default defineConfig({
+  outputDir: 'test-results',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    ...devices['Desktop Chrome'],
+    baseURL: deployedUrl ?? 'http://localhost:5173',
+    trace: 'on-first-retry',
+  },
+  projects: [
+    { name: 'smoke', testDir: 'smoke' },
+    { name: 'e2e', testDir: 'tests' },
+  ],
+  ...(deployedUrl
+    ? {}
+    : {
+        webServer: [
+          {
+            command: 'npm run dev:backend',
+            cwd: root,
+            url: 'http://localhost:3001/health',
+            reuseExistingServer,
+          },
+          {
+            command: 'npm run dev:web',
+            cwd: root,
+            url: 'http://localhost:5173',
+            reuseExistingServer,
+          },
+        ],
+      }),
+});
