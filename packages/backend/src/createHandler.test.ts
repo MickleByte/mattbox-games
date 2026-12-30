@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { startTestBackend, type TestBackend, type TestScreen } from '../local/testBackend';
 
 let backend: TestBackend;
@@ -189,6 +189,27 @@ describe('playing', () => {
     const { phase } = tv.view();
     expect(phase).toMatchObject({ name: 'voting', number: 1, of: 8 });
     if (phase.name === 'voting') expect(phase.answers.every(Boolean)).toBe(true);
+  });
+
+  test('an answer that arrives in time counts, even if saving it runs past the deadline', async () => {
+    const { phones } = await started(['A', 'B', 'C']);
+    const [phone] = phones;
+    if (!phone) throw new Error('No phone');
+    const { phase, step } = phone.view();
+    if (phase.name !== 'answering') throw new Error('Not answering');
+    const before = backend.clock.now;
+    // Somebody else saves first, and the clock runs out before the second try.
+    const save = vi.spyOn(backend.store, 'saveRoom').mockImplementationOnce(async () => {
+      backend.clock.now += 10 * 60_000;
+      return false;
+    });
+    const prompt = phase.yours[0]?.index ?? -1;
+    await phone.send({ type: 'answer', step, prompt, text: 'Just in time' });
+    backend.clock.now = before;
+    expect(save).toHaveBeenCalledTimes(2);
+    save.mockRestore();
+    expect(phone.last('refused')).toBeUndefined();
+    expect(phone.view().phase).toMatchObject({ yours: [{ answered: true }, { answered: false }] });
   });
 
   test('when every screen reports that time is up, the show moves on once', async () => {

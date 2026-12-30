@@ -24,3 +24,9 @@ test('repeats old prompts, never one within a game, once everything has been use
 test('says so when there are too few prompts', () => {
   expect(() => dealDeck({ ...PACK, normal: ['One'] }, 3, [], seededRandom(1))).toThrow('Need 6');
 });
+
+test('never uses one prompt twice in a game, even if it is in both lists', () => {
+  const pack = { normal: PACK.normal.slice(0, 7), final: PACK.normal.slice(0, 1) };
+  const { rounds, final } = dealDeck(pack, 3, [], seededRandom(1));
+  expect(new Set([...rounds.flat(), final]).size).toBe(7);
+});

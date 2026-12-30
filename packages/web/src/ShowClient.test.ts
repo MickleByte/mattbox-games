@@ -152,6 +152,7 @@ const timed: RoomView['phase'] = {
 
 test('reports that time is up just after the clock reaches zero, for the phase it was showing', async () => {
   const { first } = await start();
+  first.receive({ type: 'seated', ...seat });
   first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase: timed } });
   vi.advanceTimersByTime(3_900);
   expect(first.sent).toEqual([]);
@@ -161,8 +162,30 @@ test('reports that time is up just after the clock reaches zero, for the phase i
 
 test('says nothing about time once the phase has moved on', async () => {
   const { first } = await start();
+  first.receive({ type: 'seated', ...seat });
   first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase: timed } });
   first.receive({ type: 'view', version: 2, view: { ...view('Jo'), step: 8 } });
   vi.advanceTimersByTime(10_000);
   expect(first.sent).toEqual([]);
+});
+
+test('after a drop, says nothing about time until it has its seat back', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  const playing = { ...view('Jo'), step: 7, phase: timed };
+  first.receive({ type: 'view', version: 1, view: playing });
+  first.close();
+  await vi.advanceTimersByTimeAsync(400);
+  const second = await socket(2);
+  second.open();
+  // Well past the old clock, but the backend has not found the seat yet.
+  await vi.advanceTimersByTimeAsync(8_000);
+  client.send({ type: 'answer', step: 7, prompt: 0, text: 'Too keen' });
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin']);
+  expect(client.getState().problem).toContain('reconnecting');
+
+  second.receive({ type: 'seated', ...seat });
+  second.receive({ type: 'view', version: 2, view: playing });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'time-up']);
 });

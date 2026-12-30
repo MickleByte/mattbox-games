@@ -16,6 +16,7 @@ const PONG_WITHIN_MS = 5_000;
 const PROBLEM_SHOWN_FOR_MS = 5_000;
 /** Spreads out the reports that time is up, which every screen sends. */
 const REPORT_SPREAD_MS = 400;
+const WITHOUT_A_SEAT = new Set<ClientMessage['type']>(['ping', 'create', 'join', 'rejoin']);
 const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
 
 /** Each deployment serves its own config.json, so one build works everywhere. */
@@ -31,6 +32,8 @@ export class ShowClient {
   private readonly listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private seat: SavedSeat | null = seats.forThisTab();
+  /** False until the backend has given this connection its seat. Playing before that is refused. */
+  private isSeated = false;
   private version = 0;
   private failures = 0;
   private attempt = 0;
@@ -74,6 +77,7 @@ export class ShowClient {
 
   private trySend(message: ClientMessage): boolean {
     if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    if (!this.isSeated && !WITHOUT_A_SEAT.has(message.type)) return false;
     this.socket.send(JSON.stringify(message));
     return true;
   }
@@ -113,6 +117,9 @@ export class ShowClient {
     if (attempt !== this.attempt) return;
     const socket = new WebSocket(url);
     this.socket = socket;
+    this.isSeated = false;
+    // The view that comes with the seat starts the clock again.
+    clearTimeout(this.timeUpTimer);
     // Events from a socket we have already given up on are ignored.
     const current = (handle: (event: MessageEvent) => void) => (event: Event) => {
       if (this.socket === socket) handle(event as MessageEvent);
@@ -137,6 +144,8 @@ export class ShowClient {
 
   private retry(): void {
     this.socket = null;
+    this.isSeated = false;
+    clearTimeout(this.timeUpTimer);
     clearTimeout(this.pongTimer);
     clearTimeout(this.retryTimer);
     if (this.state.connection === 'replaced') return;
@@ -171,6 +180,7 @@ export class ShowClient {
         if (this.seat?.token !== token) this.version = 0;
         this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
         seats.save(this.seat);
+        this.isSeated = true;
         return;
       }
       case 'view':
@@ -179,6 +189,8 @@ export class ShowClient {
       case 'refused':
         if (message.reason === 'lost-seat') {
           this.seat = null;
+          this.isSeated = false;
+          clearTimeout(this.timeUpTimer);
           seats.clear();
           this.update({ view: null });
         }

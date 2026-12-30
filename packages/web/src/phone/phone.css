@@ -120,6 +120,7 @@
 }
 
 .writing-form {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -147,9 +148,16 @@
  * The prompt gets a fixed box, and its text shrinks to suit.
  */
 .phone:has(textarea:focus) .awning,
-.phone:has(textarea:focus) .phone-bar,
-.phone:has(textarea:focus) .counter {
+.phone:has(textarea:focus) .phone-bar {
   display: none;
+}
+
+/* Beside the clock, where there is room for it. */
+.phone:has(textarea:focus) .counter {
+  position: absolute;
+  top: 0;
+  right: 64px;
+  line-height: 36px;
 }
 
 .phone:has(textarea:focus) .phone-body,
