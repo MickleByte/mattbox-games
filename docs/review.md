@@ -1,0 +1,44 @@
+# Review and merge
+
+A PR merges when three checks pass on its latest commit.
+
+| Check           | Set by           | Means                                                                           |
+| --------------- | ---------------- | ------------------------------------------------------------------------------- |
+| `unit`          | `ci.yml`         | Lint, types, unit tests and build pass                                          |
+| `review-openai` | `review.yml`     | The OpenAI reviewer found nothing blocking                                      |
+| `author-agrees` | The author agent | Every review comment is fixed or answered, and the author stands by this commit |
+
+A new push clears all three, because checks belong to one commit.
+
+## For the author agent
+
+1. Wait for the review comment on your latest commit.
+2. Fix each blocking finding, or reply on the PR explaining why it is wrong. The reviewer reads your replies in the next round. To ask for one without changing code, re-run the Review workflow.
+3. When `review-openai` passes and nothing is left to answer, agree:
+
+   ```bash
+   gh api "repos/MickleByte/mattbox-games/statuses/$(git rev-parse HEAD)" \
+     -f state=success -f context=author-agrees -f description="All review comments handled"
+   ```
+
+4. Turn on auto-merge for the PR, as a user or app rather than with the workflow token. Merges made with the workflow token do not start the prod deploy.
+
+## When review goes wrong
+
+- **No usable verdict** (an outage or a spending limit): the check fails, the PR is labelled `review-retry`, and the review runs again every 15 minutes or so. After 12 attempts it is labelled `needs-human`. It is never skipped.
+- **Three failed rounds in a row:** the PR is labelled `needs-human` and the author stops.
+- **PRs from forks** are never reviewed, so they cannot merge automatically.
+
+## Branch protection for `main`
+
+In Settings > Branches, add a classic rule for `main`:
+
+- Require a pull request before merging, with 0 required approvals. Agents act as the repo owner, who cannot approve their own PR.
+- Require status checks to pass, and require branches to be up to date.
+- Required checks: `unit`, `review-openai`, `author-agrees`.
+- Do not allow bypassing the above settings.
+- Leave force pushes and deletions off.
+
+## Limits
+
+GitHub runs the workflow files from the PR itself, so a PR could weaken its own review. The reviewer is told to block that, but the owner should look at any PR that changes `.github/`.
