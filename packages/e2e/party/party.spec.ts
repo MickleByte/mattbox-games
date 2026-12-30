@@ -43,8 +43,16 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
   };
   const scores = new Map(NAMES.map((name) => [name, 0]));
 
+  const award = (result: string, expected: number): string => {
+    const [, name = '', points = ''] = tidy(result).match(/^(.+) \+([\d,]+)$/) ?? [];
+    expect(NAMES).toContain(name);
+    expect(Number(points.replace(',', '')), result).toBe(expected);
+    scores.set(name, (scores.get(name) ?? 0) + expected);
+    return name;
+  };
+
   /** Watches a whole round of matchups on the TV, and returns every answer that was shown. */
-  async function playRound(voters: number[], matchups: number): Promise<string[]> {
+  async function playRound(round: number, voters: number[], matchups: number): Promise<string[]> {
     const shown: string[] = [];
     for (let number = 1; number <= matchups; number++) {
       await expect(tv.getByText(`${number} of ${matchups}`, { exact: true })).toBeVisible({
@@ -60,15 +68,20 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
         await choice.dblclick({ timeout: 2500 }).catch(() => {});
       });
       await Promise.all([...votes, expect(pills).toHaveCount(2, { timeout: 20_000 })]);
-      const authors: string[] = [];
-      for (const pill of await pills.allInnerTexts()) {
-        const [, name = '', points = ''] = tidy(pill).match(/^(.+) \+([\d,]+)$/) ?? [];
-        expect(NAMES).toContain(name);
-        authors.push(name);
-        scores.set(name, (scores.get(name) ?? 0) + Number(points.replace(',', '')));
-      }
+      const results = await pills.allInnerTexts();
+      const authors = results.map((result) => tidy(result).replace(/ \+[\d,]+$/, ''));
+      const isContest = !shown.slice(-2).includes('No answer');
+      // Worked out from who tapped what, so a vote that counts twice or not at all shows up here.
+      const cast = voters.filter((i) => !authors.includes(byName(i))).map((i) => i % 2);
+      results.forEach((result, side) => {
+        const won = cast.filter((choice) => choice === side).length;
+        const sweep = won === cast.length ? 250 : 0;
+        const contest = Math.round((won / cast.length) * 1000) + sweep;
+        const walkover = shown.at(side - 2) === 'No answer' ? 0 : 1000;
+        award(result, (isContest ? contest : walkover) * round);
+      });
       // Everyone but the two authors votes, exactly once. A missing answer means no vote at all.
-      if (!shown.slice(-2).includes('No answer')) {
+      if (isContest) {
         const labels = await tv
           .getByRole('img', { name: /’s vote$/ })
           .evaluateAll((all) => all.map((img) => img.getAttribute('alt')));
@@ -138,14 +151,19 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
   })();
   const wandered = phone(WANDERS_OFF);
   await wandered.close();
-  await expect(tv.getByText('Away', { exact: true })).toBeVisible();
+  // Somebody else is closing and reopening a tab at the same time, so look for this player.
+  const missing = tv
+    .getByRole('list', { name: 'Players' })
+    .getByRole('listitem')
+    .filter({ hasText: byName(WANDERS_OFF) });
+  await expect(missing.getByText('Away', { exact: true })).toBeVisible();
   await Promise.all([lastSecond, ...behaved, refreshed, closed, doubled]);
   // The TV drops out too, in the middle of the round.
   await tv.reload();
   await expect(tv.getByRole('heading', { name: 'Write your answers' })).toBeVisible();
 
   const present = NAMES.map((_, i) => i).filter((i) => i !== WANDERS_OFF);
-  const shown = await playRound(present, 8);
+  const shown = await playRound(1, present, 8);
   for (const text of sent) expect(shown).toContain(text);
   expect(sent).toHaveLength(14);
   await expectScoreboard(1);
@@ -161,7 +179,7 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
     }),
   );
   const everyone = NAMES.map((_, i) => i);
-  const second = await playRound(everyone, 8);
+  const second = await playRound(2, everyone, 8);
   expect(new Set(second.filter((text) => text.includes(' two '))).size).toBe(16);
   await expectScoreboard(2);
 
@@ -175,18 +193,21 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
     }),
   );
   await expect(tv.locator('.final-card')).toHaveCount(8);
-  await Promise.all(
-    everyone.map((i) =>
-      phone(i)
+  const ballots = await Promise.all(
+    everyone.map(async (i) => {
+      const choice = phone(i)
         .locator('.choices button:enabled')
-        .nth(i % 3)
-        .dblclick({ timeout: 8000 }),
-    ),
+        .nth(i % 3);
+      const answer = await choice.locator('.choice-text').innerText();
+      await choice.dblclick({ timeout: 8000 });
+      return tidy(answer);
+    }),
   );
   await expect(tv.getByText('Adding up the scores…')).toBeVisible();
   for (const result of await tv.locator('.final-points').allInnerTexts()) {
-    const [, name = '', points = ''] = tidy(result).match(/^(.+) \+([\d,]+)$/) ?? [];
-    scores.set(name, (scores.get(name) ?? 0) + Number(points.replace(',', '')));
+    const author = tidy(result).replace(/ \+[\d,]+$/, '');
+    const votes = ballots.filter((answer) => answer === `${author} final`).length;
+    award(result, Math.round((votes / 8) * 3000));
   }
   await expect(tv.getByRole('heading', { name: /(wins|share) the night/ })).toBeVisible({
     timeout: 20_000,
