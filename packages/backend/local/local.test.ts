@@ -27,6 +27,7 @@ beforeAll(async () => {
       now: Date.now,
       randomInt: () => 0,
       newId: () => 'id',
+      passwordHash: '',
     })(event),
   );
   send = apiGatewaySender(

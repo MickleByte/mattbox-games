@@ -1,3 +1,4 @@
+import type { Prompt } from './prompts';
 import type { RefusalReason } from './refusal';
 import type { Member } from './room';
 import type { Timers } from './timers';
@@ -20,7 +21,15 @@ export type ClientMessage =
   /** `prompt` is the index from the view. It is ignored in the final, which has only one. */
   | { type: 'answer'; step: number; prompt: number; text: string }
   | { type: 'vote'; step: number; choice: number }
-  | { type: 'time-up'; step: number };
+  | { type: 'time-up'; step: number }
+  | AdminMessage;
+
+/** Messages from the prompt admin panel. */
+export type AdminMessage =
+  | { type: 'admin-login'; password: string }
+  | { type: 'admin-prompts'; token: string }
+  /** `replaces` is the text of the prompt being changed, or null to add a new one. */
+  | { type: 'admin-save'; token: string; replaces: string | null; prompt: Prompt };
 
 /** Messages the backend sends to a screen or phone. */
 export type ServerMessage =
@@ -30,5 +39,8 @@ export type ServerMessage =
   /** `version` rises with every change, so a late, older view can be ignored. */
   | { type: 'view'; version: number; view: RoomView }
   | { type: 'refused'; reason: RefusalReason; message: string }
+  /** Private: proves who this is on every later request from the admin panel. */
+  | { type: 'admin'; token: string }
+  | { type: 'prompts'; prompts: Prompt[] }
   /** Another tab or device has taken this seat. */
   | { type: 'replaced' };

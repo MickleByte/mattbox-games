@@ -17,6 +17,9 @@ on:
     secrets:
       AWS_ROLE_ARN:
         required: true
+      ADMIN_PASSWORD:
+        description: Only for prod. Other stages make up their own
+        required: false
 
 permissions: {}
 
@@ -33,6 +36,7 @@ jobs:
       url: ${{ steps.deploy.outputs.url }}
     outputs:
       url: ${{ steps.deploy.outputs.url }}
+      test-password: ${{ steps.deploy.outputs.test-password }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,7 +56,13 @@ jobs:
       - id: deploy
         env:
           STAGE: ${{ inputs.stage }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
+          # A throwaway password for a throwaway stack, so it does not matter that logs show it.
+          if [ "$STAGE" != prod ]; then
+            ADMIN_PASSWORD=$(openssl rand -hex 16)
+            echo "test-password=$ADMIN_PASSWORD" >> "$GITHUB_OUTPUT"
+          fi
           npm run deploy -w @mattbox/infra -- -c "stage=$STAGE" --outputs-file "$RUNNER_TEMP/outputs.json"
           url=$(jq -er '.[].SiteUrl' "$RUNNER_TEMP/outputs.json")
           echo "url=$url" >> "$GITHUB_OUTPUT"
@@ -66,6 +76,8 @@ jobs:
       contents: read
     env:
       BASE_URL: ${{ needs.deploy.outputs.url }}
+      # Empty on prod, where the tests must not change any prompts.
+      ADMIN_PASSWORD: ${{ needs.deploy.outputs.test-password }}
     steps:
       # Without a URL the tests would quietly run against the local stack instead.
       - run: test -n "$BASE_URL"

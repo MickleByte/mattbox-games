@@ -1,4 +1,5 @@
 import { type ClientMessage, type RoomView, RULES, type ServerMessage } from '@mattbox/game';
+import { loadBackendUrl } from './backendUrl';
 import { type SavedSeat, seats } from './seats';
 
 export type ShowState = {
@@ -17,13 +18,6 @@ const PROBLEM_SHOWN_FOR_MS = 5_000;
 /** Spreads out the reports that time is up, which every screen sends. */
 const REPORT_SPREAD_MS = 400;
 const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
-
-/** Each deployment serves its own config.json, so one build works everywhere. */
-async function loadBackendUrl(): Promise<string> {
-  const response = await fetch('/config.json');
-  if (!response.ok) throw new Error(`config.json: ${response.status}`);
-  return ((await response.json()) as { wsUrl: string }).wsUrl;
-}
 
 /** Keeps one screen connected to its room, through locked phones, refreshes and dropped wifi. */
 export class ShowClient {

@@ -20,6 +20,14 @@ Each commit on `main` records how its deploy went in a commit status called `pro
 
 The database is kept through deploys and rollbacks, so changes to what is stored must work with the previous version too.
 
+## Prompts and the admin panel
+
+Open the site with `/?admin` on the end to view, search, add, edit and switch off prompts. Changes apply from the next game. They live only in that site's database, never in this repository.
+
+- **Prod** uses the `ADMIN_PASSWORD` repository secret. The deploy hashes it with a random salt, and only the hash reaches AWS. To change the password, change the secret and run the Prod workflow by hand.
+- **PR stacks** each make up their own password, which is shown in the log of the run. Never put a private prompt on one.
+- **Locally**, the password is `mattbox`.
+
 ## Freeze prod
 
 In Settings > Secrets and variables > Actions > Variables, set `DEPLOY_FREEZE` to `true`. Merges still go into `main`, but wait. A deploy that has already started will finish.

@@ -3,8 +3,11 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
 import type { ClientMessage, PromptPack, RoomView, ServerMessage } from '@mattbox/game';
 import { createHandler } from '../src/createHandler';
+import { hashPassword } from '../src/password';
 import { dynamoStore } from '../src/store';
 import { startDatabase } from './database';
+
+export const TEST_PASSWORD = 'open sesame';
 
 export type TestScreen = Awaited<ReturnType<TestBackend['connect']>>;
 export type TestBackend = Awaited<ReturnType<typeof startTestBackend>>;
@@ -28,10 +31,11 @@ export async function startTestBackend() {
     now: () => clock.now,
     randomInt: (max) => randomInt(max),
     newId: randomUUID,
+    passwordHash: hashPassword(TEST_PASSWORD),
   });
   let connections = 0;
 
-  async function connect() {
+  async function connect(sourceIp = '192.0.2.1') {
     const connectionId = `c${++connections}`;
     const inbox: ServerMessage[] = [];
     inboxes.set(connectionId, inbox);
@@ -44,7 +48,7 @@ export async function startTestBackend() {
       last,
       send: (message: ClientMessage) =>
         handler({
-          requestContext: { connectionId, eventType: 'MESSAGE' },
+          requestContext: { connectionId, eventType: 'MESSAGE', identity: { sourceIp } },
           body: JSON.stringify(message),
         }),
       sendRaw: (body: string) =>

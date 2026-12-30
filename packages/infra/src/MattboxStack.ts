@@ -34,6 +34,8 @@ export type MattboxStackProps = StackProps & {
   webDist: string;
   /** Holds on to the database even if the stack is deleted. */
   keepData?: boolean;
+  /** Lets the backend check the admin password. Without it, the admin panel stays locked. */
+  adminPasswordHash?: string;
 };
 
 /** One complete copy of the game. Nothing in it costs money while idle. */
@@ -41,7 +43,7 @@ export class MattboxStack extends Stack {
   constructor(
     scope: Construct,
     id: string,
-    { webDist, keepData = false, ...props }: MattboxStackProps,
+    { webDist, keepData = false, adminPasswordHash = '', ...props }: MattboxStackProps,
   ) {
     super(scope, id, props);
 
@@ -62,7 +64,11 @@ export class MattboxStack extends Stack {
       timeout: Duration.seconds(10),
       logGroup: this.logGroup('BackendLogs'),
       bundling: { format: OutputFormat.CJS, minify: true, sourceMap: true, externalModules: [] },
-      environment: { TABLE_NAME: table.tableName, NODE_OPTIONS: '--enable-source-maps' },
+      environment: {
+        TABLE_NAME: table.tableName,
+        ADMIN_PASSWORD_HASH: adminPasswordHash,
+        NODE_OPTIONS: '--enable-source-maps',
+      },
     });
     table.grantReadWriteData(backend);
 
