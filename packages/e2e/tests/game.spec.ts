@@ -1,0 +1,144 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './room';
+
+async function write(phone: Page | undefined, text: string) {
+  if (!phone) throw new Error('No such phone');
+  await phone.getByLabel('Your answer').fill(text);
+  await phone.getByRole('button', { name: 'Send it' }).click();
+}
+
+async function answerRound(phones: Page[], round: number) {
+  await Promise.all(
+    phones.map(async (phone, i) => {
+      await expect(phone.getByText('1 of 2', { exact: true })).toBeVisible();
+      await write(phone, `R${round} P${i} first`);
+      await expect(phone.getByText('2 of 2', { exact: true })).toBeVisible();
+      await write(phone, `R${round} P${i} second`);
+    }),
+  );
+}
+
+/** With three players there is one voter per matchup. They pick A. */
+async function playMatchup(tv: Page, phones: Page[], corner: string, scores: Map<string, number>) {
+  await expect(tv.getByText(corner, { exact: true })).toBeVisible();
+  await expect(tv.getByText('0 of 1 votes in')).toBeVisible();
+  const isVoting = await Promise.all(
+    phones.map(async (phone) => {
+      const onStage = phone.getByRole('heading', { name: 'You’re on stage' });
+      const question = phone.getByText('Which is funnier?');
+      await expect(onStage.or(question)).toBeVisible();
+      return question.isVisible();
+    }),
+  );
+  expect(isVoting.filter(Boolean)).toHaveLength(1);
+  await phones[isVoting.indexOf(true)]?.getByRole('button').first().click();
+
+  const pills = tv.getByTestId('points');
+  await expect(pills).toHaveCount(2);
+  for (const pill of await pills.allInnerTexts()) {
+    const [, name = '', points = ''] = pill.match(/^(.+) \+([\d,]+)$/) ?? [];
+    scores.set(name, (scores.get(name) ?? 0) + Number(points.replace(',', '')));
+  }
+}
+
+async function expectScoreboard(tv: Page, scores: Map<string, number>) {
+  const rows = await tv.getByTestId('scores').getByRole('listitem').allInnerTexts();
+  const shown = rows.map((row) => row.replace(/,/g, '').split(/\s+/).filter(Boolean));
+  const totals = Object.fromEntries(shown.map(([, name, total]) => [name, Number(total)]));
+  expect(totals).toEqual(Object.fromEntries(scores));
+}
+
+test('a complete game with three players, then another', async ({ openRoom }) => {
+  test.setTimeout(90_000);
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya'], {
+    query: '?reveal=3&scoreboard=3',
+  });
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+
+  const scores = new Map<string, number>();
+  for (const round of [1, 2]) {
+    await expect(tv.getByRole('heading', { name: 'Write your answers' })).toBeVisible();
+    await answerRound(phones, round);
+    for (const number of [1, 2, 3]) await playMatchup(tv, phones, `${number} of 3`, scores);
+    await expect(tv.getByRole('heading', { name: `Scores after round ${round}` })).toBeVisible();
+    await expectScoreboard(tv, scores);
+  }
+
+  // The final: everyone votes for the first answer that is not their own.
+  await expect(tv.getByText('One prompt for everyone')).toBeVisible();
+  await Promise.all(phones.map((phone, i) => write(phone, `Final from ${i}`)));
+  await Promise.all(
+    phones.map(async (phone, i) => {
+      await expect(phone.getByText('Pick your favourite')).toBeVisible();
+      await expect(phone.getByRole('button', { name: `Final from ${i} (yours)` })).toBeDisabled();
+      await phone.getByRole('button', { disabled: false }).first().click();
+    }),
+  );
+  await expect(tv.getByText('Adding up the scores…')).toBeVisible();
+  await expect(tv.getByRole('heading', { name: /(wins|share) the night/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  for (const phone of phones) await expect(phone.getByText('Stay put')).toBeVisible();
+
+  await tv.getByRole('button', { name: 'Play again' }).click();
+  await expect(tv.getByText('3 of 8')).toBeVisible();
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  for (const phone of phones) await expect(phone.getByLabel('Your answer')).toBeVisible();
+});
+
+test('a player who does nothing does not hold up the show', async ({ openRoom }) => {
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Idle'], {
+    query: '?answer=5&vote=3&reveal=2',
+  });
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  const [jo, dan] = phones;
+  if (!jo || !dan) throw new Error('Missing players');
+  await write(jo, 'Prompt one');
+  await expect(jo.getByText('2 of 2', { exact: true })).toBeVisible();
+  // Left in the box, not sent. It should go in by itself when time runs out.
+  await jo.getByLabel('Your answer').fill('Half-finished thought');
+  await expect(tv.getByRole('heading', { name: 'Scores after round 1' })).toBeVisible({
+    timeout: 25_000,
+  });
+  const winner = tv.getByTestId('scores').getByRole('listitem').first();
+  await expect(winner).toContainText('Jo');
+  await expect(winner).toContainText('2,000');
+});
+
+test('a phone that refreshes mid-round keeps the answer it sent', async ({ openRoom }) => {
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  const [jo] = phones;
+  if (!jo) throw new Error('No Jo');
+  await write(jo, 'Already sent');
+  await expect(jo.getByText('2 of 2', { exact: true })).toBeVisible();
+  await jo.reload();
+  await expect(jo.getByText('2 of 2', { exact: true })).toBeVisible();
+});
+
+test('“Send it” stays on screen above an open keyboard', async ({ openRoom }) => {
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  const [jo] = phones;
+  if (!jo) throw new Error('No Jo');
+  // About what an iPhone SE has left once its keyboard and address bar are showing.
+  await jo.setViewportSize({ width: 375, height: 340 });
+  await jo.getByLabel('Your answer').focus();
+  await expect(jo.getByRole('button', { name: 'Send it' })).toBeInViewport({ ratio: 1 });
+  await expect(jo.getByRole('heading')).toBeInViewport({ ratio: 1 });
+});
+
+test('player text is shown as text, never run as HTML', async ({ openRoom }) => {
+  const nasty = '<img src=x onerror=document.title="hacked">';
+  const { tv, phones } = await openRoom(['<b>Jo</b>', 'Dan', 'Priya']);
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  await Promise.all(
+    phones.map(async (phone) => {
+      await write(phone, nasty);
+      await expect(phone.getByText('2 of 2', { exact: true })).toBeVisible();
+      await write(phone, nasty);
+    }),
+  );
+  await expect(tv.getByText(nasty)).toHaveCount(2);
+  await expect(tv).toHaveTitle('Mattbox');
+});

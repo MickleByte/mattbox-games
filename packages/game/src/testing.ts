@@ -1,0 +1,47 @@
+import type { PromptPack } from './deck';
+import type { Phase, PhaseNamed } from './phase';
+import type { RandomInt } from './random';
+import { addPlayer, createRoom, type Room } from './room';
+import { type Context, startShow } from './show';
+import { resolveTimers } from './timers';
+
+/** Repeatable "randomness", so a failing test fails the same way every time. */
+export function seededRandom(seed: number): RandomInt {
+  let state = seed;
+  return (max) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return Math.floor((state / 2147483648) * max);
+  };
+}
+
+export const PACK: PromptPack = {
+  normal: Array.from({ length: 60 }, (_, i) => `Prompt ${i}`),
+  final: Array.from({ length: 5 }, (_, i) => `Final ${i}`),
+};
+
+export const context = (now = 0, seed = 1): Context => ({ now, randomInt: seededRandom(seed) });
+
+/** A room in the lobby with players p0, p1 and so on. */
+export function lobbyOf(count: number): Room {
+  const host = { token: 'host-secret', connectionId: 'tv' };
+  let room = createRoom({ code: 'KVTR', timers: resolveTimers(), host });
+  for (let i = 0; i < count; i++) {
+    const seat = { token: `secret-${i}`, connectionId: `phone-${i}` };
+    room = addPlayer(room, { ...seat, id: `p${i}`, name: `Player ${i}` });
+  }
+  return room;
+}
+
+export const startedWith = (count: number, seed = 1) =>
+  startShow(lobbyOf(count), PACK, context(0, seed));
+
+export function phaseOf<N extends Phase['name']>(room: Room, name: N): PhaseNamed<N> {
+  if (room.phase.name !== name) throw new Error(`In ${room.phase.name}, not ${name}`);
+  return room.phase as PhaseNamed<N>;
+}
+
+/** The two players whose answers are up for a vote. */
+export function authorsOnStage(room: Room): string[] {
+  const { matchups, index } = phaseOf(room, 'voting');
+  return matchups[index]?.authors.slice() ?? [];
+}

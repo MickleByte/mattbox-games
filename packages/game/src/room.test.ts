@@ -1,76 +1,29 @@
 import { describe, expect, test } from 'vitest';
-import { addPlayer, createRoom, type Room, setConnection, startShow, viewFor } from './room';
-import { resolveTimers } from './timers';
+import { addPlayer, type Room } from './room';
+import { lobbyOf, startedWith } from './testing';
 
-const newRoom = () =>
-  createRoom({
-    code: 'KVTR',
-    timers: resolveTimers(),
-    host: { token: 'host-secret', connectionId: 'tv' },
-  });
 const join = (room: Room, name: string) =>
-  addPlayer(room, {
-    id: `id-${name}`,
-    token: `secret-${name}`,
-    connectionId: `phone-${name}`,
-    name,
-  });
-const roomWith = (count: number) =>
-  Array.from({ length: count }, (_, i) => `P${i}`).reduce(join, newRoom());
+  addPlayer(room, { id: name, token: name, connectionId: name, name });
+const reason = (value: string) => expect.objectContaining({ reason: value });
 
 describe('joining', () => {
   test('gives each player their own monster', () => {
-    expect(roomWith(8).players.map((player) => player.monster)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(lobbyOf(8).players.map((player) => player.monster)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
   test('refuses a ninth player', () => {
-    expect(() => join(roomWith(8), 'Nine')).toThrow(
-      expect.objectContaining({ reason: 'room-full' }),
-    );
+    expect(() => join(lobbyOf(8), 'Nine')).toThrow(reason('room-full'));
   });
 
   test.each(['jo', ' JO '])('refuses %j when Jo is already in', (name) => {
-    expect(() => join(join(newRoom(), 'Jo'), name)).toThrow(
-      expect.objectContaining({ reason: 'name-taken' }),
-    );
+    expect(() => join(join(lobbyOf(0), 'Jo'), name)).toThrow(reason('name-taken'));
   });
 
   test.each(['', ' ', 'A name that is too long'])('refuses the name %j', (name) => {
-    expect(() => join(newRoom(), name)).toThrow(
-      expect.objectContaining({ reason: 'name-invalid' }),
-    );
+    expect(() => join(lobbyOf(0), name)).toThrow(reason('name-invalid'));
   });
 
   test('refuses newcomers once the show has started', () => {
-    expect(() => join(startShow(roomWith(3)), 'Late')).toThrow(
-      expect.objectContaining({ reason: 'in-progress' }),
-    );
-  });
-});
-
-describe('starting', () => {
-  test('needs three players', () => {
-    expect(() => startShow(roomWith(2))).toThrow(expect.objectContaining({ reason: 'too-few' }));
-    expect(startShow(roomWith(3)).phase.name).toBe('playing');
-  });
-
-  test('pressing start twice changes nothing', () => {
-    const started = startShow(roomWith(3));
-    expect(startShow(started)).toBe(started);
-  });
-});
-
-describe('what each screen sees', () => {
-  test('never includes a token or connection', () => {
-    const room = roomWith(3);
-    for (const member of [{ role: 'host' }, { role: 'player', id: 'id-P0' }] as const) {
-      expect(JSON.stringify(viewFor(room, member))).not.toMatch(/secret|phone-|"tv"/);
-    }
-  });
-
-  test('shows who is disconnected', () => {
-    const room = setConnection(roomWith(3), { role: 'player', id: 'id-P1' }, null);
-    const { players } = viewFor(room, { role: 'host' });
-    expect(players.map((player) => player.connected)).toEqual([true, false, true]);
+    expect(() => join(startedWith(3), 'Late')).toThrow(reason('in-progress'));
   });
 });

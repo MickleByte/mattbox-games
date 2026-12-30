@@ -23,7 +23,10 @@ const isObject = (value: unknown): value is Fields =>
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_STRING_LENGTH;
 
-function toMessage({ type, id, code, name, token, timers }: Fields): ClientMessage | null {
+const isCount = (value: unknown): value is number => Number.isInteger(value);
+
+function toMessage(fields: Fields): ClientMessage | null {
+  const { type, id, code, name, token, timers, step, prompt, text, choice } = fields;
   switch (type) {
     case 'ping':
       return isText(id) ? { type, id } : null;
@@ -35,7 +38,14 @@ function toMessage({ type, id, code, name, token, timers }: Fields): ClientMessa
     case 'rejoin':
       return isText(code) && isText(token) ? { type, code, token } : null;
     case 'start':
+    case 'play-again':
       return { type };
+    case 'answer':
+      return isCount(step) && isCount(prompt) && isText(text) ? { type, step, prompt, text } : null;
+    case 'vote':
+      return isCount(step) && isCount(choice) ? { type, step, choice } : null;
+    case 'time-up':
+      return isCount(step) ? { type, step } : null;
     default:
       return null;
   }

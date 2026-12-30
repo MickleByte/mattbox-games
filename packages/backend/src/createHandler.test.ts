@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { startTestBackend, type TestBackend } from '../local/testBackend';
+import { startTestBackend, type TestBackend, type TestScreen } from '../local/testBackend';
 
 let backend: TestBackend;
 beforeAll(async () => {
@@ -92,7 +92,7 @@ describe('starting', () => {
   test('the TV can start with three players', async () => {
     const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
     await tv.send({ type: 'start' });
-    expect(phones[0]?.view().phase.name).toBe('playing');
+    expect(phones[0]?.view().phase.name).toBe('answering');
   });
 
   test('a phone cannot start the show', async () => {
@@ -122,7 +122,7 @@ describe('coming back', () => {
     await again.send({ type: 'rejoin', code, token: jo.seat().token });
     expect(tv.view().players[0]).toMatchObject({ name: 'Jo', connected: true });
     expect(tv.view().players).toHaveLength(3);
-    expect(again.view()).toMatchObject({ you: jo.view().you, phase: { name: 'playing' } });
+    expect(again.view()).toMatchObject({ you: jo.view().you, phase: { name: 'answering' } });
   });
 
   test('the TV can come back too', async () => {
@@ -162,4 +162,88 @@ test('no screen is ever sent another seat’s token', async () => {
     const others = screens.filter((other) => other !== screen).map((other) => other.seat().token);
     for (const token of others) expect(JSON.stringify(screen.inbox)).not.toContain(token);
   }
+});
+
+describe('playing', () => {
+  /** Every phone answers everything it was asked, all at the same moment. */
+  const answerAtOnce = (phones: TestScreen[]) =>
+    Promise.all(
+      phones.flatMap((phone) => {
+        const { phase, step } = phone.view();
+        if (phase.name !== 'answering') throw new Error(`In ${phase.name}`);
+        return phase.yours.map(({ index, prompt }) =>
+          phone.send({ type: 'answer', step, prompt: index, text: `Re: ${prompt}`.slice(0, 45) }),
+        );
+      }),
+    );
+
+  async function started(names: string[]) {
+    const room = await backend.openRoom(names);
+    await room.tv.send({ type: 'start' });
+    return room;
+  }
+
+  test('sixteen answers sent at the same moment are all kept', async () => {
+    const { tv, phones } = await started(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+    await answerAtOnce(phones);
+    const { phase } = tv.view();
+    expect(phase).toMatchObject({ name: 'voting', number: 1, of: 8 });
+    if (phase.name === 'voting') expect(phase.answers.every(Boolean)).toBe(true);
+  });
+
+  test('when every screen reports that time is up, the show moves on once', async () => {
+    const { tv, phones } = await started(['A', 'B', 'C', 'D']);
+    await answerAtOnce(phones);
+    const { step } = tv.view();
+    const before = backend.clock.now;
+    backend.clock.now += 20_000;
+    await Promise.all([tv, ...phones].map((screen) => screen.send({ type: 'time-up', step })));
+    backend.clock.now = before;
+    expect(tv.view()).toMatchObject({ step: step + 1, phase: { name: 'reveal', number: 1 } });
+  });
+
+  test('a report that comes too early only refreshes the screen that sent it', async () => {
+    const { tv, phones } = await started(['A', 'B', 'C']);
+    const [phone] = phones;
+    const { step } = tv.view();
+    const [tvMessages, phoneMessages] = [tv.inbox.length, phone?.inbox.length ?? 0];
+    await phone?.send({ type: 'time-up', step });
+    expect(tv.inbox).toHaveLength(tvMessages);
+    expect(phone?.inbox).toHaveLength(phoneMessages + 1);
+    expect(tv.view().step).toBe(step);
+  });
+
+  test('coming back mid-round shows what was already answered', async () => {
+    const { phones, code } = await started(['A', 'B', 'C']);
+    const [phone] = phones;
+    if (!phone) throw new Error('No phone');
+    const { phase, step } = phone.view();
+    if (phase.name !== 'answering') throw new Error('Not answering');
+    const prompt = phase.yours[0]?.index ?? -1;
+    await phone.send({ type: 'answer', step, prompt, text: 'Done one' });
+    await phone.disconnect();
+    const again = await backend.connect();
+    await again.send({ type: 'rejoin', code, token: phone.seat().token });
+    const { phase: resumed } = again.view();
+    if (resumed.name !== 'answering') throw new Error('Not answering');
+    expect(resumed.yours.map(({ answered }) => answered)).toEqual([true, false]);
+  });
+
+  test('the TV cannot answer or vote', async () => {
+    const { tv } = await started(['A', 'B', 'C']);
+    const { step } = tv.view();
+    await tv.send({ type: 'answer', step, prompt: 0, text: 'Cheeky' });
+    expect(tv.last('refused')?.reason).toBe('bad-message');
+  });
+});
+
+describe('prompts', () => {
+  test('a new database is filled once, and never overwritten', async () => {
+    const first = await backend.store.loadPrompts();
+    expect(first.normal.length).toBeGreaterThan(100);
+    const edited = { normal: ['Only this'], final: ['And this'] };
+    await backend.overwritePrompts(edited);
+    expect(await backend.store.loadPrompts()).toEqual(edited);
+    await backend.overwritePrompts(first);
+  });
 });

@@ -33,6 +33,7 @@ const seat = { code: 'KVTR', token: 'secret', role: 'player' } as const;
 const view = (name: string): RoomView => ({
   code: 'KVTR',
   you: { role: 'player', id: '1' },
+  step: 0,
   hostConnected: true,
   players: [{ id: '1', name, monster: 0, connected: true }],
   phase: { name: 'lobby' },
@@ -140,4 +141,28 @@ test('a tab that has been replaced does not fight for the seat', async () => {
   await vi.advanceTimersByTimeAsync(120_000);
   expect(client.getState().connection).toBe('replaced');
   expect(FakeSocket.all).toHaveLength(1);
+});
+
+const timed: RoomView['phase'] = {
+  name: 'final-answering',
+  prompt: '',
+  finished: [],
+  remainingMs: 3000,
+};
+
+test('reports that time is up just after the clock reaches zero, for the phase it was showing', async () => {
+  const { first } = await start();
+  first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase: timed } });
+  vi.advanceTimersByTime(3_900);
+  expect(first.sent).toEqual([]);
+  vi.advanceTimersByTime(600);
+  expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
+});
+
+test('says nothing about time once the phase has moved on', async () => {
+  const { first } = await start();
+  first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase: timed } });
+  first.receive({ type: 'view', version: 2, view: { ...view('Jo'), step: 8 } });
+  vi.advanceTimersByTime(10_000);
+  expect(first.sent).toEqual([]);
 });

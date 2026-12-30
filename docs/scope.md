@@ -24,6 +24,7 @@ A party game for 3-8 people in one room. A TV or laptop shows the host screen, a
 - **Normal round:** as many prompts as players. Each prompt goes to two players, and each player gets two prompts.
 - Only players who did not write either answer vote.
 - Points are the share of votes x 1000, doubled in round two. Winning every vote, with at least two cast, adds a bonus.
+- Clocks on screen reach zero a second early, and anything still in a phone's answer box is sent then, so last-gasp answers count.
 - A missing answer loses to a submitted one. If both are missing, the matchup is skipped.
 - **Final:** everyone answers the same prompt, then votes for one answer that is not their own. Points are tripled. Ties are joint wins.
 - Default timers are 90 seconds to answer and 20 to vote. All timers are configurable so tests run quickly.

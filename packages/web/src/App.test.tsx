@@ -19,13 +19,14 @@ const player = (name: string, change: Partial<PublicPlayer> = {}): PublicPlayer 
 const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
   code: 'KVTR',
   you,
+  step: 0,
   hostConnected: true,
   players,
   phase: { name: 'lobby' },
 });
 
 function show(state: Partial<ShowState>) {
-  const full: ShowState = { connection: 'online', view: null, problem: null, ...state };
+  const full: ShowState = { connection: 'online', view: null, endsAt: 0, problem: null, ...state };
   const send = vi.fn<(message: ClientMessage) => void>();
   const client = {
     subscribe: () => () => {},

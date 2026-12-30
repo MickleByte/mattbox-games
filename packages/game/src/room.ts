@@ -1,26 +1,31 @@
 import { cleanText } from './cleanText';
-import type { RoomView } from './protocol';
+import type { Deck } from './deck';
+import type { Phase } from './phase';
 import { Refusal } from './refusal';
-import { canStart, RULES } from './rules';
+import { RULES } from './rules';
 import type { Timers } from './timers';
 
 /** A screen that belongs to the room. The token proves who it is when it comes back. */
 type Seat = { token: string; connectionId: string | null };
 
-export type Player = Seat & { id: string; name: string; monster: number };
+export type Player = Seat & { id: string; name: string; monster: number; score: number };
 
 export type Room = {
   code: string;
   timers: Timers;
   host: Seat;
   players: Player[];
-  phase: { name: 'lobby' } | { name: 'playing' };
+  phase: Phase;
+  /** Rises each time the phase changes, so a message meant for an earlier one can be spotted. */
+  step: number;
+  deck: Deck | null;
+  usedPrompts: string[];
 };
 
 export type Member = { role: 'host' } | { role: 'player'; id: string };
 
-export function createRoom(room: Omit<Room, 'players' | 'phase'>): Room {
-  return { ...room, players: [], phase: { name: 'lobby' } };
+export function createRoom(room: Pick<Room, 'code' | 'timers' | 'host'>): Room {
+  return { ...room, players: [], phase: { name: 'lobby' }, step: 0, deck: null, usedPrompts: [] };
 }
 
 export function memberByConnection(room: Room, connectionId: string): Member | null {
@@ -56,13 +61,7 @@ export function addPlayer(
   const taken = new Set(room.players.map((player) => player.monster));
   let monster = 0;
   while (taken.has(monster)) monster++;
-  return { ...room, players: [...room.players, { ...seat, name: cleanName, monster }] };
-}
-
-export function startShow(room: Room): Room {
-  if (room.phase.name !== 'lobby') return room;
-  if (!canStart(room.players.length)) throw new Refusal('too-few');
-  return { ...room, phase: { name: 'playing' } };
+  return { ...room, players: [...room.players, { ...seat, name: cleanName, monster, score: 0 }] };
 }
 
 /** Points a seat at a new connection, or at none when its screen has gone. */
@@ -73,21 +72,5 @@ export function setConnection(room: Room, member: Member, connectionId: string |
     players: room.players.map((player) =>
       player.id === member.id ? { ...player, connectionId } : player,
     ),
-  };
-}
-
-/** What one screen may see. Tokens and connections never leave the backend. */
-export function viewFor(room: Room, member: Member): RoomView {
-  return {
-    code: room.code,
-    you: member,
-    hostConnected: room.host.connectionId !== null,
-    players: room.players.map(({ id, name, monster, connectionId }) => ({
-      id,
-      name,
-      monster,
-      connected: connectionId !== null,
-    })),
-    phase: room.phase,
   };
 }

@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 /** One monster per seat, in joining order. */
 export const MONSTERS = [
   'bunny',
@@ -14,11 +16,11 @@ export type Monster = (typeof MONSTERS)[number];
 export type Mood = 'calm' | 'happy' | 'sad';
 export type ArtName = `${Monster}-${Mood}` | `bag-${'calm' | 'flat' | 'sad'}` | 'tux' | 'tux-cheer';
 
-type Props = { name: ArtName; label?: string; className?: string };
+type Props = { name: ArtName; label?: string; className?: string; style?: CSSProperties };
 
 /** Decorative unless given a label. Files live in public/art. */
-export function Art({ name, label = '', className = '' }: Props) {
-  return <img className={`art ${className}`} src={`/art/${name}.svg`} alt={label} />;
+export function Art({ name, label = '', className = '', style }: Props) {
+  return <img className={`art ${className}`} src={`/art/${name}.svg`} alt={label} style={style} />;
 }
 
 export function monsterArt(monster: number, mood: Mood): ArtName {

@@ -1,0 +1,193 @@
+import type { Side } from './matchup';
+import { sideOf } from './matchup';
+import type { Member, Room } from './room';
+import { RULES } from './rules';
+import { isPlayed, matchupAt, votersNeeded } from './show';
+import { type Standing, standings } from './standings';
+
+export type PublicPlayer = { id: string; name: string; monster: number; connected: boolean };
+
+export type RevealedAnswer = {
+  text: string | null;
+  author: string;
+  voters: string[];
+  points: number;
+  sweep: boolean;
+};
+
+/** Time left on the clock, in milliseconds. Sent as a length because screens' own clocks differ. */
+type Clock = { remainingMs: number };
+
+type Matchup = { round: number; number: number; of: number; prompt: string };
+
+export type PhaseView =
+  | { name: 'lobby' }
+  | (Clock & {
+      name: 'answering';
+      round: number;
+      finished: string[];
+      /** Only the prompts this player must answer. Empty for the TV. */
+      yours: { index: number; prompt: string; answered: boolean }[];
+    })
+  | (Clock &
+      Matchup & {
+        name: 'voting';
+        answers: [string, string];
+        votesIn: number;
+        votesNeeded: number;
+        youWroteOne: boolean;
+        yourVote: Side | null;
+      })
+  | (Clock & Matchup & { name: 'reveal'; answers: [RevealedAnswer, RevealedAnswer] })
+  | (Clock & { name: 'scoreboard'; round: number; standings: Standing[] })
+  | (Clock & { name: 'final-answering'; prompt: string; finished: string[] })
+  | (Clock & {
+      name: 'final-voting';
+      prompt: string;
+      answers: string[];
+      votesIn: number;
+      votesNeeded: number;
+      yourAnswer: number | null;
+      yourVote: number | null;
+    })
+  | (Clock & { name: 'final-reveal'; prompt: string; answers: RevealedAnswer[] })
+  | { name: 'winner'; standings: Standing[] };
+
+export type RoomView = {
+  code: string;
+  you: Member;
+  step: number;
+  hostConnected: boolean;
+  players: PublicPlayer[];
+  phase: PhaseView;
+};
+
+/** What one screen may see. Tokens, connections and unrevealed authors never leave the backend. */
+export function viewFor(room: Room, member: Member, now: number): RoomView {
+  return {
+    code: room.code,
+    you: member,
+    step: room.step,
+    hostConnected: room.host.connectionId !== null,
+    players: room.players.map(({ id, name, monster, connectionId }) => ({
+      id,
+      name,
+      monster,
+      connected: connectionId !== null,
+    })),
+    phase: phaseView(room, member.role === 'player' ? member.id : null, now),
+  };
+}
+
+function phaseView(room: Room, me: string | null, now: number): PhaseView {
+  const { phase } = room;
+  const clock = (deadline: number): Clock => ({
+    remainingMs: Math.max(0, deadline - now - RULES.graceMs),
+  });
+  const finalPrompt = room.deck?.final ?? '';
+
+  switch (phase.name) {
+    case 'lobby':
+      return { name: 'lobby' };
+
+    case 'answering': {
+      const { round, matchups, deadline } = phase;
+      const assigned = (id: string) =>
+        matchups.flatMap((matchup, index) => {
+          const side = sideOf(matchup, id);
+          if (side === null) return [];
+          return [{ index, prompt: matchup.prompt, answered: matchup.answers[side] !== null }];
+        });
+      const finished = room.players
+        .map(({ id }) => id)
+        .filter((id) => assigned(id).every(({ answered }) => answered));
+      const yours = me ? assigned(me) : [];
+      return { name: 'answering', round, finished, yours, ...clock(deadline) };
+    }
+
+    case 'voting':
+    case 'reveal': {
+      const { round, matchups, index, deadline } = phase;
+      const { prompt, answers, authors, votes } = matchupAt(phase);
+      const played = matchups.filter(isPlayed);
+      const place = {
+        round,
+        number: played.indexOf(matchupAt(phase)) + 1,
+        of: played.length,
+        prompt,
+        ...clock(deadline),
+      };
+      if (phase.name === 'voting') {
+        return {
+          name: 'voting',
+          ...place,
+          answers: answers as [string, string],
+          votesIn: Object.keys(votes).length,
+          votesNeeded: votersNeeded(room),
+          youWroteOne: me !== null && sideOf(matchups[index] ?? matchupAt(phase), me) !== null,
+          yourVote: me ? (votes[me] ?? null) : null,
+        };
+      }
+      const revealed = (side: Side): RevealedAnswer => ({
+        text: answers[side],
+        author: authors[side],
+        voters: votersFor(votes, side),
+        ...phase.results[side],
+      });
+      return { name: 'reveal', ...place, answers: [revealed(0), revealed(1)] };
+    }
+
+    case 'scoreboard':
+      return {
+        name: 'scoreboard',
+        round: phase.round,
+        standings: standings(room.players),
+        ...clock(phase.deadline),
+      };
+
+    case 'final-answering':
+      return {
+        name: 'final-answering',
+        prompt: finalPrompt,
+        finished: Object.keys(phase.answers),
+        ...clock(phase.deadline),
+      };
+
+    case 'final-voting': {
+      const mine = phase.entries.findIndex(({ author }) => author === me);
+      return {
+        name: 'final-voting',
+        prompt: finalPrompt,
+        answers: phase.entries.map(({ text }) => text),
+        votesIn: Object.keys(phase.votes).length,
+        votesNeeded: room.players.length,
+        yourAnswer: mine === -1 ? null : mine,
+        yourVote: me ? (phase.votes[me] ?? null) : null,
+        ...clock(phase.deadline),
+      };
+    }
+
+    case 'final-reveal':
+      return {
+        name: 'final-reveal',
+        prompt: finalPrompt,
+        answers: phase.entries.map(({ author, text }, i) => ({
+          text,
+          author,
+          voters: votersFor(phase.votes, i),
+          points: phase.points[i] ?? 0,
+          sweep: false,
+        })),
+        ...clock(phase.deadline),
+      };
+
+    case 'winner':
+      return { name: 'winner', standings: standings(room.players) };
+  }
+}
+
+function votersFor(votes: Record<string, number>, choice: number): string[] {
+  return Object.entries(votes)
+    .filter(([, vote]) => vote === choice)
+    .map(([id]) => id);
+}

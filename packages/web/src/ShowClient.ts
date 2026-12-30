@@ -1,16 +1,21 @@
-import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
+import { type ClientMessage, type RoomView, RULES, type ServerMessage } from '@mattbox/game';
 import { type SavedSeat, seats } from './seats';
 
 export type ShowState = {
   connection: 'connecting' | 'online' | 'offline' | 'replaced';
   /** What this screen should show, or null when it has no seat. */
   view: RoomView | null;
+  /** When the clock on screen reaches zero, on `performance.now()`'s scale. */
+  endsAt: number;
   /** The last thing the backend refused, in words for the player. */
   problem: string | null;
 };
 
 const PING_EVERY_MS = 60_000;
 const PONG_WITHIN_MS = 5_000;
+const PROBLEM_SHOWN_FOR_MS = 5_000;
+/** Spreads out the reports that time is up, which every screen sends. */
+const REPORT_SPREAD_MS = 400;
 const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
 
 /** Each deployment serves its own config.json, so one build works everywhere. */
@@ -22,7 +27,7 @@ async function loadBackendUrl(): Promise<string> {
 
 /** Keeps one screen connected to its room, through locked phones, refreshes and dropped wifi. */
 export class ShowClient {
-  private state: ShowState = { connection: 'connecting', view: null, problem: null };
+  private state: ShowState = { connection: 'connecting', view: null, endsAt: 0, problem: null };
   private readonly listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private seat: SavedSeat | null = seats.forThisTab();
@@ -31,6 +36,8 @@ export class ShowClient {
   private attempt = 0;
   private pongTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private timeUpTimer: ReturnType<typeof setTimeout> | undefined;
+  private problemTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(roomInLink: string | null) {
     // A link to another room wins over the seat this tab had before.
@@ -60,8 +67,21 @@ export class ShowClient {
 
   send(message: ClientMessage): void {
     this.update({ problem: null });
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
-    else this.update({ problem: 'Hang on, we’re reconnecting. Try again in a moment.' });
+    if (!this.trySend(message)) {
+      this.showProblem('Hang on, we’re reconnecting. Try again in a moment.');
+    }
+  }
+
+  private trySend(message: ClientMessage): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
+  }
+
+  private showProblem(problem: string): void {
+    this.update({ problem });
+    clearTimeout(this.problemTimer);
+    this.problemTimer = setTimeout(() => this.update({ problem: null }), PROBLEM_SHOWN_FOR_MS);
   }
 
   takeSeat(seat: SavedSeat): void {
@@ -133,7 +153,7 @@ export class ShowClient {
       this.connect();
       return;
     }
-    socket.send(JSON.stringify({ type: 'ping', id: String(Date.now()) } satisfies ClientMessage));
+    this.trySend({ type: 'ping', id: String(Date.now()) });
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
       socket.close();
@@ -162,7 +182,7 @@ export class ShowClient {
           seats.clear();
           this.update({ view: null });
         }
-        this.update({ problem: message.message });
+        this.showProblem(message.message);
         return;
       case 'replaced':
         this.update({ connection: 'replaced' });
@@ -182,6 +202,14 @@ export class ShowClient {
       this.seat = { ...this.seat, name };
       seats.save(this.seat);
     }
-    this.update({ view });
+    const remainingMs = 'remainingMs' in view.phase ? view.phase.remainingMs : null;
+    this.update({ view, endsAt: performance.now() + (remainingMs ?? 0) });
+
+    clearTimeout(this.timeUpTimer);
+    if (remainingMs !== null) {
+      // If this turns out to be early, the backend sends the view again and we try once more.
+      const wait = remainingMs + RULES.graceMs + Math.random() * REPORT_SPREAD_MS;
+      this.timeUpTimer = setTimeout(() => this.trySend({ type: 'time-up', step: view.step }), wait);
+    }
   }
 }

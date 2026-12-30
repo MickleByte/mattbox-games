@@ -13,9 +13,12 @@ export function Fit({ max, min = 14, style, children, ...rest }: Props) {
       if (!element) return;
       let size = max;
       element.style.fontSize = `${size}px`;
+      // While measuring, a word that is too long must overflow rather than quietly break.
+      element.style.overflowWrap = 'normal';
       const overflows = () =>
         element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
       while (size > min && overflows()) element.style.fontSize = `${--size}px`;
+      element.style.overflowWrap = 'anywhere';
     };
     fit();
     let mounted = true;

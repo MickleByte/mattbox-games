@@ -1,14 +1,23 @@
 import type { RefusalReason } from './refusal';
-import type { Member, Room } from './room';
+import type { Member } from './room';
 import type { Timers } from './timers';
+import type { RoomView } from './view';
 
-/** Messages a screen or phone sends to the backend. */
+/**
+ * Messages a screen or phone sends to the backend. `step` is copied from the view the screen was
+ * showing, so that a message about an earlier phase does no harm.
+ */
 export type ClientMessage =
   | { type: 'ping'; id: string }
   | { type: 'create'; timers: Partial<Timers> }
   | { type: 'join'; code: string; name: string }
   | { type: 'rejoin'; code: string; token: string }
-  | { type: 'start' };
+  | { type: 'start' }
+  | { type: 'play-again' }
+  /** `prompt` is the index from the view. It is ignored in the final, which has only one. */
+  | { type: 'answer'; step: number; prompt: number; text: string }
+  | { type: 'vote'; step: number; choice: number }
+  | { type: 'time-up'; step: number };
 
 /** Messages the backend sends to a screen or phone. */
 export type ServerMessage =
@@ -20,13 +29,3 @@ export type ServerMessage =
   | { type: 'refused'; reason: RefusalReason; message: string }
   /** Another tab or device has taken this seat. */
   | { type: 'replaced' };
-
-export type PublicPlayer = { id: string; name: string; monster: number; connected: boolean };
-
-export type RoomView = {
-  code: string;
-  you: Member;
-  hostConnected: boolean;
-  players: PublicPlayer[];
-  phase: Room['phase'];
-};

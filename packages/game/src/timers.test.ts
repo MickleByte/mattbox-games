@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { resolveTimers } from './timers';
 
-const DEFAULTS = { answerSeconds: 90, voteSeconds: 20 };
+const DEFAULTS = { answerSeconds: 90, voteSeconds: 20, revealSeconds: 9, scoreboardSeconds: 9 };
 
 test('uses the normal timers unless asked', () => {
   expect(resolveTimers()).toEqual(DEFAULTS);
@@ -9,6 +9,7 @@ test('uses the normal timers unless asked', () => {
 
 test('accepts short timers', () => {
   expect(resolveTimers({ answerSeconds: 5, voteSeconds: 3 })).toEqual({
+    ...DEFAULTS,
     answerSeconds: 5,
     voteSeconds: 3,
   });
