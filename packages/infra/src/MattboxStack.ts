@@ -70,7 +70,13 @@ export class MattboxStack extends Stack {
         NODE_OPTIONS: '--enable-source-maps',
       },
     });
-    table.grantReadWriteData(backend);
+    table.grant(
+      backend,
+      'dynamodb:GetItem',
+      'dynamodb:PutItem',
+      'dynamodb:UpdateItem',
+      'dynamodb:DeleteItem',
+    );
 
     const route = (name: string) => ({
       integration: new WebSocketLambdaIntegration(name, backend),

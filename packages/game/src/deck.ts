@@ -22,8 +22,10 @@ export function dealDeck(
   randomInt: RandomInt,
 ): Deck {
   const used = new Set(usedPrompts);
-  const normal = pick(pack.normal, playerCount * RULES.normalRounds, used, randomInt);
   const [final = ''] = pick(pack.final, 1, used, randomInt);
+  // The same prompt may be in both lists.
+  const others = pack.normal.filter((prompt) => prompt !== final);
+  const normal = pick(others, playerCount * RULES.normalRounds, used, randomInt);
   return {
     rounds: Array.from({ length: RULES.normalRounds }, (_, round) =>
       normal.slice(round * playerCount, (round + 1) * playerCount),

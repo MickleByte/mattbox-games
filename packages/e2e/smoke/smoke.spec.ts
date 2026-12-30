@@ -11,9 +11,8 @@ test('the page loads and the backend opens a room', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Mattbox' })).toBeVisible();
   // Going online proves the socket works. A room code proves Lambda and DynamoDB do too.
-  await expect(async () => {
-    await page.getByRole('button', { name: 'Hosting?' }).click({ timeout: 1000 });
-    await expect(page.getByTestId('room-code')).toHaveText(/^[A-Z]{4}$/, { timeout: 3000 });
-  }).toPass();
+  await page.getByRole('button', { name: 'Hosting?' }).click();
+  // The first request to a new stack also starts the backend up.
+  await expect(page.getByTestId('room-code')).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
   expect(problems).toEqual([]);
 });

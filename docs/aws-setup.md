@@ -69,8 +69,8 @@ The pipeline does this. To do it yourself with your own AWS sign-in:
 npm run build && npm run deploy --workspace @mattbox/infra -- -c stage=pr-999
 ```
 
-Remove it, and everything in it, with:
+Remove it, and everything in it, with the command below. CDK looks for the web build even when deleting, but does not mind it being empty.
 
 ```bash
-npm run destroy --workspace @mattbox/infra -- -c stage=pr-999
+mkdir -p packages/web/dist && npm run destroy --workspace @mattbox/infra -- -c stage=pr-999
 ```
