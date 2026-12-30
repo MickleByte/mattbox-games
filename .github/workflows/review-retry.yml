@@ -9,6 +9,7 @@ permissions:
   actions: write
   contents: read
   issues: write
+  # Without this, GitHub refuses the comment.
   pull-requests: write
 
 concurrency: review-retry

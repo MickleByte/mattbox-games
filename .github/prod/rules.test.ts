@@ -1,36 +1,34 @@
 import { describe, expect, test } from 'vitest';
-import { describeOutcome, gateStatus, type History, planRelease } from './rules.ts';
+import { describeOutcome, gateStatus, isDeploying, shouldDeploy } from './rules.ts';
 
-const normally = { frozen: false, forced: false };
+describe('shouldDeploy', () => {
+  const normally = { frozen: false, forced: false };
 
-describe('planRelease', () => {
-  const behind: History = [
-    { sha: 'new', state: undefined },
-    { sha: 'bad', state: 'failure' },
-    { sha: 'good', state: 'success' },
-  ];
-
-  test('deploys a new commit, ready to go back to the last one that passed', () => {
-    expect(planRelease(behind, normally)).toEqual({ release: 'new', lastGood: 'good' });
+  test('deploys a new commit, or one whose run died', () => {
+    expect(shouldDeploy({ ...normally, state: undefined })).toBe(true);
+    expect(shouldDeploy({ ...normally, state: 'pending' })).toBe(true);
   });
 
-  test('has nothing to go back to on the first deploy', () => {
-    const first: History = [{ sha: 'new', state: undefined }];
-    expect(planRelease(first, normally)).toEqual({ release: 'new', lastGood: '' });
-  });
-
-  test.each(['success', 'failure'] as const)('leaves a commit alone after a %s', (state) => {
-    expect(planRelease([{ sha: 'new', state }], normally).release).toBe('');
-  });
-
-  test('tries again when asked to, or when the last run died', () => {
-    const failed: History = [{ sha: 'new', state: 'failure' }];
-    expect(planRelease(failed, { frozen: false, forced: true }).release).toBe('new');
-    expect(planRelease([{ sha: 'new', state: 'pending' }], normally).release).toBe('new');
+  test.each(['success', 'failure'] as const)('after a %s, only deploys when asked to', (state) => {
+    expect(shouldDeploy({ ...normally, state })).toBe(false);
+    expect(shouldDeploy({ ...normally, state, forced: true })).toBe(true);
   });
 
   test.each([true, false])('deploys nothing during a freeze (forced: %s)', (forced) => {
-    expect(planRelease(behind, { frozen: true, forced }).release).toBe('');
+    expect(shouldDeploy({ state: undefined, frozen: true, forced })).toBe(false);
+  });
+});
+
+describe('isDeploying', () => {
+  test('holds merges from the last merge until its deploy has ended', () => {
+    const states = [undefined, 'pending', 'success', 'failure'] as const;
+    const held = states.map((state) => isDeploying({ state, frozen: false }));
+    expect(held).toEqual([true, true, false, false]);
+  });
+
+  test('lets merges queue up during a freeze, once any deploy under way has ended', () => {
+    expect(isDeploying({ state: undefined, frozen: true })).toBe(false);
+    expect(isDeploying({ state: 'pending', frozen: true })).toBe(true);
   });
 });
 
@@ -55,22 +53,30 @@ describe('describeOutcome', () => {
     describeOutcome({ release: '1234567890', lastGood, releaseResult, rollbackResult });
 
   test('raises no issue for a good release', () => {
-    const { status, issue } = outcome('success', 'skipped');
+    const { verified, status, issue } = outcome('success', 'skipped');
+    expect(verified).toBe('1234567890');
     expect(status.state).toBe('success');
     expect(issue).toBeNull();
   });
 
   test('says when prod went back to the last good version', () => {
-    const { status, issue } = outcome('failure', 'success');
+    const { verified, status, issue } = outcome('failure', 'success');
+    expect(verified).toBe('abcdef1234');
     expect(status).toEqual({ state: 'failure', description: 'Failed. Rolled back to abcdef1' });
     expect(issue?.title).toBe('1234567 broke prod');
+  });
+
+  test('a version that fails when deployed again, then passes as the rollback, is still good', () => {
+    const again = { release: 'good', lastGood: 'good', releaseResult: 'failure' };
+    expect(describeOutcome({ ...again, rollbackResult: 'success' }).verified).toBe('good');
   });
 
   test.each([
     ['the rollback failed', outcome('failure', 'failure'), 'failed too'],
     ['there was nothing to go back to', outcome('failure', 'skipped', ''), 'no earlier'],
     ['the run was cancelled', outcome('cancelled', 'cancelled'), 'failed too'],
-  ])('warns that prod may be down when %s', (_, { status, issue }, reason) => {
+  ])('warns that prod may be down when %s', (_, { verified, status, issue }, reason) => {
+    expect(verified).toBeNull();
     expect(status.state).toBe('failure');
     expect(issue?.title).toContain('still broken');
     expect(issue?.summary).toContain(reason);
