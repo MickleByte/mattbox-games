@@ -50,17 +50,16 @@ test('the comment shows where the problem is and pings nobody', () => {
 });
 
 describe('failedRounds', () => {
-  const round = (outcome: 'pass' | 'fail', sha: string, title = 'Bug') =>
-    formatComment(parseReview(answer(outcome, [{ ...finding, title, blocking: false }])), sha);
+  const round = (outcome: 'pass' | 'fail', id: string) =>
+    formatComment(parseReview(answer(outcome)), 'a1b2', id);
 
   test('counts a round that was reported twice only once, and ignores other comments', () => {
-    const comments = [round('fail', 'a1'), 'I fixed it', round('fail', 'a1'), round('fail', 'b2')];
+    const comments = [round('fail', '1.1'), 'Fixed', round('fail', '1.1'), round('fail', '2.1')];
     expect(failedRounds(comments)).toBe(2);
   });
 
-  test('counts every round on a commit that the author defends without changing', () => {
-    const comments = ['One', 'Two', 'Three'].map((title) => round('fail', 'a1', title));
-    expect(failedRounds(comments)).toBe(3);
+  test('counts every round, even on one commit and in the same words', () => {
+    expect(failedRounds(['7.1', '7.2', '7.3'].map((id) => round('fail', id)))).toBe(3);
   });
 
   test('ignores reviews that never happened', () => {
@@ -68,10 +67,12 @@ describe('failedRounds', () => {
   });
 
   test('starts again after a pass', () => {
-    expect(failedRounds([round('fail', 'a1'), round('pass', 'b2'), round('fail', 'c3')])).toBe(1);
+    expect(failedRounds([round('fail', '1.1'), round('pass', '2.1'), round('fail', '3.1')])).toBe(
+      1,
+    );
   });
 
   test('is not fooled by a marker quoted inside a comment', () => {
-    expect(failedRounds([`Look:\n${round('fail', 'a1')}`])).toBe(0);
+    expect(failedRounds([`Look:\n${round('fail', '1.1')}`])).toBe(0);
   });
 });
