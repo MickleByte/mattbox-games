@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from './App';
-import { REPLY_MS } from './useBackendCheck';
+import { READY_WITHIN_MS } from './useBackendCheck';
 
 class FakeSocket extends EventTarget {
   static last: FakeSocket;
@@ -54,16 +54,27 @@ test('says the stage is ready only once the backend answers this ping', async ()
   expect(screen.getByRole('status').textContent).toBe('The stage is ready.');
 });
 
-test('gives up when the connection opens but the backend never answers', async () => {
-  render(<App />);
-  const backend = await socket();
-  vi.useFakeTimers();
-  backend.dispatchEvent(new Event('open'));
-  receive(backend, { type: 'pong', id: 'someone else' });
-  act(() => vi.advanceTimersByTime(REPLY_MS - 1));
-  expect(screen.getByRole('status').textContent).toContain('Warming up');
-  act(() => vi.advanceTimersByTime(1));
-  expect(screen.getByRole('status').textContent).toContain('lost the stage');
+describe('gives up in the end when', () => {
+  const openAndHearNothing = async () => {
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    FakeSocket.last.dispatchEvent(new Event('open'));
+    receive(FakeSocket.last, { type: 'pong', id: 'someone else' });
+  };
+
+  test.each([
+    ['the config never arrives', () => vi.stubGlobal('fetch', () => new Promise(() => {})), null],
+    ['the connection never opens', () => {}, null],
+    ['the backend never answers', () => {}, openAndHearNothing],
+  ])('%s', async (_, before, after) => {
+    vi.useFakeTimers();
+    before();
+    render(<App />);
+    await after?.();
+    await act(() => vi.advanceTimersByTimeAsync(READY_WITHIN_MS - 1));
+    expect(screen.getByRole('status').textContent).toContain('Warming up');
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole('status').textContent).toContain('lost the stage');
+  });
 });
 
 test('says so when the connection drops', async () => {
