@@ -1,6 +1,6 @@
 import type { RoomView, ServerMessage } from '@mattbox/game';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { ShowClient } from './ShowClient';
+import { CONNECT_WITHIN_MS, ShowClient } from './ShowClient';
 import { seats } from './seats';
 
 class FakeSocket extends EventTarget {
@@ -99,6 +99,34 @@ test('a socket that died in its sleep is replaced', async () => {
   expect(first.sent).toMatchObject([{ type: 'ping' }]);
   vi.advanceTimersByTime(5_000);
   await socket(2);
+});
+
+test('a connection that never opens is tried again', async () => {
+  seats.save(seat);
+  const client = new ShowClient(null);
+  client.start();
+  const stalled = await socket(1);
+  await vi.advanceTimersByTimeAsync(CONNECT_WITHIN_MS);
+  expect(client.getState().connection).toBe('offline');
+  const second = await socket(2);
+  second.open();
+  expect(second.sent).toMatchObject([{ type: 'rejoin' }]);
+  // The old one is ignored from now on, and the new one is left alone.
+  stalled.close();
+  await vi.advanceTimersByTimeAsync(CONNECT_WITHIN_MS);
+  expect(client.getState().connection).toBe('online');
+  expect(FakeSocket.all).toHaveLength(2);
+});
+
+test('settings that never arrive are asked for again, and ignored if they turn up late', async () => {
+  const replies: ((response: Response) => void)[] = [];
+  vi.stubGlobal('fetch', () => new Promise((resolve) => replies.push(resolve)));
+  new ShowClient(null).start();
+  await vi.advanceTimersByTimeAsync(CONNECT_WITHIN_MS + 300);
+  expect(replies).toHaveLength(2);
+  replies[0]?.(Response.json({ wsUrl: 'ws://late' }));
+  replies[1]?.(Response.json({ wsUrl: 'ws://backend' }));
+  expect((await socket(1)).url).toBe('ws://backend');
 });
 
 test('an answered ping keeps the connection', async () => {
