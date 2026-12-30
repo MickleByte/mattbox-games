@@ -1,0 +1,38 @@
+name: Party test
+
+# A full eight-player game takes a few minutes, so it runs only when somebody asks for it.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: The site to test, such as a pull request's preview
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  party:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      BASE_URL: ${{ inputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run party
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: party-report
+          path: packages/e2e/playwright-report
+          retention-days: 3

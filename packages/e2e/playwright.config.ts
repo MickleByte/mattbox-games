@@ -19,6 +19,7 @@ export default defineConfig({
   projects: [
     { name: 'smoke', testDir: 'smoke' },
     { name: 'e2e', testDir: 'tests' },
+    { name: 'party', testDir: 'party' },
   ],
   ...(deployedUrl
     ? {}
