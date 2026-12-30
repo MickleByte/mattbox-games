@@ -9,11 +9,6 @@ on:
 
 permissions: {}
 
-# Never cancels a run, because that could leave a stack half-deployed. Only the newest one waits.
-concurrency:
-  group: preview-${{ github.event.pull_request.number || 'sweep' }}
-  cancel-in-progress: false
-
 jobs:
   preview:
     if: >-
@@ -30,44 +25,86 @@ jobs:
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
 
-  # Runs when a pull request closes, and every hour in case that was missed.
-  sweep:
+  # When a pull request closes, and every hour in case that was missed.
+  find-closed:
     if: >-
       github.event_name != 'pull_request' || (github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
     environment: preview
     permissions:
-      contents: read
       id-token: write
       pull-requests: read
+    outputs:
+      numbers: ${{ steps.find.outputs.numbers }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      # CDK reads this folder even when deleting, but does not mind it being empty.
-      - run: mkdir -p packages/web/dist
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: eu-west-2
-      - name: Delete the stacks of closed pull requests
+      - id: find
         env:
           GH_TOKEN: ${{ github.token }}
+          CLOSED: ${{ github.event.pull_request.number }}
         run: |
-          stacks=$(aws cloudformation describe-stacks --output text \
-            --query "Stacks[?starts_with(StackName, 'mattbox-pr-')].[StackName]")
-          failed=0
-          for stack in $stacks; do
-            number=${stack#mattbox-pr-}
-            state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state) || { failed=1; continue; }
-            [ "$state" = closed ] || continue
-            npm run destroy -w @mattbox/infra -- -c "stage=pr-$number" || failed=1
-          done
-          exit "$failed"
+          numbers=$CLOSED
+          if [ -z "$numbers" ]; then
+            stacks=$(aws cloudformation describe-stacks --output text \
+              --query "Stacks[?starts_with(StackName, 'mattbox-pr-')].[StackName]")
+            for stack in $stacks; do
+              number=${stack#mattbox-pr-}
+              state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state)
+              [ "$state" = open ] || numbers="$numbers $number"
+            done
+          fi
+          echo "numbers=$(jq -cn '$ARGS.positional' --args $numbers)" >> "$GITHUB_OUTPUT"
+
+  teardown:
+    needs: find-closed
+    if: needs.find-closed.outputs.numbers != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        number: ${{ fromJson(needs.find-closed.outputs.numbers) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: preview
+    # The same group as the deploy, so that a pull request reopened now gets its stack back after.
+    concurrency:
+      group: stack-pr-${{ matrix.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+    env:
+      NUMBER: ${{ matrix.number }}
+    steps:
+      # It may have been reopened while this job waited.
+      - id: pr
+        run: echo "state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .state)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v7
+        if: steps.pr.outputs.state == 'closed'
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.pr.outputs.state == 'closed'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        if: steps.pr.outputs.state == 'closed'
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        if: steps.pr.outputs.state == 'closed'
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-west-2
+      # CDK reads the web build even when deleting, but does not mind it being empty.
+      - run: |
+          mkdir -p packages/web/dist
+          npm run destroy -w @mattbox/infra -- -c "stage=pr-$NUMBER"
+        if: steps.pr.outputs.state == 'closed'
