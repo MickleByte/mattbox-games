@@ -1,9 +1,11 @@
 import {
+  activePlayers,
   addPlayer,
   type ClientMessage,
   type Context,
   createRoom,
   createRoomCode,
+  endGame,
   type Member,
   memberByConnection,
   memberByToken,
@@ -12,10 +14,12 @@ import {
   type RandomInt,
   Refusal,
   type Room,
+  removePlayer,
   resolveTimers,
   type ServerMessage,
   seatOf,
   setConnection,
+  skip,
   startShow,
   submitAnswer,
   submitVote,
@@ -71,7 +75,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   async function broadcast(stored: StoredRoom): Promise<void> {
     const members: Member[] = [
       { role: 'host' },
-      ...stored.room.players.map(({ id }) => ({ role: 'player', id }) as const),
+      ...activePlayers(stored.room).map(({ id }) => ({ role: 'player', id }) as const),
     ];
     // One broken connection must not stop everyone else hearing the news.
     const results = await Promise.allSettled(members.map((member) => sendView(stored, member)));
@@ -158,6 +162,16 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     else await sendView(stored, requireMember(stored.room, connectionId));
   }
 
+  async function remove(connectionId: string, playerId: string): Promise<void> {
+    let removed: string | null = null;
+    await play(connectionId, (room, member, context) => {
+      requireHost(member);
+      removed = room.players.find(({ id }) => id === playerId)?.connectionId ?? null;
+      return removePlayer(room, playerId, context);
+    });
+    if (removed) await send(removed, refusal(new Refusal('removed')));
+  }
+
   async function receive(connectionId: string, body: string | undefined): Promise<void> {
     const message = parseClientMessage(body);
     if (!message) throw new Refusal('bad-message');
@@ -184,6 +198,18 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
           requireHost(member);
           return playAgain(room);
         });
+      case 'skip':
+        return play(connectionId, (room, member, context) => {
+          requireHost(member);
+          return skip(room, message.step, context);
+        });
+      case 'end-game':
+        return play(connectionId, (room, member) => {
+          requireHost(member);
+          return endGame(room);
+        });
+      case 'remove':
+        return remove(connectionId, message.player);
       case 'answer':
         return play(connectionId, (room, member, context) =>
           submitAnswer(room, requirePlayer(member), message, context),

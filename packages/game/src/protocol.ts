@@ -14,6 +14,9 @@ export type ClientMessage =
   | { type: 'rejoin'; code: string; token: string }
   | { type: 'start' }
   | { type: 'play-again' }
+  | { type: 'skip'; step: number }
+  | { type: 'end-game' }
+  | { type: 'remove'; player: string }
   /** `prompt` is the index from the view. It is ignored in the final, which has only one. */
   | { type: 'answer'; step: number; prompt: number; text: string }
   | { type: 'vote'; step: number; choice: number }

@@ -1,6 +1,6 @@
 import { RULES } from '@mattbox/game';
 import { monsterArt } from '../Art';
-import type { ViewOf } from '../show';
+import { stillIn, type ViewOf } from '../show';
 import { useCountdown } from '../useCountdown';
 import { Cast } from './Cast';
 import { TvFrame } from './TvFrame';
@@ -8,7 +8,8 @@ import { TvFrame } from './TvFrame';
 type Props = { view: ViewOf<'answering'> | ViewOf<'final-answering'>; endsAt: number };
 
 export function TvWriting({ view, endsAt }: Props) {
-  const { phase, players, code } = view;
+  const { phase, code } = view;
+  const players = stillIn(view.players);
   const isFinal = phase.name === 'final-answering';
   const seconds = useCountdown(endsAt);
   return (

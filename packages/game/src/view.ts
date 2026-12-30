@@ -1,11 +1,18 @@
 import type { Side } from './matchup';
 import { sideOf } from './matchup';
-import type { Member, Room } from './room';
+import { activePlayers, type Member, type Room } from './room';
 import { RULES } from './rules';
-import { isPlayed, matchupAt, votersNeeded } from './show';
+import { isPlayed, matchupAt, waitingFor } from './show';
 import { type Standing, standings } from './standings';
 
-export type PublicPlayer = { id: string; name: string; monster: number; connected: boolean };
+export type PublicPlayer = {
+  id: string;
+  name: string;
+  monster: number;
+  connected: boolean;
+  /** Removed by the host. Still listed, because an answer of theirs may be on screen. */
+  gone: boolean;
+};
 
 export type RevealedAnswer = {
   text: string | null;
@@ -69,11 +76,12 @@ export function viewFor(room: Room, member: Member, now: number): RoomView {
     you: member,
     step: room.step,
     hostConnected: room.host.connectionId !== null,
-    players: room.players.map(({ id, name, monster, connectionId }) => ({
+    players: room.players.map(({ id, name, monster, connectionId, gone = false }) => ({
       id,
       name,
       monster,
       connected: connectionId !== null,
+      gone,
     })),
     phase: phaseView(room, member.role === 'player' ? member.id : null, now),
   };
@@ -98,11 +106,8 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
           if (side === null) return [];
           return [{ index, prompt: matchup.prompt, answered: matchup.answers[side] !== null }];
         });
-      const finished = room.players
-        .map(({ id }) => id)
-        .filter((id) => assigned(id).every(({ answered }) => answered));
       const yours = me ? assigned(me) : [];
-      return { name: 'answering', round, finished, yours, ...clock(deadline) };
+      return { name: 'answering', round, finished: finished(room), yours, ...clock(deadline) };
     }
 
     case 'voting':
@@ -123,7 +128,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
           ...place,
           answers: answers as [string, string],
           votesIn: Object.keys(votes).length,
-          votesNeeded: votersNeeded(room),
+          votesNeeded: Object.keys(votes).length + waitingFor(room).length,
           youWroteOne: me !== null && sideOf(matchups[index] ?? matchupAt(phase), me) !== null,
           yourVote: me ? (votes[me] ?? null) : null,
         };
@@ -141,7 +146,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
       return {
         name: 'scoreboard',
         round: phase.round,
-        standings: standings(room.players),
+        standings: standings(activePlayers(room)),
         ...clock(phase.deadline),
       };
 
@@ -149,7 +154,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
       return {
         name: 'final-answering',
         prompt: finalPrompt,
-        finished: Object.keys(phase.answers),
+        finished: finished(room),
         ...clock(phase.deadline),
       };
 
@@ -160,7 +165,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
         prompt: finalPrompt,
         answers: phase.entries.map(({ text }) => text),
         votesIn: Object.keys(phase.votes).length,
-        votesNeeded: room.players.length,
+        votesNeeded: Object.keys(phase.votes).length + waitingFor(room).length,
         yourAnswer: mine === -1 ? null : mine,
         yourVote: me ? (phase.votes[me] ?? null) : null,
         ...clock(phase.deadline),
@@ -182,8 +187,15 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
       };
 
     case 'winner':
-      return { name: 'winner', standings: standings(room.players) };
+      return { name: 'winner', standings: standings(activePlayers(room)) };
   }
+}
+
+function finished(room: Room): string[] {
+  const waiting = waitingFor(room);
+  return activePlayers(room)
+    .map(({ id }) => id)
+    .filter((id) => !waiting.includes(id));
 }
 
 function votersFor(votes: Record<string, number>, choice: number): string[] {

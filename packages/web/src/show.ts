@@ -17,6 +17,8 @@ export function playerById(players: PublicPlayer[], id: string): PublicPlayer {
   return player;
 }
 
+export const stillIn = (players: PublicPlayer[]) => players.filter(({ gone }) => !gone);
+
 const and = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
 export const namesOf = (players: PublicPlayer[], ids: string[]) =>

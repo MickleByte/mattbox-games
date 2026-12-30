@@ -177,7 +177,8 @@ export class ShowClient {
         this.show(message.version, message.view);
         return;
       case 'refused':
-        if (message.reason === 'lost-seat') {
+        if (message.reason === 'lost-seat' || message.reason === 'removed') {
+          clearTimeout(this.timeUpTimer);
           this.seat = null;
           seats.clear();
           this.update({ view: null });

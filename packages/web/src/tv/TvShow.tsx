@@ -1,5 +1,6 @@
 import type { ClientMessage, RoomView } from '@mattbox/game';
 import { isIn } from '../show';
+import { HostMenu } from './HostMenu';
 import { TvFinalReveal, TvFinalVoting } from './TvFinal';
 import { TvLobby } from './TvLobby';
 import { TvReveal, TvVoting } from './TvMatchup';
@@ -9,7 +10,16 @@ import { TvWriting } from './TvWriting';
 
 type Props = { view: RoomView; endsAt: number; send: (message: ClientMessage) => void };
 
-export function TvShow({ view, endsAt, send }: Props) {
+export function TvShow(props: Props) {
+  return (
+    <>
+      <Scene {...props} />
+      <HostMenu view={props.view} send={props.send} />
+    </>
+  );
+}
+
+function Scene({ view, endsAt, send }: Props) {
   if (isIn(view, 'lobby')) return <TvLobby view={view} onStart={() => send({ type: 'start' })} />;
   if (isIn(view, 'answering') || isIn(view, 'final-answering')) {
     return <TvWriting view={view} endsAt={endsAt} />;

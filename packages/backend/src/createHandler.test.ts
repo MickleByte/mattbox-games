@@ -247,3 +247,47 @@ describe('prompts', () => {
     await backend.overwritePrompts(first);
   });
 });
+
+describe('host controls', () => {
+  test('the host can skip, remove a player and end the show', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+    await tv.send({ type: 'start' });
+    const [jo] = tv.view().players;
+    await tv.send({ type: 'remove', player: jo?.id ?? '' });
+    expect(tv.view().players.map(({ gone }) => gone)).toEqual([true, false, false, false]);
+    expect(phones[0]?.last('refused')?.reason).toBe('removed');
+
+    const viewsBefore = phones[0]?.inbox.filter(({ type }) => type === 'view').length;
+    await tv.send({ type: 'skip', step: tv.view().step });
+    expect(tv.view().phase.name).toBe('scoreboard');
+    await tv.send({ type: 'end-game' });
+    expect(phones[1]?.view().phase.name).toBe('winner');
+    expect(phones[0]?.inbox.filter(({ type }) => type === 'view')).toHaveLength(viewsBefore ?? 0);
+  });
+
+  test('a removed phone cannot come back with its old seat', async () => {
+    const { tv, phones, code } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+    await tv.send({ type: 'start' });
+    await tv.send({ type: 'remove', player: tv.view().players[0]?.id ?? '' });
+    const again = await backend.connect();
+    await again.send({ type: 'rejoin', code, token: phones[0]?.seat().token ?? '' });
+    expect(again.last('refused')?.reason).toBe('lost-seat');
+  });
+
+  test('players cannot use them', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+    await tv.send({ type: 'start' });
+    const { step, players } = tv.view();
+    const [jo] = phones;
+    if (!jo) throw new Error('No Jo');
+    for (const message of [
+      { type: 'skip', step },
+      { type: 'end-game' },
+      { type: 'remove', player: players[1]?.id ?? '' },
+    ] as const) {
+      await jo.send(message);
+      expect(jo.inbox.at(-1)).toMatchObject({ type: 'refused', reason: 'not-host' });
+    }
+    expect(tv.view()).toMatchObject({ step, players });
+  });
+});

@@ -8,7 +8,14 @@ import type { Timers } from './timers';
 /** A screen that belongs to the room. The token proves who it is when it comes back. */
 type Seat = { token: string; connectionId: string | null };
 
-export type Player = Seat & { id: string; name: string; monster: number; score: number };
+export type Player = Seat & {
+  id: string;
+  name: string;
+  monster: number;
+  score: number;
+  /** Removed by the host mid-show. Kept until it ends, because their answers may still be shown. */
+  gone?: boolean;
+};
 
 export type Room = {
   code: string;
@@ -24,19 +31,21 @@ export type Room = {
 
 export type Member = { role: 'host' } | { role: 'player'; id: string };
 
+export const activePlayers = (room: Room) => room.players.filter(({ gone }) => !gone);
+
 export function createRoom(room: Pick<Room, 'code' | 'timers' | 'host'>): Room {
   return { ...room, players: [], phase: { name: 'lobby' }, step: 0, deck: null, usedPrompts: [] };
 }
 
 export function memberByConnection(room: Room, connectionId: string): Member | null {
   if (room.host.connectionId === connectionId) return { role: 'host' };
-  const player = room.players.find((p) => p.connectionId === connectionId);
+  const player = activePlayers(room).find((p) => p.connectionId === connectionId);
   return player ? { role: 'player', id: player.id } : null;
 }
 
 export function memberByToken(room: Room, token: string): Member | null {
   if (room.host.token === token) return { role: 'host' };
-  const player = room.players.find((p) => p.token === token);
+  const player = activePlayers(room).find((p) => p.token === token);
   return player ? { role: 'player', id: player.id } : null;
 }
 

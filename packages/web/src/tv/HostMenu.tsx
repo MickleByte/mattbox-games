@@ -1,0 +1,113 @@
+import type { ClientMessage, PublicPlayer, RoomView } from '@mattbox/game';
+import { useState } from 'react';
+import { Art, monsterArt } from '../Art';
+import { stillIn } from '../show';
+
+type Props = { view: RoomView; send: (message: ClientMessage) => void };
+type Question = { ask: string; detail: string; yes: string; message: ClientMessage };
+
+const removal = ({ id, name }: PublicPlayer, isPlaying: boolean): Question => ({
+  ask: `Remove ${name}?`,
+  detail: isPlaying ? 'They can’t come back until the next show.' : 'They can join again.',
+  yes: `Remove ${name}`,
+  message: { type: 'remove', player: id },
+});
+
+const END: Question = {
+  ask: 'End the show?',
+  detail: 'We’ll go straight to the winner, on the scores so far.',
+  yes: 'End the show',
+  message: { type: 'end-game' },
+};
+
+/** For when someone has gone home, or everyone wants to get on with it. */
+export function HostMenu({ view, send }: Props) {
+  const [isOpen, setOpen] = useState(false);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const { phase, step } = view;
+  const players = stillIn(view.players);
+  const isPlaying = phase.name !== 'lobby' && phase.name !== 'winner';
+
+  const close = () => {
+    setOpen(false);
+    setQuestion(null);
+  };
+  const act = (message: ClientMessage) => {
+    send(message);
+    close();
+  };
+
+  return (
+    <>
+      <button type="button" className="host-button" onClick={() => setOpen(true)}>
+        Host menu
+      </button>
+      {isOpen && (
+        <dialog
+          className="host-menu"
+          aria-label="Host menu"
+          ref={(dialog) => {
+            if (dialog && !dialog.open) dialog.showModal();
+          }}
+          onClose={close}
+        >
+          {question ? (
+            <>
+              <h2>{question.ask}</h2>
+              <p>{question.detail}</p>
+              <div className="host-actions">
+                <button type="button" onClick={() => setQuestion(null)}>
+                  Never mind
+                </button>
+                <button type="button" className="button-red" onClick={() => act(question.message)}>
+                  {question.yes}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2>Host menu</h2>
+              {isPlaying && (
+                <div className="host-actions">
+                  <button
+                    type="button"
+                    className="button-gold"
+                    onClick={() => act({ type: 'skip', step })}
+                  >
+                    Skip ahead
+                  </button>
+                  <button type="button" onClick={() => setQuestion(END)}>
+                    End the show
+                  </button>
+                </div>
+              )}
+              {players.length > 0 && (
+                <ul>
+                  {players.map((player) => (
+                    <li key={player.id}>
+                      <Art name={monsterArt(player.monster, 'calm')} />
+                      <span>
+                        {player.name}
+                        {!player.connected && ' (away)'}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${player.name}`}
+                        onClick={() => setQuestion(removal(player, isPlaying))}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button type="button" className="host-close" onClick={close}>
+                Back to the show
+              </button>
+            </>
+          )}
+        </dialog>
+      )}
+    </>
+  );
+}
