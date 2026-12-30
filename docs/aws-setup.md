@@ -57,6 +57,10 @@ In Settings > Secrets and variables > Actions:
 | `OPENAI_API_KEY` | A key with a spending limit, for the reviewer |
 | `ADMIN_PASSWORD` | The password for the prompt admin panel       |
 
+## 3. Limit who can deploy to prod
+
+In Settings > Environments, open `prod` (or create it) and allow deployments from the `main` branch only. Without this, a workflow changed in a PR could deploy to prod.
+
 ## Deploying by hand
 
 The pipeline does this. To do it yourself with your own AWS sign-in:
@@ -65,8 +69,8 @@ The pipeline does this. To do it yourself with your own AWS sign-in:
 npm run build && npm run deploy --workspace @mattbox/infra -- -c stage=pr-999
 ```
 
-Remove it, and everything in it, with:
+Remove it, and everything in it, with the command below. CDK looks for the web build even when deleting, but does not mind it being empty.
 
 ```bash
-npm run destroy --workspace @mattbox/infra -- -c stage=pr-999
+mkdir -p packages/web/dist && npm run destroy --workspace @mattbox/infra -- -c stage=pr-999
 ```
