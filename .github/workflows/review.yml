@@ -24,6 +24,8 @@ jobs:
       pull-requests: read
     outputs:
       review: ${{ steps.codex.outputs.final-message }}
+      # Kept if only the reporting is run again, because that is still the same round.
+      round: ${{ github.run_id }}.${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,7 +35,20 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: node .github/review/context.ts
+      # A PR cannot change how it is reviewed. The first PR to have reviews at all brings its own.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: .trusted
+          persist-credentials: false
+      - id: trusted
+        run: |
+          from=.trusted/.github/review
+          [ -d "$from" ] || from=.github/review
+          cp -r "$from" "$RUNNER_TEMP/review"
+          rm -rf .trusted
+          echo "review=$RUNNER_TEMP/review" >> "$GITHUB_OUTPUT"
+      - run: node "$RUNNER_TEMP/review/context.ts"
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -45,8 +60,8 @@ jobs:
           model: gpt-6.2-sol
           effort: high
           permission-profile: ":read-only"
-          prompt-file: .github/review/prompt.md
-          output-schema-file: .github/review/schema.json
+          prompt-file: ${{ steps.trusted.outputs.review }}/prompt.md
+          output-schema-file: ${{ steps.trusted.outputs.review }}/schema.json
 
   # Required check. Always runs, so a skipped or broken review can never count as a pass.
   review-openai:
@@ -57,6 +72,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      # Without this, GitHub refuses the comment.
       pull-requests: write
     steps:
       - name: Refuse pull requests from forks
@@ -66,15 +82,26 @@ jobs:
           exit 1
       - uses: actions/checkout@v7
         with:
+          ref: main
+          path: trusted
+          persist-credentials: false
+      # Only used while main has no review scripts of its own.
+      - uses: actions/checkout@v7
+        with:
           ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
-      - run: node .github/review/report.ts
+          node-version-file: trusted/.nvmrc
+      - run: |
+          from=trusted
+          [ -d trusted/.github/review ] || from=pr
+          node "$from/.github/review/report.ts"
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           REVIEW: ${{ needs.read.outputs.review }}
+          ROUND: ${{ needs.read.outputs.round }}
