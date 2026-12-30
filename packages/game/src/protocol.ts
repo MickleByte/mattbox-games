@@ -1,5 +1,32 @@
+import type { RefusalReason } from './refusal';
+import type { Member, Room } from './room';
+import type { Timers } from './timers';
+
 /** Messages a screen or phone sends to the backend. */
-export type ClientMessage = { type: 'ping'; id: string };
+export type ClientMessage =
+  | { type: 'ping'; id: string }
+  | { type: 'create'; timers: Partial<Timers> }
+  | { type: 'join'; code: string; name: string }
+  | { type: 'rejoin'; code: string; token: string }
+  | { type: 'start' };
 
 /** Messages the backend sends to a screen or phone. */
-export type ServerMessage = { type: 'pong'; id: string } | { type: 'error'; message: string };
+export type ServerMessage =
+  | { type: 'pong'; id: string }
+  /** Private: lets this browser take its seat again later. */
+  | { type: 'seated'; code: string; token: string; role: Member['role'] }
+  /** `version` rises with every change, so a late, older view can be ignored. */
+  | { type: 'view'; version: number; view: RoomView }
+  | { type: 'refused'; reason: RefusalReason; message: string }
+  /** Another tab or device has taken this seat. */
+  | { type: 'replaced' };
+
+export type PublicPlayer = { id: string; name: string; monster: number; connected: boolean };
+
+export type RoomView = {
+  code: string;
+  you: Member;
+  hostConnected: boolean;
+  players: PublicPlayer[];
+  phase: Room['phase'];
+};

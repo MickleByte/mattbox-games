@@ -1,0 +1,98 @@
+.phone {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.awning {
+  flex: none;
+  display: block;
+  width: 100%;
+}
+
+.phone-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 4px 20px max(24px, env(safe-area-inset-bottom));
+}
+
+.phone-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 60px;
+  font-weight: 900;
+}
+
+.phone-bar .art {
+  height: 60px;
+}
+
+.phone-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-picture {
+  flex: 1 1 0;
+  min-height: 160px;
+  max-height: 330px;
+  margin: auto;
+  max-width: 100%;
+}
+
+.phone-note {
+  font-size: 1.625rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.phone button {
+  width: 100%;
+}
+
+.phone .button-gold {
+  min-height: 84px;
+}
+
+.phone .button-white {
+  min-height: 64px;
+  font-size: 1.5rem;
+}
+
+.join-form,
+.join-form label {
+  display: flex;
+  flex-direction: column;
+}
+
+.join-form {
+  gap: 18px;
+}
+
+.join-form label {
+  gap: 8px;
+}
+
+.join-form input {
+  width: 100%;
+  height: 76px;
+  border: 0;
+  border-radius: 16px;
+  padding: 6px 18px 0;
+  background: #fff;
+  color: var(--ink);
+  font: 900 2.125rem / 1 var(--body);
+}
+
+.join-form .input-code {
+  font-size: 3rem;
+  letter-spacing: 2px;
+}

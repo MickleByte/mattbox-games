@@ -1,31 +1,111 @@
-import { DeleteCommand, type DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  DeleteCommand,
+  type DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
+import type { Room } from '@mattbox/game';
 
 /** Longer than API Gateway's two-hour limit on a connection. */
 const CONNECTION_TTL_SECONDS = 3 * 60 * 60;
+/** Counted from the last thing that happened in the room. */
+const ROOM_TTL_SECONDS = 6 * 60 * 60;
+
+export type StoredRoom = { room: Room; version: number };
 
 export type Store = {
   touchConnection(connectionId: string, now: number): Promise<void>;
-  removeConnection(connectionId: string): Promise<void>;
+  /** Remembers which room a connection belongs to. */
+  bindConnection(connectionId: string, roomCode: string, now: number): Promise<void>;
+  roomCodeFor(connectionId: string): Promise<string | null>;
+  /** Forgets a connection, and returns the room it was in. */
+  removeConnection(connectionId: string): Promise<string | null>;
+  loadRoom(code: string, now: number): Promise<StoredRoom | null>;
+  /** Saves only if nobody else has saved since `previousVersion` (0 for a new room). */
+  saveRoom(next: StoredRoom, previousVersion: number, now: number): Promise<boolean>;
 };
 
 const connectionKey = (connectionId: string) => ({ pk: `CONNECTION#${connectionId}`, sk: 'META' });
+const roomKey = (code: string) => ({ pk: `ROOM#${code}`, sk: 'META' });
+const expiry = (now: number, seconds: number) => Math.floor(now / 1000) + seconds;
 
-export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, tableName: string): Store {
+export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName: string): Store {
+  const setOnConnection = async (connectionId: string, values: Record<string, unknown>) => {
+    const names = Object.keys(values);
+    await db.send(
+      new UpdateCommand({
+        TableName,
+        Key: connectionKey(connectionId),
+        UpdateExpression: `SET ${names.map((name) => `#${name} = :${name}`).join(', ')}`,
+        ExpressionAttributeNames: Object.fromEntries(names.map((name) => [`#${name}`, name])),
+        ExpressionAttributeValues: Object.fromEntries(
+          names.map((name) => [`:${name}`, values[name]]),
+        ),
+      }),
+    );
+  };
+
   return {
-    async touchConnection(connectionId, now) {
-      await db.send(
-        new PutCommand({
-          TableName: tableName,
-          Item: {
-            ...connectionKey(connectionId),
-            lastSeenAt: now,
-            ttl: Math.floor(now / 1000) + CONNECTION_TTL_SECONDS,
-          },
+    touchConnection: (connectionId, now) =>
+      setOnConnection(connectionId, { ttl: expiry(now, CONNECTION_TTL_SECONDS) }),
+
+    bindConnection: (connectionId, roomCode, now) =>
+      setOnConnection(connectionId, { roomCode, ttl: expiry(now, CONNECTION_TTL_SECONDS) }),
+
+    async roomCodeFor(connectionId) {
+      const { Item } = await db.send(
+        new GetCommand({ TableName, Key: connectionKey(connectionId), ConsistentRead: true }),
+      );
+      return Item?.roomCode ?? null;
+    },
+
+    async removeConnection(connectionId) {
+      const { Attributes } = await db.send(
+        new DeleteCommand({
+          TableName,
+          Key: connectionKey(connectionId),
+          ReturnValues: 'ALL_OLD',
         }),
       );
+      return Attributes?.roomCode ?? null;
     },
-    async removeConnection(connectionId) {
-      await db.send(new DeleteCommand({ TableName: tableName, Key: connectionKey(connectionId) }));
+
+    async loadRoom(code, now) {
+      const { Item } = await db.send(
+        new GetCommand({ TableName, Key: roomKey(code), ConsistentRead: true }),
+      );
+      // DynamoDB can take days to delete an expired item.
+      if (!Item || Item.ttl <= now / 1000) return null;
+      return { room: Item.room, version: Item.version };
+    },
+
+    async saveRoom({ room, version }, previousVersion, now) {
+      try {
+        await db.send(
+          new PutCommand({
+            TableName,
+            Item: { ...roomKey(room.code), room, version, ttl: expiry(now, ROOM_TTL_SECONDS) },
+            ExpressionAttributeNames: { '#version': 'version', '#ttl': 'ttl' },
+            ...(previousVersion === 0
+              ? {
+                  ConditionExpression: 'attribute_not_exists(#version) OR #ttl <= :now',
+                  ExpressionAttributeValues: { ':now': Math.floor(now / 1000) },
+                }
+              : {
+                  ConditionExpression: '#version = :previous AND #ttl > :now',
+                  ExpressionAttributeValues: {
+                    ':previous': previousVersion,
+                    ':now': Math.floor(now / 1000),
+                  },
+                }),
+          }),
+        );
+        return true;
+      } catch (error) {
+        if ((error as Error).name === 'ConditionalCheckFailedException') return false;
+        throw error;
+      }
     },
   };
 }

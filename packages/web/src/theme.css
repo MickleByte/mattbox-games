@@ -2,7 +2,6 @@
   --stage: #3b1552;
   --ink: #2a1040;
   --curtain: #c4213b;
-  --curtain-dark: #8f1229;
   --gold: #ffce3a;
   --cream: #fff6dd;
   --marquee-ink: #a5142c;
@@ -14,35 +13,100 @@
   box-sizing: border-box;
 }
 
+html {
+  background: var(--stage);
+}
+
 body {
   margin: 0;
-  background: var(--stage);
   color: #fff;
   font: 700 1.5rem / 1.3 var(--body);
+  -webkit-text-size-adjust: 100%;
+}
+
+p,
+h1 {
+  margin: 0;
+}
+
+button {
+  border: 0;
+  border-radius: 18px;
+  /* Grandstander sits high in its line, so nudge it back to the middle. */
+  padding: 6px 16px 0;
+  min-height: 44px;
+  font: 900 1.875rem / 1.1 var(--body);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 4px solid #7fd4ff;
+  outline-offset: 3px;
+}
+
+.button-gold {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.button-red {
+  background: var(--curtain);
+  color: #fff;
+}
+
+.button-white {
+  background: #fff;
+  color: var(--ink);
+}
+
+.button-link {
+  background: none;
+  color: var(--gold);
+  font-size: 1.25rem;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
 }
 
 .marquee {
-  margin: 0;
-  padding: 1rem 1.5rem;
-  border: 0.6rem solid var(--gold);
-  border-radius: 1.2rem;
+  padding: 16px 16px 14px;
+  border: 9px solid var(--gold);
+  border-radius: 18px;
   background: var(--cream);
   color: var(--marquee-ink);
-  font: 400 3.4rem / 1.1 var(--display);
+  font: 400 2.5rem / 1.14 var(--display);
   text-align: center;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
-.welcome {
-  min-height: 100dvh;
-  padding: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1.25rem;
+.marquee-small {
+  font-size: 1.9rem;
 }
 
-.welcome .art {
-  width: min(16rem, 70vw);
+.toast {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 14px 20px 10px;
+  border-radius: 14px;
+  background: var(--ink);
+  font-size: 1.25rem;
+  text-align: center;
+  text-wrap: balance;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 40%);
+}
+
+.toast-problem {
+  background: #fff;
+  color: var(--marquee-ink);
 }

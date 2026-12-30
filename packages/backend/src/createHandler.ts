@@ -1,9 +1,34 @@
-import type { ServerMessage } from '@mattbox/game';
+import {
+  addPlayer,
+  type ClientMessage,
+  createRoom,
+  createRoomCode,
+  type Member,
+  memberByConnection,
+  memberByToken,
+  parseRoomCode,
+  type RandomInt,
+  Refusal,
+  type Room,
+  resolveTimers,
+  type ServerMessage,
+  seatOf,
+  setConnection,
+  startShow,
+  viewFor,
+} from '@mattbox/game';
 import { parseClientMessage } from './parseClientMessage';
 import type { Send } from './sender';
-import type { Store } from './store';
+import type { Store, StoredRoom } from './store';
 
-export type Dependencies = { store: Store; send: Send; now: () => number };
+export type Dependencies = {
+  store: Store;
+  send: Send;
+  now: () => number;
+  randomInt: RandomInt;
+  /** Makes an unguessable string. */
+  newId: () => string;
+};
 
 /** The parts of an API Gateway WebSocket event that we use. */
 export type SocketEvent = {
@@ -11,13 +36,152 @@ export type SocketEvent = {
   body?: string;
 };
 
-export function createHandler({ store, send, now }: Dependencies) {
-  async function reply(connectionId: string, raw: string | undefined): Promise<ServerMessage> {
-    const message = parseClientMessage(raw);
-    if (!message) return { type: 'error', message: 'That message made no sense.' };
+const MAX_ATTEMPTS = 25;
 
-    await store.touchConnection(connectionId, now());
-    return { type: 'pong', id: message.id };
+export function createHandler({ store, send, now, randomInt, newId }: Dependencies) {
+  /**
+   * Applies a change to a room. If someone else saved first, it starts again from their version,
+   * so simultaneous changes are never lost. Returning the same room means nothing to save.
+   */
+  async function changeRoom(code: string, change: (room: Room) => Room): Promise<StoredRoom> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const stored = await store.loadRoom(code, now());
+      if (!stored) throw new Refusal('no-room');
+      const room = change(stored.room);
+      if (room === stored.room) return stored;
+      const next = { room, version: stored.version + 1 };
+      if (await store.saveRoom(next, stored.version, now())) return next;
+      await new Promise((resolve) => setTimeout(resolve, randomInt(10 * (attempt + 1))));
+    }
+    throw new Error(`Gave up saving room ${code}`);
+  }
+
+  async function sendView({ room, version }: StoredRoom, member: Member): Promise<void> {
+    const { connectionId } = seatOf(room, member);
+    if (connectionId) {
+      await send(connectionId, { type: 'view', version, view: viewFor(room, member) });
+    }
+  }
+
+  async function broadcast(stored: StoredRoom): Promise<void> {
+    const members: Member[] = [
+      { role: 'host' },
+      ...stored.room.players.map(({ id }) => ({ role: 'player', id }) as const),
+    ];
+    // One broken connection must not stop everyone else hearing the news.
+    const results = await Promise.allSettled(members.map((member) => sendView(stored, member)));
+    for (const result of results) {
+      if (result.status === 'rejected') console.error('Could not send a view', result.reason);
+    }
+  }
+
+  async function seat(connectionId: string, stored: StoredRoom, member: Member): Promise<void> {
+    const { code } = stored.room;
+    await store.bindConnection(connectionId, code, now());
+    const { token } = seatOf(stored.room, member);
+    await send(connectionId, { type: 'seated', code, token, role: member.role });
+    await broadcast(stored);
+  }
+
+  async function create(
+    connectionId: string,
+    message: Extract<ClientMessage, { type: 'create' }>,
+  ): Promise<void> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const room = createRoom({
+        code: createRoomCode(randomInt),
+        timers: resolveTimers(message.timers),
+        host: { token: newId(), connectionId },
+      });
+      const stored = { room, version: 1 };
+      if (await store.saveRoom(stored, 0, now())) {
+        return seat(connectionId, stored, { role: 'host' });
+      }
+    }
+    throw new Error('Gave up finding a free room code');
+  }
+
+  async function join(
+    connectionId: string,
+    { code, name }: Extract<ClientMessage, { type: 'join' }>,
+  ): Promise<void> {
+    const parsed = parseRoomCode(code);
+    if (!parsed) throw new Refusal('no-room');
+    const id = newId();
+    const token = newId();
+    const stored = await changeRoom(parsed, (room) =>
+      // A double tap must not seat the same phone twice.
+      memberByConnection(room, connectionId)
+        ? room
+        : addPlayer(room, { id, token, connectionId, name }),
+    );
+    await seat(connectionId, stored, requireMember(stored.room, connectionId));
+  }
+
+  async function rejoin(
+    connectionId: string,
+    { code, token }: Extract<ClientMessage, { type: 'rejoin' }>,
+  ): Promise<void> {
+    const parsed = parseRoomCode(code);
+    if (!parsed) throw new Refusal('lost-seat');
+    let replaced: string | null = null;
+    const stored = await changeRoom(parsed, (room) => {
+      const member = memberByToken(room, token);
+      if (!member) throw new Refusal('lost-seat');
+      replaced = seatOf(room, member).connectionId;
+      return replaced === connectionId ? room : setConnection(room, member, connectionId);
+    });
+    if (replaced && replaced !== connectionId) await send(replaced, { type: 'replaced' });
+    await seat(connectionId, stored, requireMember(stored.room, connectionId));
+  }
+
+  async function play(
+    connectionId: string,
+    change: (room: Room, member: Member) => Room,
+  ): Promise<void> {
+    const code = await store.roomCodeFor(connectionId);
+    if (!code) throw new Refusal('lost-seat');
+    await broadcast(
+      await changeRoom(code, (room) => change(room, requireMember(room, connectionId))),
+    );
+  }
+
+  async function receive(connectionId: string, body: string | undefined): Promise<void> {
+    const message = parseClientMessage(body);
+    if (!message) throw new Refusal('bad-message');
+    switch (message.type) {
+      case 'ping':
+        await store.touchConnection(connectionId, now());
+        await send(connectionId, { type: 'pong', id: message.id });
+        return;
+      case 'create':
+        return create(connectionId, message);
+      case 'join':
+        return join(connectionId, message);
+      case 'rejoin':
+        return rejoin(connectionId, message);
+      case 'start':
+        return play(connectionId, (room, member) => {
+          if (member.role !== 'host') throw new Refusal('not-host');
+          return startShow(room);
+        });
+    }
+  }
+
+  async function disconnect(connectionId: string): Promise<void> {
+    const code = await store.removeConnection(connectionId);
+    if (!code) return;
+    try {
+      let changed = false;
+      const stored = await changeRoom(code, (room) => {
+        const member = memberByConnection(room, connectionId);
+        changed = member !== null;
+        return member ? setConnection(room, member, null) : room;
+      });
+      if (changed) await broadcast(stored);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+    }
   }
 
   return async ({ requestContext, body }: SocketEvent): Promise<{ statusCode: number }> => {
@@ -25,10 +189,25 @@ export function createHandler({ store, send, now }: Dependencies) {
     if (eventType === 'CONNECT') {
       await store.touchConnection(connectionId, now());
     } else if (eventType === 'DISCONNECT') {
-      await store.removeConnection(connectionId);
+      await disconnect(connectionId);
     } else {
-      await send(connectionId, await reply(connectionId, body));
+      try {
+        await receive(connectionId, body);
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        await send(connectionId, refusal(error));
+      }
     }
     return { statusCode: 200 };
   };
+}
+
+function requireMember(room: Room, connectionId: string): Member {
+  const member = memberByConnection(room, connectionId);
+  if (!member) throw new Refusal('lost-seat');
+  return member;
+}
+
+function refusal({ reason, message }: Refusal): ServerMessage {
+  return { type: 'refused', reason, message };
 }

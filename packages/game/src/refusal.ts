@@ -1,0 +1,20 @@
+const MESSAGES = {
+  'no-room': 'There’s no show with that code. Check the TV and try again.',
+  'room-full': 'This show is full. Eight is the limit.',
+  'in-progress': 'This show has already started. You can join the next one.',
+  'name-taken': 'Someone already has that name. Try another.',
+  'name-invalid': 'Pick a name of 1 to 12 characters.',
+  'lost-seat': 'We couldn’t find your seat. Join again.',
+  'not-host': 'Only the big screen can do that.',
+  'too-few': 'You need at least three players to start.',
+  'bad-message': 'That didn’t work. Refresh and try again.',
+} as const;
+
+export type RefusalReason = keyof typeof MESSAGES;
+
+/** Something the rules do not allow. The message is safe and friendly enough to show a player. */
+export class Refusal extends Error {
+  constructor(readonly reason: RefusalReason) {
+    super(MESSAGES[reason]);
+  }
+}

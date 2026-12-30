@@ -15,7 +15,17 @@ test.each([
   ['an unknown type', '{"type":"launch"}'],
   ['a missing id', '{"type":"ping"}'],
   ['an id of the wrong type', '{"type":"ping","id":1}'],
+  ['a join without a name', '{"type":"join","code":"KVTR"}'],
+  ['a list', '[]'],
+  ['an overlong field', JSON.stringify({ type: 'join', code: 'KVTR', name: 'x'.repeat(501) })],
   ['an oversized message', JSON.stringify({ type: 'ping', id: '1', pad: 'x'.repeat(5000) })],
 ])('rejects %s', (_, raw) => {
   expect(parseClientMessage(raw)).toBeNull();
+});
+
+test('timers that are not an object are ignored', () => {
+  expect(parseClientMessage('{"type":"create","timers":7}')).toEqual({
+    type: 'create',
+    timers: {},
+  });
 });

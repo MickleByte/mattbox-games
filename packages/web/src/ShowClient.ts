@@ -1,0 +1,187 @@
+import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
+import { type SavedSeat, seats } from './seats';
+
+export type ShowState = {
+  connection: 'connecting' | 'online' | 'offline' | 'replaced';
+  /** What this screen should show, or null when it has no seat. */
+  view: RoomView | null;
+  /** The last thing the backend refused, in words for the player. */
+  problem: string | null;
+};
+
+const PING_EVERY_MS = 60_000;
+const PONG_WITHIN_MS = 5_000;
+const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
+
+/** Each deployment serves its own config.json, so one build works everywhere. */
+async function loadBackendUrl(): Promise<string> {
+  const response = await fetch('/config.json');
+  if (!response.ok) throw new Error(`config.json: ${response.status}`);
+  return ((await response.json()) as { wsUrl: string }).wsUrl;
+}
+
+/** Keeps one screen connected to its room, through locked phones, refreshes and dropped wifi. */
+export class ShowClient {
+  private state: ShowState = { connection: 'connecting', view: null, problem: null };
+  private readonly listeners = new Set<() => void>();
+  private socket: WebSocket | null = null;
+  private seat: SavedSeat | null = seats.forThisTab();
+  private version = 0;
+  private failures = 0;
+  private attempt = 0;
+  private pongTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(roomInLink: string | null) {
+    // A link to another room wins over the seat this tab had before.
+    if (roomInLink && this.seat?.code !== roomInLink) this.seat = null;
+  }
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  readonly getState = () => this.state;
+
+  /** True while we are finding our way back to a seat, so the join form does not flash up. */
+  get isReturning(): boolean {
+    return this.seat !== null && this.state.view === null;
+  }
+
+  start(): void {
+    this.connect();
+    setInterval(() => this.checkAlive(), PING_EVERY_MS);
+    // A phone that wakes up may be holding a socket that died while it slept.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.checkAlive();
+    });
+    window.addEventListener('online', () => this.checkAlive());
+  }
+
+  send(message: ClientMessage): void {
+    this.update({ problem: null });
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+    else this.update({ problem: 'Hang on, we’re reconnecting. Try again in a moment.' });
+  }
+
+  takeSeat(seat: SavedSeat): void {
+    this.seat = seat;
+    this.send({ type: 'rejoin', code: seat.code, token: seat.token });
+  }
+
+  /** Takes the seat back from whichever tab replaced this one. */
+  resume(): void {
+    this.connect();
+  }
+
+  private update(change: Partial<ShowState>): void {
+    this.state = { ...this.state, ...change };
+    for (const listener of this.listeners) listener();
+  }
+
+  private async connect(): Promise<void> {
+    clearTimeout(this.retryTimer);
+    const attempt = ++this.attempt;
+    if (this.state.connection !== 'offline') this.update({ connection: 'connecting' });
+    let url: string;
+    try {
+      url = await loadBackendUrl();
+    } catch {
+      if (attempt === this.attempt) this.retry();
+      return;
+    }
+    if (attempt !== this.attempt) return;
+    const socket = new WebSocket(url);
+    this.socket = socket;
+    // Events from a socket we have already given up on are ignored.
+    const current = (handle: (event: MessageEvent) => void) => (event: Event) => {
+      if (this.socket === socket) handle(event as MessageEvent);
+    };
+    socket.addEventListener(
+      'open',
+      current(() => {
+        this.failures = 0;
+        this.update({ connection: 'online' });
+        if (this.seat) this.takeSeat(this.seat);
+      }),
+    );
+    socket.addEventListener(
+      'message',
+      current(({ data }) => this.receive(JSON.parse(data))),
+    );
+    socket.addEventListener(
+      'close',
+      current(() => this.retry()),
+    );
+  }
+
+  private retry(): void {
+    this.socket = null;
+    clearTimeout(this.pongTimer);
+    clearTimeout(this.retryTimer);
+    if (this.state.connection === 'replaced') return;
+    this.update({ connection: 'offline' });
+    const delay = RETRY_DELAYS_MS[Math.min(this.failures++, RETRY_DELAYS_MS.length - 1)];
+    this.retryTimer = setTimeout(() => this.connect(), delay);
+  }
+
+  private checkAlive(): void {
+    if (this.state.connection === 'replaced') return;
+    const socket = this.socket;
+    if (socket?.readyState === WebSocket.CONNECTING) return;
+    if (socket?.readyState !== WebSocket.OPEN) {
+      this.connect();
+      return;
+    }
+    socket.send(JSON.stringify({ type: 'ping', id: String(Date.now()) } satisfies ClientMessage));
+    clearTimeout(this.pongTimer);
+    this.pongTimer = setTimeout(() => {
+      socket.close();
+      if (this.socket === socket) this.retry();
+    }, PONG_WITHIN_MS);
+  }
+
+  private receive(message: ServerMessage): void {
+    switch (message.type) {
+      case 'pong':
+        clearTimeout(this.pongTimer);
+        return;
+      case 'seated': {
+        const { code, token, role } = message;
+        if (this.seat?.token !== token) this.version = 0;
+        this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
+        seats.save(this.seat);
+        return;
+      }
+      case 'view':
+        this.show(message.version, message.view);
+        return;
+      case 'refused':
+        if (message.reason === 'lost-seat') {
+          this.seat = null;
+          seats.clear();
+          this.update({ view: null });
+        }
+        this.update({ problem: message.message });
+        return;
+      case 'replaced':
+        this.update({ connection: 'replaced' });
+        this.socket?.close();
+        this.socket = null;
+        return;
+    }
+  }
+
+  private show(version: number, view: RoomView): void {
+    // Views can arrive out of order when several things happen at once.
+    if (version < this.version) return;
+    this.version = version;
+    const { you } = view;
+    const name = you.role === 'player' && view.players.find(({ id }) => id === you.id)?.name;
+    if (name && this.seat && this.seat.name !== name) {
+      this.seat = { ...this.seat, name };
+      seats.save(this.seat);
+    }
+    this.update({ view });
+  }
+}

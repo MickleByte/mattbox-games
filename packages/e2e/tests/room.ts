@@ -1,30 +1,47 @@
-import { test as base, devices, type Page } from '@playwright/test';
+import { test as base, devices, expect, type Page } from '@playwright/test';
 
-export type Room = { tv: Page; phones: Page[] };
+export type Room = { tv: Page; phones: Page[]; code: string };
 
-/** Opens one TV-sized host screen and as many separate phones as the test needs. */
-export const test = base.extend<{ openRoom: (players: number) => Promise<Room> }>({
-  openRoom: async ({ browser, baseURL }, use) => {
+/** Opens a room on a TV-sized screen, and joins it from one separate phone per name. */
+export const test = base.extend<{
+  openRoom: (names: string[], options?: { query?: string }) => Promise<Room>;
+  openPhone: (path: string) => Promise<Page>;
+}>({
+  openPhone: async ({ browser, baseURL }, use) => {
     const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
-    const open = async (options: Parameters<typeof browser.newContext>[0]) => {
-      const context = await browser.newContext({ ...options, ...(baseURL ? { baseURL } : {}) });
+    const { defaultBrowserType: _, ...phone } = devices['iPhone 15'];
+    await use(async (path) => {
+      const context = await browser.newContext({ ...phone, ...(baseURL ? { baseURL } : {}) });
       contexts.push(context);
       const page = await context.newPage();
-      await page.goto('/');
+      await page.goto(path);
       return page;
-    };
-
-    await use(async (players) => {
-      const phone = { ...devices['iPhone 15'] };
-      Reflect.deleteProperty(phone, 'defaultBrowserType');
-      const [tv, ...phones] = await Promise.all([
-        open({ viewport: { width: 1280, height: 720 } }),
-        ...Array.from({ length: players }, () => open(phone)),
-      ]);
-      return { tv, phones };
     });
     await Promise.all(contexts.map((context) => context.close()));
   },
+
+  openRoom: async ({ page: tv, openPhone }, use) => {
+    await use(async (names, { query = '' } = {}) => {
+      await tv.setViewportSize({ width: 1280, height: 720 });
+      await tv.goto(`/${query}`);
+      await expect(async () => {
+        await tv.getByRole('button', { name: 'Hosting?' }).click({ timeout: 1000 });
+        await expect(tv.getByTestId('room-code')).toBeVisible({ timeout: 3000 });
+      }).toPass();
+      const code = await tv.getByTestId('room-code').innerText();
+
+      // One at a time, so that players always line up in the same order.
+      const phones: Page[] = [];
+      for (const name of names) {
+        const phone = await openPhone(`/?room=${code}`);
+        await phone.getByLabel('Your name').fill(name);
+        await phone.getByRole('button', { name: 'Join the show' }).click();
+        await expect(phone.getByRole('heading', { name: `You’re in, ${name}` })).toBeVisible();
+        phones.push(phone);
+      }
+      return { tv, phones, code };
+    });
+  },
 });
 
-export { expect } from '@playwright/test';
+export { expect };

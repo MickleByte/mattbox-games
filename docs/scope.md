@@ -13,6 +13,9 @@ A party game for 3-8 people in one room. A TV or laptop shows the host screen, a
 - **Cost:** nothing with a standing charge, so no NAT, Secrets Manager, provisioned capacity or containers.
 - **Game rules** live in `packages/game`, which never imports AWS code.
 - **Timers:** the phase deadline is stored in DynamoDB. Clients report when it passes; the backend checks the deadline and advances exactly once.
+- **Rooms:** each room is one DynamoDB item with a version number. Every change is saved only if the version has not moved, and retried if it has, so simultaneous taps are never lost.
+- **Views:** after each change, every screen is sent its own view of the room, holding only what it may see.
+- **Seats:** a private token in the browser lets a phone or TV take its place again after a refresh or a lost connection.
 - **One UI build** serves every environment. The backend URL comes from a runtime config file.
 
 ## Game rules

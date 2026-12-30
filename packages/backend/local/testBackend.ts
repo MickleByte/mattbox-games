@@ -1,0 +1,84 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
+import { createHandler } from '../src/createHandler';
+import { dynamoStore } from '../src/store';
+import { startDatabase } from './database';
+
+export type TestScreen = Awaited<ReturnType<TestBackend['connect']>>;
+export type TestBackend = Awaited<ReturnType<typeof startTestBackend>>;
+
+type Reply<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>;
+
+/** The real handler on a real local database, with the sockets and the clock under test control. */
+export async function startTestBackend() {
+  const database = await startDatabase('test');
+  const db = DynamoDBDocumentClient.from(new DynamoDBClient(database.config));
+  const store = dynamoStore(db, 'test');
+  const inboxes = new Map<string, ServerMessage[]>();
+  const clock = { now: Date.parse('2026-12-31T19:00:00Z') };
+  const handler = createHandler({
+    store,
+    send: async (connectionId, message) => {
+      const inbox = inboxes.get(connectionId);
+      inbox?.push(message);
+      return inbox !== undefined;
+    },
+    now: () => clock.now,
+    randomInt: (max) => randomInt(max),
+    newId: randomUUID,
+  });
+  let connections = 0;
+
+  async function connect() {
+    const connectionId = `c${++connections}`;
+    const inbox: ServerMessage[] = [];
+    inboxes.set(connectionId, inbox);
+    await handler({ requestContext: { connectionId, eventType: 'CONNECT' } });
+    const last = <T extends ServerMessage['type']>(type: T) =>
+      inbox.findLast((message): message is Reply<T> => message.type === type);
+    return {
+      connectionId,
+      inbox,
+      last,
+      send: (message: ClientMessage) =>
+        handler({
+          requestContext: { connectionId, eventType: 'MESSAGE' },
+          body: JSON.stringify(message),
+        }),
+      sendRaw: (body: string) =>
+        handler({ requestContext: { connectionId, eventType: 'MESSAGE' }, body }),
+      disconnect: async () => {
+        inboxes.delete(connectionId);
+        await handler({ requestContext: { connectionId, eventType: 'DISCONNECT' } });
+      },
+      /** The newest view, which is what a real screen would be showing. */
+      view: (): RoomView => {
+        const views = inbox.filter((message) => message.type === 'view');
+        const newest = views.reduce((a, b) => (b.version >= a.version ? b : a));
+        return newest.view;
+      },
+      seat: () => {
+        const seated = last('seated');
+        if (!seated) throw new Error('Never seated');
+        return seated;
+      },
+    };
+  }
+
+  async function openRoom(names: string[] = [], timers = {}) {
+    const tv = await connect();
+    await tv.send({ type: 'create', timers });
+    const { code } = tv.seat();
+    const phones = [];
+    for (const name of names) {
+      const phone = await connect();
+      await phone.send({ type: 'join', code, name });
+      phones.push(phone);
+    }
+    return { tv, phones, code };
+  }
+
+  return { connect, openRoom, clock, store, stop: database.stop };
+}

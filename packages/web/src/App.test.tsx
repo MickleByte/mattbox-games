@@ -1,61 +1,83 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { ClientMessage, PublicPlayer, RoomView } from '@mattbox/game';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
 import { App } from './App';
+import type { ShowClient, ShowState } from './ShowClient';
 
-class FakeSocket extends EventTarget {
-  static last: FakeSocket;
-  sent: string[] = [];
-  constructor(readonly url: string) {
-    super();
-    FakeSocket.last = this;
-  }
-  send(data: string) {
-    this.sent.push(data);
-  }
-  close() {}
-}
-
-const socket = async () => {
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
-  return FakeSocket.last;
-};
-const receive = (from: FakeSocket, message: object) =>
-  from.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
-
-beforeEach(() => {
-  Reflect.deleteProperty(FakeSocket, 'last');
-  vi.stubGlobal('WebSocket', FakeSocket);
-  vi.stubGlobal('fetch', async () => Response.json({ wsUrl: 'ws://backend' }));
-});
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
-test('says the stage is ready only once the backend answers this ping', async () => {
-  render(<App />);
-  const backend = await socket();
-  expect(backend.url).toBe('ws://backend');
-
-  backend.dispatchEvent(new Event('open'));
-  const { type, id } = JSON.parse(backend.sent[0] ?? '');
-  expect(type).toBe('ping');
-
-  receive(backend, { type: 'pong', id: 'someone else' });
-  expect(screen.getByRole('status').textContent).toContain('Warming up');
-
-  receive(backend, { type: 'pong', id });
-  await screen.findByText('The stage is ready.');
+const player = (name: string, change: Partial<PublicPlayer> = {}): PublicPlayer => ({
+  id: name,
+  name,
+  monster: 0,
+  connected: true,
+  ...change,
+});
+const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
+  code: 'KVTR',
+  you,
+  hostConnected: true,
+  players,
+  phase: { name: 'lobby' },
 });
 
-test('says so when the connection drops', async () => {
-  render(<App />);
-  (await socket()).dispatchEvent(new Event('close'));
-  await screen.findByText(/lost the stage/);
+function show(state: Partial<ShowState>) {
+  const full: ShowState = { connection: 'online', view: null, problem: null, ...state };
+  const send = vi.fn<(message: ClientMessage) => void>();
+  const client = {
+    subscribe: () => () => {},
+    getState: () => full,
+    isReturning: false,
+    send,
+    takeSeat: vi.fn(),
+  };
+  render(<App client={client as unknown as ShowClient} />);
+  return { send, client };
+}
+
+test('joining sends the code and name', () => {
+  const { send } = show({});
+  const join = screen.getByRole<HTMLButtonElement>('button', { name: 'Join the show' });
+  expect(join.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Room code'), { target: { value: 'kv tr' } });
+  fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Jo' } });
+  fireEvent.click(join);
+  expect(send).toHaveBeenCalledWith({ type: 'join', code: 'KVTR', name: 'Jo' });
 });
 
-test('says so when there is no config', async () => {
-  vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
-  render(<App />);
-  await screen.findByText(/lost the stage/);
+test('a new tab offers the old seat without taking it', () => {
+  const seat = { code: 'KVTR', token: 't', role: 'player', name: 'Jo' };
+  localStorage.setItem('mattbox-seat', JSON.stringify(seat));
+  const { client } = show({});
+  expect(client.takeSeat).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Rejoin KVTR as Jo' }));
+  expect(client.takeSeat).toHaveBeenCalledWith(seat);
+});
+
+test('the TV cannot start with two players', () => {
+  show({ view: lobby({ role: 'host' }, [player('Jo'), player('Dan')]) });
+  const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start the show' });
+  expect(start.disabled).toBe(true);
+  expect(screen.getByText('Waiting for 1 more player')).toBeDefined();
+});
+
+test('the TV starts with three, and shows who is away', () => {
+  const players = [player('Jo'), player('Dan'), player('Priya', { connected: false })];
+  const { send } = show({ view: lobby({ role: 'host' }, players) });
+  expect(screen.getAllByText('Away')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Start the show' }));
+  expect(send).toHaveBeenCalledWith({ type: 'start' });
+});
+
+test('a name is shown as text, never as HTML', () => {
+  show({ view: lobby({ role: 'player', id: 'x' }, [player('<b>Jo</b>', { id: 'x' })]) });
+  expect(screen.getByRole('heading').textContent).toBe('You’re in, <b>Jo</b>');
+});
+
+test('problems are announced', () => {
+  show({ problem: 'Someone already has that name.' });
+  expect(screen.getByRole('alert').textContent).toBe('Someone already has that name.');
 });

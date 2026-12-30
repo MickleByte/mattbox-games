@@ -1,0 +1,41 @@
+import { expect, test } from './room';
+
+test('three players join and the TV starts the show', async ({ openRoom }) => {
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
+  await expect(tv.getByRole('list', { name: 'Players' }).getByRole('listitem')).toHaveText([
+    'Jo',
+    'Dan',
+    'Priya',
+  ]);
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  for (const screen of [tv, ...phones]) {
+    await expect(screen.getByRole('heading', { name: 'It’s showtime' })).toBeVisible();
+  }
+});
+
+test('a wrong code and a taken name each get a clear message', async ({ openRoom, openPhone }) => {
+  const { code } = await openRoom(['Jo']);
+  const phone = await openPhone('/');
+  await phone.getByLabel('Room code').fill(code === 'BBBB' ? 'CCCC' : 'BBBB');
+  await phone.getByLabel('Your name').fill('jo');
+  await phone.getByRole('button', { name: 'Join the show' }).click();
+  await expect(phone.getByRole('alert')).toContainText('no show with that code');
+
+  await phone.getByLabel('Room code').fill(code);
+  await phone.getByRole('button', { name: 'Join the show' }).click();
+  await expect(phone.getByRole('alert')).toContainText('already has that name');
+});
+
+test('a refreshed phone and TV both keep their place', async ({ openRoom }) => {
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  const [jo] = phones;
+  if (!jo) throw new Error('No Jo');
+  await expect(jo.getByRole('heading', { name: 'It’s showtime' })).toBeVisible();
+
+  for (const screen of [jo, tv]) {
+    await screen.reload();
+    await expect(screen.getByRole('heading', { name: 'It’s showtime' })).toBeVisible();
+  }
+  await expect(jo.getByText('Jo', { exact: true })).toBeVisible();
+});

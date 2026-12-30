@@ -1,0 +1,143 @@
+import type { RoomView, ServerMessage } from '@mattbox/game';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { ShowClient } from './ShowClient';
+import { seats } from './seats';
+
+class FakeSocket extends EventTarget {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static all: FakeSocket[] = [];
+  readyState = 0;
+  sent: { type: string }[] = [];
+  constructor(readonly url: string) {
+    super();
+    FakeSocket.all.push(this);
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  open() {
+    this.readyState = 1;
+    this.dispatchEvent(new Event('open'));
+  }
+  close() {
+    this.readyState = 3;
+    this.dispatchEvent(new Event('close'));
+  }
+  receive(message: ServerMessage) {
+    this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+  }
+}
+
+const seat = { code: 'KVTR', token: 'secret', role: 'player' } as const;
+const view = (name: string): RoomView => ({
+  code: 'KVTR',
+  you: { role: 'player', id: '1' },
+  hostConnected: true,
+  players: [{ id: '1', name, monster: 0, connected: true }],
+  phase: { name: 'lobby' },
+});
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket', FakeSocket);
+  vi.stubGlobal('fetch', async () => Response.json({ wsUrl: 'ws://backend' }));
+  FakeSocket.all = [];
+  seats.clear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function socket(number: number): Promise<FakeSocket> {
+  await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(number));
+  const found = FakeSocket.all[number - 1];
+  if (!found) throw new Error('No socket');
+  return found;
+}
+
+async function start(roomInLink: string | null = null) {
+  const client = new ShowClient(roomInLink);
+  client.start();
+  const first = await socket(1);
+  first.open();
+  return { client, first };
+}
+
+test('a refreshed tab takes its seat back by itself', async () => {
+  seats.save(seat);
+  const { client, first } = await start();
+  expect(client.isReturning).toBe(true);
+  expect(first.sent).toEqual([{ type: 'rejoin', code: 'KVTR', token: 'secret' }]);
+  first.receive({ type: 'view', version: 3, view: view('Jo') });
+  expect(client.isReturning).toBe(false);
+});
+
+test('a link to a different room does not go back to the old one', async () => {
+  seats.save(seat);
+  const { client, first } = await start('BCDF');
+  expect(client.isReturning).toBe(false);
+  expect(first.sent).toEqual([]);
+});
+
+test('a dropped connection comes back to the same seat', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  first.close();
+  expect(client.getState().connection).toBe('offline');
+  const second = await socket(2);
+  second.open();
+  expect(client.getState().connection).toBe('online');
+  expect(second.sent).toEqual([{ type: 'rejoin', code: 'KVTR', token: 'secret' }]);
+});
+
+test('a socket that died in its sleep is replaced', async () => {
+  const { first } = await start();
+  vi.advanceTimersByTime(60_000);
+  expect(first.sent).toMatchObject([{ type: 'ping' }]);
+  vi.advanceTimersByTime(5_000);
+  await socket(2);
+});
+
+test('an answered ping keeps the connection', async () => {
+  const { client, first } = await start();
+  vi.advanceTimersByTime(60_000);
+  first.receive({ type: 'pong', id: '1' });
+  vi.advanceTimersByTime(5_000);
+  expect(client.getState().connection).toBe('online');
+});
+
+test('an older view that arrives late is ignored', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 5, view: view('New') });
+  first.receive({ type: 'view', version: 4, view: view('Old') });
+  expect(client.getState().view?.players[0]?.name).toBe('New');
+});
+
+test('a new room starts counting versions again', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 50, view: view('Old room') });
+  first.receive({ type: 'seated', ...seat, token: 'another' });
+  first.receive({ type: 'view', version: 2, view: view('New room') });
+  expect(client.getState().view?.players[0]?.name).toBe('New room');
+});
+
+test('a lost seat goes back to the join form with a reason', async () => {
+  seats.save(seat);
+  const { client, first } = await start();
+  first.receive({ type: 'refused', reason: 'lost-seat', message: 'Join again.' });
+  expect(client.isReturning).toBe(false);
+  expect(client.getState().problem).toBe('Join again.');
+  expect(seats.forThisBrowser()).toBeNull();
+});
+
+test('a tab that has been replaced does not fight for the seat', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'replaced' });
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(client.getState().connection).toBe('replaced');
+  expect(FakeSocket.all).toHaveLength(1);
+});

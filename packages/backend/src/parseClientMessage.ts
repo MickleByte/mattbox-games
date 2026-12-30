@@ -1,23 +1,42 @@
 import type { ClientMessage } from '@mattbox/game';
 
 const MAX_MESSAGE_BYTES = 4096;
-const MAX_ID_LENGTH = 64;
+const MAX_STRING_LENGTH = 500;
+
+type Fields = Record<string, unknown>;
 
 /** Turns untrusted text from a socket into a message. Returns null if it is not one we know. */
 export function parseClientMessage(raw: string | null | undefined): ClientMessage | null {
   if (!raw || Buffer.byteLength(raw) > MAX_MESSAGE_BYTES) return null;
-
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
     return null;
   }
-  if (typeof data !== 'object' || data === null) return null;
+  return isObject(data) ? toMessage(data) : null;
+}
 
-  const { type, id } = data as Record<string, unknown>;
-  if (type === 'ping' && typeof id === 'string' && id.length <= MAX_ID_LENGTH) {
-    return { type, id };
+const isObject = (value: unknown): value is Fields =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isText = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= MAX_STRING_LENGTH;
+
+function toMessage({ type, id, code, name, token, timers }: Fields): ClientMessage | null {
+  switch (type) {
+    case 'ping':
+      return isText(id) ? { type, id } : null;
+    case 'create':
+      // The game checks the values; here we only make sure there is an object to look at.
+      return { type, timers: isObject(timers) ? timers : {} };
+    case 'join':
+      return isText(code) && isText(name) ? { type, code, name } : null;
+    case 'rejoin':
+      return isText(code) && isText(token) ? { type, code, token } : null;
+    case 'start':
+      return { type };
+    default:
+      return null;
   }
-  return null;
 }

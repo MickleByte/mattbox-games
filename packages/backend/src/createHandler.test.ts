@@ -1,48 +1,165 @@
-import { expect, test, vi } from 'vitest';
-import { createHandler, type SocketEvent } from './createHandler';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { startTestBackend, type TestBackend } from '../local/testBackend';
 
-function setup() {
-  const store = { touchConnection: vi.fn(async () => {}), removeConnection: vi.fn(async () => {}) };
-  const send = vi.fn(async () => true);
-  const handler = createHandler({ store, send, now: () => 1000 });
-  const event = (eventType: SocketEvent['requestContext']['eventType'], body?: string) =>
-    handler({
-      requestContext: { connectionId: 'c1', eventType },
-      ...(body === undefined ? {} : { body }),
+let backend: TestBackend;
+beforeAll(async () => {
+  backend = await startTestBackend();
+});
+afterAll(() => backend.stop());
+
+const names = (view: { players: { name: string }[] }) => view.players.map(({ name }) => name);
+
+test('answers a ping', async () => {
+  const screen = await backend.connect();
+  await screen.send({ type: 'ping', id: '7' });
+  expect(screen.last('pong')).toEqual({ type: 'pong', id: '7' });
+});
+
+test('answers rubbish with a friendly refusal', async () => {
+  const screen = await backend.connect();
+  await screen.sendRaw('rubbish');
+  expect(screen.last('refused')?.reason).toBe('bad-message');
+});
+
+describe('joining', () => {
+  test('every screen sees the lobby fill up', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
+    for (const screen of [tv, ...phones]) {
+      expect(names(screen.view())).toEqual(['Jo', 'Dan', 'Priya']);
+    }
+    expect(tv.view().you).toEqual({ role: 'host' });
+  });
+
+  test('eight phones joining at the same moment all get in, and a ninth does not', async () => {
+    const { tv, code } = await backend.openRoom();
+    const phones = await Promise.all(Array.from({ length: 9 }, () => backend.connect()));
+    await Promise.all(phones.map((phone, i) => phone.send({ type: 'join', code, name: `P${i}` })));
+
+    const seated = phones.filter((phone) => phone.last('seated'));
+    const refused = phones.filter((phone) => phone.last('refused'));
+    expect([seated.length, refused.length]).toEqual([8, 1]);
+    expect(refused[0]?.last('refused')?.reason).toBe('room-full');
+    expect(tv.view().players).toHaveLength(8);
+    expect(new Set(tv.view().players.map((player) => player.monster)).size).toBe(8);
+  });
+
+  test('only one of two phones can take a name at the same moment', async () => {
+    const { tv, code } = await backend.openRoom();
+    const phones = [await backend.connect(), await backend.connect()];
+    await Promise.all(phones.map((phone) => phone.send({ type: 'join', code, name: 'Jo' })));
+    expect(phones.filter((phone) => phone.last('refused')?.reason === 'name-taken')).toHaveLength(
+      1,
+    );
+    expect(names(tv.view())).toEqual(['Jo']);
+  });
+
+  test('a double tap does not seat the same phone twice', async () => {
+    const { tv, code } = await backend.openRoom();
+    const phone = await backend.connect();
+    const join = { type: 'join', code, name: 'Jo' } as const;
+    await Promise.all([phone.send(join), phone.send(join)]);
+    expect(names(tv.view())).toEqual(['Jo']);
+  });
+
+  test.each(['BBBB', 'nonsense', ''])('the code %j gets a clear message', async (code) => {
+    const phone = await backend.connect();
+    await phone.send({ type: 'join', code, name: 'Jo' });
+    expect(phone.last('refused')).toMatchObject({
+      reason: 'no-room',
+      message: expect.stringContaining('no show with that code'),
     });
-  return { store, send, event };
-}
+  });
 
-test('remembers a new connection', async () => {
-  const { store, send, event } = setup();
-  expect(await event('CONNECT')).toEqual({ statusCode: 200 });
-  expect(store.touchConnection).toHaveBeenCalledWith('c1', 1000);
-  expect(send).not.toHaveBeenCalled();
+  test('a code typed in lower case works', async () => {
+    const { tv, code } = await backend.openRoom();
+    const phone = await backend.connect();
+    await phone.send({ type: 'join', code: code.toLowerCase(), name: 'Jo' });
+    expect(names(tv.view())).toEqual(['Jo']);
+  });
+
+  test('rooms expire by themselves', async () => {
+    const { code } = await backend.openRoom();
+    const before = backend.clock.now;
+    backend.clock.now += 7 * 60 * 60 * 1000;
+    const phone = await backend.connect();
+    await phone.send({ type: 'join', code, name: 'Jo' });
+    backend.clock.now = before;
+    expect(phone.last('refused')?.reason).toBe('no-room');
+  });
 });
 
-test('forgets a closed connection', async () => {
-  const { store, event } = setup();
-  await event('DISCONNECT');
-  expect(store.removeConnection).toHaveBeenCalledWith('c1');
+describe('starting', () => {
+  test('the TV can start with three players', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
+    await tv.send({ type: 'start' });
+    expect(phones[0]?.view().phase.name).toBe('playing');
+  });
+
+  test('a phone cannot start the show', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
+    await phones[0]?.send({ type: 'start' });
+    expect(phones[0]?.last('refused')?.reason).toBe('not-host');
+    expect(tv.view().phase.name).toBe('lobby');
+  });
+
+  test('a screen that never joined cannot start anything', async () => {
+    const stranger = await backend.connect();
+    await stranger.send({ type: 'start' });
+    expect(stranger.last('refused')?.reason).toBe('lost-seat');
+  });
 });
 
-test('answers a ping after it has reached the database', async () => {
-  const { store, send, event } = setup();
-  await event('MESSAGE', '{"type":"ping","id":"7"}');
-  expect(store.touchConnection).toHaveBeenCalledWith('c1', 1000);
-  expect(send).toHaveBeenCalledWith('c1', { type: 'pong', id: '7' });
+describe('coming back', () => {
+  test('a dropped phone shows as disconnected, then takes the same seat', async () => {
+    const { tv, phones, code } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
+    const [jo] = phones;
+    if (!jo) throw new Error('No Jo');
+    await tv.send({ type: 'start' });
+    await jo.disconnect();
+    expect(tv.view().players[0]).toMatchObject({ name: 'Jo', connected: false });
+
+    const again = await backend.connect();
+    await again.send({ type: 'rejoin', code, token: jo.seat().token });
+    expect(tv.view().players[0]).toMatchObject({ name: 'Jo', connected: true });
+    expect(tv.view().players).toHaveLength(3);
+    expect(again.view()).toMatchObject({ you: jo.view().you, phase: { name: 'playing' } });
+  });
+
+  test('the TV can come back too', async () => {
+    const { tv, phones, code } = await backend.openRoom(['Jo']);
+    await tv.disconnect();
+    expect(phones[0]?.view().hostConnected).toBe(false);
+    const again = await backend.connect();
+    await again.send({ type: 'rejoin', code, token: tv.seat().token });
+    expect(again.view().you).toEqual({ role: 'host' });
+    expect(phones[0]?.view().hostConnected).toBe(true);
+  });
+
+  test('the old tab is told, and closing it late does not drop the new one', async () => {
+    const { tv, phones, code } = await backend.openRoom(['Jo']);
+    const [old] = phones;
+    if (!old) throw new Error('No Jo');
+    const fresh = await backend.connect();
+    await fresh.send({ type: 'rejoin', code, token: old.seat().token });
+    expect(old.last('replaced')).toBeDefined();
+    await old.disconnect();
+    expect(tv.view().players[0]?.connected).toBe(true);
+  });
+
+  test('a made-up token is refused', async () => {
+    const { code } = await backend.openRoom(['Jo']);
+    const stranger = await backend.connect();
+    await stranger.send({ type: 'rejoin', code, token: 'guess' });
+    expect(stranger.last('refused')?.reason).toBe('lost-seat');
+    expect(stranger.last('view')).toBeUndefined();
+  });
 });
 
-test('does not claim success when the database is down', async () => {
-  const { store, send, event } = setup();
-  store.touchConnection.mockRejectedValue(new Error('down'));
-  await expect(event('MESSAGE', '{"type":"ping","id":"7"}')).rejects.toThrow('down');
-  expect(send).not.toHaveBeenCalled();
-});
-
-test.each([undefined, 'rubbish'])('answers %j with an error and stores nothing', async (body) => {
-  const { store, send, event } = setup();
-  await event('MESSAGE', body);
-  expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ type: 'error' }));
-  expect(store.touchConnection).not.toHaveBeenCalled();
+test('no screen is ever sent another seat’s token', async () => {
+  const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
+  const screens = [tv, ...phones];
+  for (const screen of screens) {
+    const others = screens.filter((other) => other !== screen).map((other) => other.seat().token);
+    for (const token of others) expect(JSON.stringify(screen.inbox)).not.toContain(token);
+  }
 });
