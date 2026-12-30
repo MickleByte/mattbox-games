@@ -57,3 +57,14 @@ test('the database refuses a write whose condition fails', async () => {
   const { pk, sk } = Item;
   expect((await db.send(new GetCommand({ TableName: TABLE, Key: { pk, sk } }))).Item).toEqual(Item);
 });
+
+test('a malformed connection ID is refused, and the server carries on', async () => {
+  const url = `http://localhost:${gateway.port}`;
+  const bad = await fetch(`${url}/@connections/%E0%A4%A`, { method: 'POST', body: '{}' });
+  expect(bad.status).toBe(400);
+  expect((await fetch(`${url}/health`)).status).toBe(200);
+});
+
+test('only this computer can reach the gateway', () => {
+  expect(['127.0.0.1', '::1']).toContain(gateway.address);
+});
