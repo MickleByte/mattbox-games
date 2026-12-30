@@ -1,8 +1,9 @@
 import { RULES } from '@mattbox/game';
 import { monsterArt } from '../Art';
 import { stillIn, type ViewOf } from '../show';
-import { useCountdown } from '../useCountdown';
+import { useSoundOnRise } from '../sound/useSound';
 import { Cast } from './Cast';
+import { Clock } from './Clock';
 import { TvFrame } from './TvFrame';
 
 type Props = { view: ViewOf<'answering'> | ViewOf<'final-answering'>; endsAt: number };
@@ -11,7 +12,7 @@ export function TvWriting({ view, endsAt }: Props) {
   const { phase, code } = view;
   const players = stillIn(view.players);
   const isFinal = phase.name === 'final-answering';
-  const seconds = useCountdown(endsAt);
+  useSoundOnRise('bag', phase.finished.length);
   return (
     <TvFrame
       title={isFinal ? phase.prompt : 'Write your answers'}
@@ -23,9 +24,7 @@ export function TvWriting({ view, endsAt }: Props) {
       code={code}
     >
       <img className="spotlight spotlight-middle" src="/art/spotlight.svg" alt="" />
-      <p className="clock clock-huge" role="timer">
-        {seconds}
-      </p>
+      <Clock endsAt={endsAt} className="clock-huge" />
       <p className="writing-note">
         <strong>
           {isFinal ? 'One prompt for everyone. Triple points!' : 'Two prompts each, on your phone'}

@@ -10,7 +10,8 @@ export function Cast({ players, art }: Props) {
     <ul className="cast" aria-label="Players">
       {players.map((player) => (
         <li key={player.id} className={player.connected ? '' : 'away'}>
-          <Art name={art(player)} />
+          {/* A new drawing, such as a bag, arrives with a bounce. */}
+          <Art key={art(player)} name={art(player)} className="arrives" />
           <Fit max={32} min={16} className="cast-name">
             {player.name}
           </Fit>

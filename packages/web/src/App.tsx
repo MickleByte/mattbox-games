@@ -7,6 +7,7 @@ import { PhoneShow } from './phone/PhoneShow';
 import type { ShowClient } from './ShowClient';
 import { seats } from './seats';
 import { playerById } from './show';
+import { sounds } from './sound/sounds';
 import { TvShow } from './tv/TvShow';
 import { useWakeLock } from './useWakeLock';
 
@@ -61,7 +62,10 @@ function Welcome({ client }: { client: ShowClient }) {
       savedSeat={seats.forThisBrowser()}
       onJoin={(code, name) => client.send({ type: 'join', code, name })}
       onRejoin={(seat) => client.takeSeat(seat)}
-      onHost={() => client.send({ type: 'create', timers: timersInLink() })}
+      onHost={() => {
+        sounds.unlock();
+        client.send({ type: 'create', timers: timersInLink() });
+      }}
     />
   );
 }

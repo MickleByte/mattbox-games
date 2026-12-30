@@ -1,5 +1,8 @@
 import type { ClientMessage, RoomView } from '@mattbox/game';
+import { useEffect } from 'react';
 import { isIn } from '../show';
+import { sounds } from '../sound/sounds';
+import type { TuneName } from '../sound/tunes';
 import { HostMenu } from './HostMenu';
 import { TvFinalReveal, TvFinalVoting } from './TvFinal';
 import { TvLobby } from './TvLobby';
@@ -10,10 +13,35 @@ import { TvWriting } from './TvWriting';
 
 type Props = { view: RoomView; endsAt: number; send: (message: ClientMessage) => void };
 
+const MUSIC: Partial<Record<RoomView['phase']['name'], TuneName>> = {
+  lobby: 'lobby',
+  answering: 'writing',
+  'final-answering': 'writing',
+};
+
+/** Sound comes from the TV only. */
+function useShowSound(view: RoomView) {
+  const tune = MUSIC[view.phase.name] ?? null;
+  useEffect(() => sounds.music(tune), [tune]);
+  useEffect(() => {
+    // After a refresh, the browser wants another click before it will play anything.
+    const unlock = () => sounds.unlock();
+    document.addEventListener('pointerdown', unlock);
+    document.addEventListener('keydown', unlock);
+    return () => {
+      document.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('keydown', unlock);
+      sounds.music(null);
+    };
+  }, []);
+}
+
 export function TvShow(props: Props) {
+  useShowSound(props.view);
   return (
     <>
-      <Scene {...props} />
+      {/* A new key per step, so that every scene starts from its first beat. */}
+      <Scene key={props.view.step} {...props} />
       <HostMenu view={props.view} send={props.send} />
     </>
   );
@@ -25,10 +53,10 @@ function Scene({ view, endsAt, send }: Props) {
     return <TvWriting view={view} endsAt={endsAt} />;
   }
   if (isIn(view, 'voting')) return <TvVoting view={view} endsAt={endsAt} />;
-  if (isIn(view, 'reveal')) return <TvReveal view={view} />;
+  if (isIn(view, 'reveal')) return <TvReveal view={view} endsAt={endsAt} />;
   if (isIn(view, 'scoreboard')) return <TvScoreboard view={view} />;
   if (isIn(view, 'final-voting')) return <TvFinalVoting view={view} endsAt={endsAt} />;
-  if (isIn(view, 'final-reveal')) return <TvFinalReveal view={view} />;
+  if (isIn(view, 'final-reveal')) return <TvFinalReveal view={view} endsAt={endsAt} />;
   if (isIn(view, 'winner')) {
     return <TvWinner view={view} onPlayAgain={() => send({ type: 'play-again' })} />;
   }

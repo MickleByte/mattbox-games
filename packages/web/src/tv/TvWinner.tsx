@@ -1,5 +1,8 @@
+import { useEffect } from 'react';
 import { monsterArt } from '../Art';
 import { namesOf, playerById, points, type ViewOf } from '../show';
+import { sounds } from '../sound/sounds';
+import { useBeats, WINNER_BEATS, WINNER_MS } from '../useBeats';
 import { Prop } from './Prop';
 import { TvFrame } from './TvFrame';
 
@@ -16,6 +19,7 @@ const CONFETTI = Array.from({ length: 46 }, (_, i) => ({
   left: 190 + ((i * 197) % 890),
   top: 165 + ((i * 113) % 415),
   rotate: `${((i * 67) % 120) - 60}deg`,
+  animationDelay: `${-((i * 2.39) % 4)}s`,
   background: CONFETTI_COLOURS[i % CONFETTI_COLOURS.length],
 }));
 
@@ -27,6 +31,14 @@ export function TvWinner({
   onPlayAgain: () => void;
 }) {
   const { phase, players, code } = view;
+  // Third place first, then second, then the winner.
+  const beat = useBeats(WINNER_BEATS, WINNER_MS);
+  const isOver = beat >= WINNER_BEATS.length;
+  useEffect(() => {
+    if (isOver) sounds.play('winner');
+    else if (beat > 0) sounds.play('step');
+  }, [beat, isOver]);
+
   const winners = phase.standings.filter(({ rank }) => rank === 1).map(({ id }) => id);
   const podium = SPOTS.flatMap((spot, i) => {
     const standing = phase.standings[i];
@@ -35,22 +47,25 @@ export function TvWinner({
   return (
     <TvFrame
       title={
-        winners.length > 1
-          ? `${namesOf(players, winners)} share the night`
-          : `${namesOf(players, winners)} wins the night`
+        isOver
+          ? `${namesOf(players, winners)} ${winners.length > 1 ? 'share' : 'wins'} the night`
+          : 'And the winner is…'
       }
       corner={{ label: 'Final', value: 'scores' }}
       code={code}
     >
       <img className="spotlight spotlight-middle" src="/art/spotlight.svg" alt="" />
-      {CONFETTI.map((style) => (
-        <span key={`${style.left} ${style.top}`} className="confetti" style={style} />
-      ))}
-      {podium.reverse().map(({ id, name, monster, score, rank, x, y, scale }) => {
+      {isOver &&
+        CONFETTI.map((style) => (
+          <span key={`${style.left} ${style.top}`} className="confetti" style={style} />
+        ))}
+      {podium.reverse().map(({ id, name, monster, score, rank, x, y, scale }, i) => {
+        // With fewer than three on the podium, the last one up is still the winner.
+        if (beat < WINNER_BEATS.length - podium.length + i + 1) return null;
         const isWinner = rank === 1;
         const isCentre = x === 640;
         return (
-          <div key={id}>
+          <div key={id} className="rises">
             <Prop
               name={monsterArt(monster, isWinner ? 'happy' : 'calm')}
               x={x}
@@ -67,9 +82,11 @@ export function TvWinner({
           </div>
         );
       })}
-      <button type="button" className="button-red play-again" onClick={onPlayAgain}>
-        Play again
-      </button>
+      {isOver && (
+        <button type="button" className="button-red play-again" onClick={onPlayAgain}>
+          Play again
+        </button>
+      )}
     </TvFrame>
   );
 }

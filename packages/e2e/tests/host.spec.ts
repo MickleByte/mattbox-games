@@ -33,3 +33,23 @@ test('the host removes a player, skips ahead and ends the show', async ({ openRo
   await tv.getByRole('button', { name: 'Play again' }).click();
   await expect(tv.getByText('3 of 8')).toBeVisible();
 });
+
+test('hosting turns the sound on, and the volume is remembered', async ({ openRoom }) => {
+  const { tv } = await openRoom(['Jo']);
+  await expect(tv.getByRole('button', { name: 'Turn sound on' })).toBeHidden();
+
+  let menu = await openMenu(tv);
+  await menu.getByLabel('Volume').fill('0.3');
+  await menu.getByRole('button', { name: 'Mute' }).click();
+  await tv.reload();
+  menu = await openMenu(tv);
+  await expect(menu.getByLabel('Volume')).toHaveValue('0.3');
+  await expect(menu.getByRole('button', { name: 'Unmute' })).toBeVisible();
+});
+
+test('the game plays on when the browser has no sound', async ({ page, openRoom }) => {
+  await page.addInitScript(() => Object.assign(window, { AudioContext: undefined }));
+  const { tv } = await openRoom(['Jo', 'Dan', 'Priya']);
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  await expect(tv.getByRole('heading', { name: 'Write your answers' })).toBeVisible();
+});
