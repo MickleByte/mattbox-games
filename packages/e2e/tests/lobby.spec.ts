@@ -39,3 +39,21 @@ test('a refreshed phone and TV both keep their place', async ({ openRoom }) => {
   }
   await expect(jo.getByText('Jo', { exact: true })).toBeVisible();
 });
+
+test('hosting and joining work when tapped before a slow connection is ready', async ({
+  page: tv,
+  context,
+}) => {
+  await context.route('**/config.json', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await tv.goto('/');
+  await tv.getByRole('button', { name: 'Hosting?' }).click();
+  const code = await tv.getByTestId('room-code').innerText();
+  const phone = await context.newPage();
+  await phone.goto(`/?room=${code}`);
+  await phone.getByLabel('Your name').fill('Jo');
+  await phone.getByRole('button', { name: 'Join the show' }).click();
+  await expect(phone.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
+});

@@ -24,10 +24,7 @@ export const test = base.extend<{
     await use(async (names, { query = '' } = {}) => {
       await tv.setViewportSize({ width: 1280, height: 720 });
       await tv.goto(`/${query}`);
-      await expect(async () => {
-        await tv.getByRole('button', { name: 'Hosting?' }).click({ timeout: 1000 });
-        await expect(tv.getByTestId('room-code')).toBeVisible({ timeout: 3000 });
-      }).toPass();
+      await tv.getByRole('button', { name: 'Hosting?' }).click();
       const code = await tv.getByTestId('room-code').innerText();
 
       // One at a time, so that players always line up in the same order.

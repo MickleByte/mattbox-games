@@ -141,3 +141,26 @@ test('a tab that has been replaced does not fight for the seat', async () => {
   expect(client.getState().connection).toBe('replaced');
   expect(FakeSocket.all).toHaveLength(1);
 });
+
+test('joining before the connection opens happens as soon as it does', async () => {
+  const client = new ShowClient(null);
+  client.start();
+  const join = { type: 'join', code: 'KVTR', name: 'Jo' } as const;
+  client.send(join);
+  expect(client.getState().problem).toBeNull();
+  const first = await socket(1);
+  client.send(join);
+  expect(first.sent).toEqual([]);
+  first.open();
+  expect(first.sent).toEqual([join]);
+});
+
+test('taking an old seat before the connection opens asks for it once', async () => {
+  const client = new ShowClient(null);
+  client.start();
+  client.takeSeat({ ...seat, name: 'Jo' });
+  expect(client.getState().problem).toBeNull();
+  const first = await socket(1);
+  first.open();
+  expect(first.sent).toEqual([{ type: 'rejoin', code: 'KVTR', token: 'secret' }]);
+});

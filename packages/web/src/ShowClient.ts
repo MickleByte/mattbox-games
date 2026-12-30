@@ -26,6 +26,7 @@ export class ShowClient {
   private readonly listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private seat: SavedSeat | null = seats.forThisTab();
+  private waiting: ClientMessage | null = null;
   private version = 0;
   private failures = 0;
   private attempt = 0;
@@ -61,12 +62,18 @@ export class ShowClient {
   send(message: ClientMessage): void {
     this.update({ problem: null });
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+    // On a slow network, people tap these before the connection is open. They go when it is.
+    else if (message.type === 'create' || message.type === 'join') this.waiting = message;
     else this.update({ problem: 'Hang on, we’re reconnecting. Try again in a moment.' });
   }
 
   takeSeat(seat: SavedSeat): void {
     this.seat = seat;
-    this.send({ type: 'rejoin', code: seat.code, token: seat.token });
+    this.waiting = null;
+    // Otherwise the seat is taken as soon as the connection opens.
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.send({ type: 'rejoin', code: seat.code, token: seat.token });
+    }
   }
 
   /** Takes the seat back from whichever tab replaced this one. */
@@ -102,7 +109,10 @@ export class ShowClient {
       current(() => {
         this.failures = 0;
         this.update({ connection: 'online' });
-        if (this.seat) this.takeSeat(this.seat);
+        const { waiting } = this;
+        this.waiting = null;
+        if (waiting) this.send(waiting);
+        else if (this.seat) this.takeSeat(this.seat);
       }),
     );
     socket.addEventListener(
