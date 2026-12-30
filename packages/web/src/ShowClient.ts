@@ -11,6 +11,8 @@ export type ShowState = {
 
 const PING_EVERY_MS = 60_000;
 const PONG_WITHIN_MS = 5_000;
+/** On a bad network, a browser can sit on a dead attempt for minutes. Trying again is quicker. */
+export const CONNECT_WITHIN_MS = 8_000;
 const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
 
 /** Each deployment serves its own config.json, so one build works everywhere. */
@@ -30,6 +32,7 @@ export class ShowClient {
   private version = 0;
   private failures = 0;
   private attempt = 0;
+  private connectTimer: ReturnType<typeof setTimeout> | undefined;
   private pongTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -90,6 +93,13 @@ export class ShowClient {
     clearTimeout(this.retryTimer);
     const attempt = ++this.attempt;
     if (this.state.connection !== 'offline') this.update({ connection: 'connecting' });
+    clearTimeout(this.connectTimer);
+    this.connectTimer = setTimeout(() => {
+      this.attempt++;
+      const stalled = this.socket;
+      this.retry();
+      stalled?.close();
+    }, CONNECT_WITHIN_MS);
     let url: string;
     try {
       url = await loadBackendUrl();
@@ -107,6 +117,7 @@ export class ShowClient {
     socket.addEventListener(
       'open',
       current(() => {
+        clearTimeout(this.connectTimer);
         this.failures = 0;
         this.update({ connection: 'online' });
         const { waiting } = this;
@@ -127,6 +138,7 @@ export class ShowClient {
 
   private retry(): void {
     this.socket = null;
+    clearTimeout(this.connectTimer);
     clearTimeout(this.pongTimer);
     clearTimeout(this.retryTimer);
     if (this.state.connection === 'replaced') return;
