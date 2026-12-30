@@ -35,6 +35,8 @@ describe('parseReview', () => {
     ['an unknown verdict', answer('maybe')],
     ['a missing list of findings', '{"verdict":"pass","summary":"ok"}'],
     ['a malformed finding', answer('pass', [{ title: 'x' }])],
+    ['an extra property', '{"verdict":"pass","summary":"ok","findings":[],"note":"x"}'],
+    ['an extra property on a finding', answer('pass', [{ ...finding, blocking: false, note: 1 }])],
   ])('treats %s as unavailable, never as a pass', (_, raw) => {
     expect(parseReview(raw).outcome).toBe('unavailable');
   });
@@ -48,12 +50,17 @@ test('the comment shows where the problem is and pings nobody', () => {
 });
 
 describe('failedRounds', () => {
-  const round = (outcome: 'pass' | 'fail', sha: string) =>
-    formatComment(parseReview(answer(outcome)), sha);
+  const round = (outcome: 'pass' | 'fail', sha: string, title = 'Bug') =>
+    formatComment(parseReview(answer(outcome, [{ ...finding, title, blocking: false }])), sha);
 
-  test('counts one round per commit and ignores other comments', () => {
+  test('counts a round that was reported twice only once, and ignores other comments', () => {
     const comments = [round('fail', 'a1'), 'I fixed it', round('fail', 'a1'), round('fail', 'b2')];
     expect(failedRounds(comments)).toBe(2);
+  });
+
+  test('counts every round on a commit that the author defends without changing', () => {
+    const comments = ['One', 'Two', 'Three'].map((title) => round('fail', 'a1', title));
+    expect(failedRounds(comments)).toBe(3);
   });
 
   test('ignores reviews that never happened', () => {
