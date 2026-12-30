@@ -1,5 +1,5 @@
 /** Posts the verdict on the PR, then passes or fails the review-openai check. */
-import { api, type Comment, env } from './github.ts';
+import { api, apiList, type Comment, env } from './github.ts';
 import { failedRounds, formatComment, MAX_FAILED_ROUNDS, parseReview } from './verdict.ts';
 
 const RETRY_LABEL = 'review-retry';
@@ -15,8 +15,8 @@ async function report(): Promise<boolean> {
 
   const review = parseReview(process.env.REVIEW ?? '');
   console.log(`Review outcome: ${review.outcome}`);
-  const comment = formatComment(review, sha);
-  const previous = (await api<Comment[]>(`issues/${pr}/comments?per_page=100`))
+  const comment = formatComment(review, sha, process.env.ROUND);
+  const previous = (await apiList<Comment>(`issues/${pr}/comments`))
     .filter(({ user }) => user.login === 'github-actions[bot]')
     .map(({ body }) => body);
   // Retries of an unavailable review would otherwise repeat the same comment.
