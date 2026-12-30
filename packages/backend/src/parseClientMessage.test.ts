@@ -1,0 +1,21 @@
+import { expect, test } from 'vitest';
+import { parseClientMessage } from './parseClientMessage';
+
+test('accepts a ping and drops unknown fields', () => {
+  expect(parseClientMessage('{"type":"ping","id":"1","admin":true}')).toEqual({
+    type: 'ping',
+    id: '1',
+  });
+});
+
+test.each([
+  ['nothing', undefined],
+  ['text that is not JSON', 'hello'],
+  ['JSON that is not an object', 'null'],
+  ['an unknown type', '{"type":"launch"}'],
+  ['a missing id', '{"type":"ping"}'],
+  ['an id of the wrong type', '{"type":"ping","id":1}'],
+  ['an oversized message', JSON.stringify({ type: 'ping', id: '1', pad: 'x'.repeat(5000) })],
+])('rejects %s', (_, raw) => {
+  expect(parseClientMessage(raw)).toBeNull();
+});
