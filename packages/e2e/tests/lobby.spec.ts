@@ -13,6 +13,13 @@ test('three players join and the TV starts the show', async ({ openRoom }) => {
   }
 });
 
+test('titles on a phone are big', async ({ openRoom }) => {
+  const { phones } = await openRoom(['Jo']);
+  for (const phone of phones) {
+    await expect(phone.getByText('You’re in, Jo')).toHaveCSS('font-size', '40px');
+  }
+});
+
 test('a wrong code and a taken name each get a clear message', async ({ openRoom, openPhone }) => {
   const { code } = await openRoom(['Jo']);
   const phone = await openPhone('/');

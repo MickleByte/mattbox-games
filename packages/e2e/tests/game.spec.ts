@@ -116,16 +116,40 @@ test('a phone that refreshes mid-round keeps the answer it sent', async ({ openR
   await expect(jo.getByText('2 of 2', { exact: true })).toBeVisible();
 });
 
-test('“Send it” stays on screen above an open keyboard', async ({ openRoom }) => {
+test('“Send it” stays on screen above an open keyboard, however long the prompt', async ({
+  openRoom,
+}) => {
   const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
-  await tv.getByRole('button', { name: 'Start the show' }).click();
   const [jo] = phones;
   if (!jo) throw new Error('No Jo');
-  // About what an iPhone SE has left once its keyboard and address bar are showing.
-  await jo.setViewportSize({ width: 375, height: 340 });
+  // As long as the admin panel allows.
+  const longest =
+    'What the extraordinarily disappointed grandmother whispered to a vicar during that wedding';
+  await jo.routeWebSocket(/:3001|execute-api/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((data) => {
+      const message = JSON.parse(String(data));
+      for (const mine of message.view?.phase.yours ?? []) mine.prompt = longest;
+      socket.send(JSON.stringify(message));
+    });
+  });
+  await jo.reload();
+  await expect(jo.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  // It only shrinks when there is no room.
+  await expect(jo.getByText(longest)).toHaveCSS('font-size', '30px');
+
+  // Less than an iPhone SE has left once its keyboard and address bar are showing.
+  await jo.setViewportSize({ width: 375, height: 320 });
   await jo.getByLabel('Your answer').focus();
   await expect(jo.getByRole('button', { name: 'Send it' })).toBeInViewport({ ratio: 1 });
   await expect(jo.getByRole('heading')).toBeInViewport({ ratio: 1 });
+  const isCutOff = await jo
+    .getByText(longest)
+    .evaluate(
+      (text) => text.scrollHeight > text.clientHeight || text.scrollWidth > text.clientWidth,
+    );
+  expect(isCutOff).toBe(false);
 });
 
 test('player text is shown as text, never run as HTML', async ({ openRoom }) => {
