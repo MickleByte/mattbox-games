@@ -2,14 +2,14 @@
 
 A PR merges when these checks pass on its latest commit.
 
-| Check           | Set by           | Means                                                                           |
-| --------------- | ---------------- | ------------------------------------------------------------------------------- |
-| `unit`          | `ci.yml`         | Lint, types, unit tests and build pass                                          |
-| `e2e-local`     | `ci.yml`         | Browser tests pass against the local stack                                      |
-| `review-openai` | `review.yml`     | The OpenAI reviewer found nothing blocking                                      |
-| `preview / test` | `preview.yml` | Smoke and E2E tests pass on the PR's own AWS stack |
-| `prod-healthy` | `prod-gate.yml` | Prod is not broken or in the middle of a deploy. See [deploys.md](deploys.md) |
-| `author-agrees` | The author agent | Every review comment is fixed or answered, and the author stands by this commit |
+| Check            | Set by           | Means                                                                           |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------- |
+| `unit`           | `ci.yml`         | Lint, types, unit tests and build pass                                          |
+| `e2e-local`      | `ci.yml`         | Browser tests pass against the local stack                                      |
+| `review-openai`  | `review.yml`     | The OpenAI reviewer found nothing blocking                                      |
+| `preview / test` | `preview.yml`    | Smoke and E2E tests pass on the PR's own AWS stack                              |
+| `prod-healthy`   | `prod-gate.yml`  | Prod is not broken or in the middle of a deploy. See [deploys.md](deploys.md)   |
+| `author-agrees`  | The author agent | Every review comment is fixed or answered, and the author stands by this commit |
 
 A new push clears them all, because checks belong to one commit.
 
