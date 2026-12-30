@@ -60,6 +60,36 @@ test('while voting, nothing says who wrote what except to the authors themselves
   }
 });
 
+test('the final hides authors until the reveal, except which answer is your own', () => {
+  let room = startedWith(4);
+  while (room.phase.name !== 'final-answering') {
+    const { phase } = room;
+    if (!('deadline' in phase)) throw new Error(`Stuck in ${phase.name}`);
+    room = timeUp(room, room.step, context(phase.deadline));
+  }
+  // The clock has moved on, so answer at the time this phase began.
+  const { deadline } = room.phase;
+  for (const { id } of room.players) {
+    const message = { step: room.step, prompt: 0, text: `Final by ${id.replace('p', 'number ')}` };
+    room = submitAnswer(room, id, message, context(deadline - 1));
+  }
+  const { entries } = phaseOf(room, 'final-voting');
+  for (const member of everyone(room)) {
+    const { phase } = viewFor(room, member, 0);
+    if (phase.name !== 'final-voting') throw new Error(`In ${phase.name}`);
+    expect(phase.answers).toEqual(entries.map(({ text }) => text));
+    const own = entries.findIndex(({ author }) => member.role === 'player' && author === member.id);
+    expect(phase.yourAnswer).toBe(own === -1 ? null : own);
+    expect(JSON.stringify(phase)).not.toMatch(/"p\d"/);
+  }
+
+  room = timeUp(room, room.step, context(phaseOf(room, 'final-voting').deadline));
+  const { phase } = viewFor(room, { role: 'host' }, 0);
+  if (phase.name !== 'final-reveal') throw new Error(`In ${phase.name}`);
+  const shown = phase.answers.map(({ author, text }) => [author, text]);
+  expect(shown.sort()).toEqual(entries.map(({ author, text }) => [author, text]).sort());
+});
+
 test('the reveal names authors and voters', () => {
   let room = voting(3);
   const authors = authorsOnStage(room);

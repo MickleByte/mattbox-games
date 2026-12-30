@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { text } from 'node:stream/consumers';
 import { type WebSocket, WebSocketServer } from 'ws';
 import type { SocketEvent } from '../src/createHandler';
@@ -13,7 +14,7 @@ type Handler = (event: SocketEvent) => Promise<{ statusCode: number }>;
 export function startGateway(port: number, handler: Handler) {
   const sockets = new Map<string, WebSocket>();
 
-  const http = createServer(async (request, response) => {
+  const answer = async (request: IncomingMessage, response: ServerResponse) => {
     const connectionId = request.url?.match(/^\/@connections\/([^/?]+)/)?.[1];
     if (request.method !== 'POST' || !connectionId) {
       response.writeHead(request.url === '/health' ? 200 : 404).end();
@@ -26,6 +27,13 @@ export function startGateway(port: number, handler: Handler) {
     }
     socket.send(await text(request));
     response.writeHead(200).end();
+  };
+  // A request that cannot be read, such as a malformed ID, must not stop the server.
+  const http = createServer((request, response) => {
+    answer(request, response).catch(() => {
+      if (!response.headersSent) response.writeHead(400);
+      response.end();
+    });
   });
 
   new WebSocketServer({ server: http, maxPayload: 32 * 1024 }).on('connection', (socket) => {
@@ -53,11 +61,14 @@ export function startGateway(port: number, handler: Handler) {
     });
   });
 
-  return new Promise<{ port: number; stop: () => void }>((resolve) => {
-    http.listen(port, () => {
-      const address = http.address();
+  type Gateway = { address: string; port: number; stop: () => void };
+  return new Promise<Gateway>((resolve) => {
+    // This computer only, because anybody who can reach it could send messages as the backend.
+    http.listen(port, 'localhost', () => {
+      const listening = http.address() as AddressInfo;
       resolve({
-        port: typeof address === 'object' && address ? address.port : port,
+        address: listening.address,
+        port: listening.port,
         stop: () => {
           for (const socket of sockets.values()) socket.terminate();
           http.close();
