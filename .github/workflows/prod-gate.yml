@@ -1,8 +1,9 @@
 name: Prod gate
 
-# Keeps the "prod-healthy" status on every open pull request up to date.
+# Keeps the "prod-healthy" status on every open pull request up to date. It can write statuses, so
+# it only ever runs code from main: this event takes the workflow from there, not from the PR.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   issues:
     types: [closed, reopened, labeled, unlabeled]
@@ -27,6 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -35,3 +37,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          FROZEN: ${{ vars.DEPLOY_FREEZE }}

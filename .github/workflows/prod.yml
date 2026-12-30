@@ -94,6 +94,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          FROZEN: ${{ vars.DEPLOY_FREEZE }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RELEASE: ${{ needs.plan.outputs.release }}
           LAST_GOOD: ${{ needs.plan.outputs.last-good }}

@@ -1,20 +1,25 @@
 export type State = 'pending' | 'success' | 'failure' | 'error';
 export type Status = { state: State; description: string };
 
-/** Newest first. `state` is how that commit's own prod deploy went, if it had one. */
-export type History = { sha: string; state: State | undefined }[];
-
 export const BROKEN_LABEL = 'prod-broken';
 export const FIX_LABEL = 'fixes-prod';
 
-/** Which commit to deploy, and which to go back to if it fails. Empty means none. */
-export function planRelease(history: History, options: { frozen: boolean; forced: boolean }) {
-  const head = history[0];
-  const lastGood = history.find(({ state }) => state === 'success')?.sha ?? '';
+/** `state` is how the latest commit's own prod deploy went, if it had one. */
+type Head = { state: State | undefined; frozen: boolean };
+
+const isSettled = (state: State | undefined) => state === 'success' || state === 'failure';
+
+export function shouldDeploy({ state, frozen, forced }: Head & { forced: boolean }): boolean {
   // Only one run happens at a time, so a "pending" left on the commit is from a run that died.
-  const isSettled = head?.state === 'success' || head?.state === 'failure';
-  const release = !options.frozen && (options.forced || !isSettled) ? (head?.sha ?? '') : '';
-  return { release, lastGood };
+  return !frozen && (forced || !isSettled(state));
+}
+
+/**
+ * Whether merges must wait. They wait from the moment of the last merge, not from when its deploy
+ * starts, so that every merge is deployed and tested by itself. A freeze lets them queue up.
+ */
+export function isDeploying({ state, frozen }: Head): boolean {
+  return state === 'pending' || (!frozen && !isSettled(state));
 }
 
 export function gateStatus(prod: { deploying: boolean; broken: boolean; isFix: boolean }): Status {
@@ -32,12 +37,15 @@ type Outcome = {
   rollbackResult: string;
 };
 
+/** `verified` is the version that prod has just passed its tests on, if any. */
 export function describeOutcome({ release, lastGood, releaseResult, rollbackResult }: Outcome): {
+  verified: string | null;
   status: Status;
   issue: { title: string; summary: string } | null;
 } {
   if (releaseResult === 'success') {
-    return { status: { state: 'success', description: 'Deployed and tested' }, issue: null };
+    const status: Status = { state: 'success', description: 'Deployed and tested' };
+    return { verified: release, status, issue: null };
   }
   const short = release.slice(0, 7);
   let now = 'There was no earlier good version to go back to, so prod may be down.';
@@ -50,6 +58,7 @@ export function describeOutcome({ release, lastGood, releaseResult, rollbackResu
     description = 'Failed, and so did the rollback';
   }
   return {
+    verified: rollbackResult === 'success' ? lastGood : null,
     status: { state: 'failure', description },
     issue: {
       title:
