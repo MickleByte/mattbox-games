@@ -27,7 +27,8 @@ A new push clears them all, because checks belong to one commit.
 ## When review goes wrong
 
 - **No usable verdict** (an outage or a spending limit): the check fails, the PR is labelled `review-retry`, and the review runs again every 15 minutes or so. After 12 attempts it is labelled `needs-human`. It is never skipped.
-- **Three failed rounds in a row:** the PR is labelled `needs-human` and the author stops.
+- **A PR that adds or changes the retry itself:** scheduled workflows run from `main`, so re-run the Review workflow by hand.
+- **Three failed rounds in a row**, on one commit or several: the PR is labelled `needs-human` and the author stops.
 - **PRs from forks** are never reviewed, so they cannot merge automatically.
 
 ## Branch protection for `main`
@@ -39,6 +40,8 @@ In Settings > Branches, add a classic rule for `main`:
 - Required checks: `unit`, `e2e-local`, `review-openai`, `author-agrees`.
 - Do not allow bypassing the above settings.
 - Leave force pushes and deletions off.
+
+In Settings > General, turn on "Allow auto-merge".
 
 ## Limits
 
