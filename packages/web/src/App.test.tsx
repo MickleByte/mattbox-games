@@ -1,6 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App';
+import { REPLY_MS } from './useBackendCheck';
 
 class FakeSocket extends EventTarget {
   static last: FakeSocket;
@@ -20,7 +21,10 @@ const socket = async () => {
   return FakeSocket.last;
 };
 const receive = (from: FakeSocket, message: object) =>
-  from.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+  // Inside act, so that the page has settled before the test looks at it.
+  act(() => {
+    from.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+  });
 
 beforeEach(() => {
   Reflect.deleteProperty(FakeSocket, 'last');
@@ -29,11 +33,13 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 test('says the stage is ready only once the backend answers this ping', async () => {
   render(<App />);
+  expect(screen.getByRole('heading', { name: 'Mattbox' })).toBeDefined();
   const backend = await socket();
   expect(backend.url).toBe('ws://backend');
 
@@ -45,7 +51,19 @@ test('says the stage is ready only once the backend answers this ping', async ()
   expect(screen.getByRole('status').textContent).toContain('Warming up');
 
   receive(backend, { type: 'pong', id });
-  await screen.findByText('The stage is ready.');
+  expect(screen.getByRole('status').textContent).toBe('The stage is ready.');
+});
+
+test('gives up when the connection opens but the backend never answers', async () => {
+  render(<App />);
+  const backend = await socket();
+  vi.useFakeTimers();
+  backend.dispatchEvent(new Event('open'));
+  receive(backend, { type: 'pong', id: 'someone else' });
+  act(() => vi.advanceTimersByTime(REPLY_MS - 1));
+  expect(screen.getByRole('status').textContent).toContain('Warming up');
+  act(() => vi.advanceTimersByTime(1));
+  expect(screen.getByRole('status').textContent).toContain('lost the stage');
 });
 
 test('says so when the connection drops', async () => {

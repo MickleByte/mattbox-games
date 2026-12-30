@@ -94,3 +94,11 @@ test('tells the pipeline where everything is', () => {
   template.hasOutput('SiteUrl', { Value: Match.anyValue() });
   template.hasOutput('BackendUrl', { Value: Match.anyValue() });
 });
+
+test('lets the backend do only what it needs with the table', () => {
+  const actions = Object.values(template.findResources('AWS::IAM::Policy'))
+    .flatMap(({ Properties }) => Properties.PolicyDocument.Statement)
+    .flatMap(({ Action }) => Action)
+    .filter((action: string) => action.startsWith('dynamodb:'));
+  expect(actions).toEqual(['dynamodb:PutItem', 'dynamodb:DeleteItem']);
+});
