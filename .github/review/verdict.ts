@@ -12,9 +12,15 @@ export type Review =
 export const MARKER = '<!-- mattbox-review';
 export const MAX_FAILED_ROUNDS = 3;
 
+/** True for an object with exactly these keys, as schema.json asks for. */
+const hasOnly = (value: unknown, keys: string[]): value is Record<string, unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  Object.keys(value).sort().join() === [...keys].sort().join();
+
 const isFinding = (value: unknown): value is Finding => {
-  if (typeof value !== 'object' || value === null) return false;
-  const f = value as Record<string, unknown>;
+  if (!hasOnly(value, ['blocking', 'file', 'line', 'title', 'detail'])) return false;
+  const f = value;
   return (
     typeof f.blocking === 'boolean' &&
     typeof f.file === 'string' &&
@@ -32,9 +38,9 @@ export function parseReview(raw: string): Review {
   } catch {
     return { outcome: 'unavailable' };
   }
-  if (typeof data !== 'object' || data === null) return { outcome: 'unavailable' };
+  if (!hasOnly(data, ['verdict', 'summary', 'findings'])) return { outcome: 'unavailable' };
 
-  const { verdict, summary, findings } = data as Record<string, unknown>;
+  const { verdict, summary, findings } = data;
   if (
     (verdict !== 'pass' && verdict !== 'fail') ||
     typeof summary !== 'string' ||
@@ -79,13 +85,16 @@ export function formatComment(review: Review, sha: string): string {
   );
 }
 
-/** Counts failed rounds, one per commit, since the last pass. Takes comments oldest first. */
+/**
+ * Counts failed rounds since the last pass. Takes comments oldest first. A commit can have several
+ * rounds, but the same words twice are one round that was reported twice.
+ */
 export function failedRounds(comments: string[]): number {
   const failed = new Set<string>();
   for (const comment of comments) {
-    const match = comment.match(/^<!-- mattbox-review outcome=(\w+) sha=(\w+) -->/);
+    const match = comment.match(/^<!-- mattbox-review outcome=(\w+) sha=\w+ -->/);
     if (match?.[1] === 'pass') failed.clear();
-    if (match?.[1] === 'fail' && match[2]) failed.add(match[2]);
+    if (match?.[1] === 'fail') failed.add(comment);
   }
   return failed.size;
 }
