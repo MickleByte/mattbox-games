@@ -183,11 +183,12 @@ test('asks for the old seat until there is an answer', async () => {
   seats.save(seat);
   const { client, first } = await start();
   await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
-  expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin']);
+  expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'ping', 'rejoin']);
+  first.receive({ type: 'pong', id: '1' });
   first.receive({ type: 'seated', ...seat });
   await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
   client.send({ type: 'start' });
-  expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin', 'start']);
+  expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'ping', 'rejoin', 'start']);
 });
 
 test('takes a seat from another tab over a new connection', async () => {
@@ -204,6 +205,31 @@ test('takes a seat from another tab over a new connection', async () => {
   FakeSocket.all = [];
   const { first: refreshed } = await start();
   expect(refreshed.sent).toMatchObject([{ type: 'rejoin', token: seat.token }]);
+});
+
+test('a view that overtakes a takeover does not forget the seat another tab has since', async () => {
+  const newer = { ...seat, code: 'BCDF', token: 'newer' };
+  seats.save(newer);
+  sessionStorage.clear();
+  const { client } = await start();
+  client.takeSeat(seat);
+  const second = await socket(2);
+  second.open();
+  second.receive({ type: 'view', version: 4, view: view('Jo') });
+  expect(seats.forThisBrowser()).toEqual(newer);
+  second.receive({ type: 'seated', ...seat });
+  expect(seats.forThisBrowser()).toMatchObject({ token: seat.token, name: 'Jo' });
+});
+
+test('gives up within ten seconds on a connection that never answers', async () => {
+  const { client, first } = await start();
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(first.readyState).toBe(3);
+  await vi.advanceTimersByTimeAsync(400);
+  const second = await socket(2);
+  second.open();
+  expect(second.sent[0]).toEqual(first.sent[0]);
 });
 
 test('failing to take a seat does not forget the one that another tab has since', async () => {
@@ -302,8 +328,9 @@ test('after a drop, says nothing about time until it has its seat back', async (
   expect(client.getState().isUpToDate).toBe(false);
   // Well past the old clock, but the backend has not found the seat yet.
   await vi.advanceTimersByTimeAsync(8_000);
+  second.receive({ type: 'pong', id: '1' });
   client.send({ type: 'answer', step: 7, prompt: 0, text: 'Too keen' });
-  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin']);
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'ping', 'rejoin']);
   expect(client.getState().problem).toContain('reconnecting');
 
   second.receive({ type: 'seated', ...seat });
@@ -311,7 +338,7 @@ test('after a drop, says nothing about time until it has its seat back', async (
   second.receive({ type: 'view', version: 2, view: playing });
   expect(client.getState().isUpToDate).toBe(true);
   await vi.advanceTimersByTimeAsync(6_000);
-  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin', 'time-up']);
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'ping', 'rejoin', 'time-up']);
 });
 
 test('after a drop, a view that overtakes the seat still counts', async () => {
