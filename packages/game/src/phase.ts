@@ -37,8 +37,24 @@ export type Phase =
 export type PhaseNamed<N extends Phase['name']> = Extract<Phase, { name: N }>;
 
 /**
+ * Whether players send things in this phase, so that the show has to wait for the last of them to be
+ * saved. Every phase has to say.
+ */
+const TAKES_INPUT: Record<Phase['name'], boolean> = {
+  lobby: false,
+  answering: true,
+  voting: true,
+  reveal: false,
+  scoreboard: false,
+  'final-answering': true,
+  'final-voting': true,
+  'final-reveal': false,
+  winner: false,
+};
+
+/**
  * When the show can move on. An answer counts if it arrives by the deadline and is saved by now.
  * There has to be an end to that wait: once the next thing is on the TV, nothing may change it.
  */
 export const movesOnAt = (name: Phase['name'], deadline: number): number =>
-  /answering|voting/.test(name) ? deadline + RULES.settleMs : deadline;
+  TAKES_INPUT[name] ? deadline + RULES.settleMs : deadline;

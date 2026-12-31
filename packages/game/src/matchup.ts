@@ -54,3 +54,11 @@ export function scoreMatchup({ answers, votes }: Matchup, round: number): [SideR
   };
   return [score(0), score(1)];
 }
+
+export function matchupAt({ matchups, index }: { matchups: Matchup[]; index: number }): Matchup {
+  const matchup = matchups[index];
+  if (!matchup) throw new Error(`No matchup ${index}`);
+  return matchup;
+}
+
+export const isPlayed = ({ answers }: Matchup) => answers.some((answer) => answer !== null);
