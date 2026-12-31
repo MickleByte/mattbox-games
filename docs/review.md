@@ -26,9 +26,13 @@ A new push clears them all, because checks belong to one commit.
 
 4. Turn on auto-merge for the PR, as a user or app rather than with the workflow token. Merges made with the workflow token do not start the prod deploy, which then waits for the next half-hourly check.
 
+## What blocks a merge
+
+Only something that would really matter: it spoils a game, leaks something private, is unsafe, breaks the tests, misses a requirement, costs money while idle or weakens a safeguard. The reviewer lists everything else as non-blocking, and the author fixes it later or raises an issue. The full rules are in [prompt.md](../.github/review/prompt.md).
+
 ## When review goes wrong
 
-- **No usable verdict** (an outage or a spending limit): the check fails. A job looks for such PRs every 15 minutes or so, and runs up to two of the reviews again. It is never skipped. GitHub stops allowing this after 50 attempts or 30 days, and then the PR needs a new push. Cancel a review by hand to stop it from being retried.
+- **No usable verdict** (an outage or a spending limit): the check fails, the PR is labelled `review-retry`, and the review runs again every 15 minutes or so. After 12 attempts it is labelled `needs-human`. It is never skipped.
 - **A PR that adds or changes the retry itself:** scheduled workflows run from `main`, so re-run the Review workflow by hand.
 - **Three failed rounds in a row**, on one commit or several: the PR is labelled `needs-human` and the author stops.
 - **PRs from forks** are never reviewed, so they cannot merge automatically.

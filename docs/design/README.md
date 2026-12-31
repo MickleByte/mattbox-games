@@ -23,7 +23,7 @@ Every player is a monster. When they finish writing, a paper bag goes over their
 
 ## Movement and sound
 
-- Results wait for a beat: a drum roll, then the votes, then the bags come off. The beats are in `useBeats.ts`, and phones follow the same ones, so no phone gives a result away before the TV.
+- Results wait for a beat: a drum roll, then the votes, then the bags come off. The beats are in `useBeats.ts`. The TV says when it is done, and only then are phones sent the result, so no phone gives it away.
 - Movement is in the last part of `tv.css`. It is switched off by `prefers-reduced-motion`.
 - Sound plays on the TV only. Every effect and tune is made in code in `packages/web/src/sound`, written for this game, so there are no audio files and nothing to license.
 
