@@ -37,7 +37,7 @@ export const sketch: Game = {
   submitAnswer,
   submitSketch,
   submitVote,
-  view: (room, me, clocks) => sketchView(room, me, clocks, waitingFor(room)),
+  view: sketchView,
 };
 
 type Making = PhaseNamed<'sketching' | 'captioning'>;
