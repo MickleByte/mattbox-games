@@ -19,6 +19,7 @@ const player = (name: string, change: Partial<PublicPlayer> = {}): PublicPlayer 
 });
 const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
   code: 'KVTR',
+  game: 'bagheads',
   you,
   step: 0,
   hostConnected: true,

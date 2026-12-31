@@ -1,4 +1,4 @@
-import { gameOf } from './game';
+import { type GameId, gameOf } from './game';
 import type { Side } from './matchup';
 import { movesOnAt } from './phase';
 import { activePlayers, type Member, type Room } from './room';
@@ -109,6 +109,7 @@ export type PhaseView =
 
 export type RoomView = {
   code: string;
+  game: GameId;
   you: Member;
   step: number;
   hostConnected: boolean;
@@ -120,6 +121,7 @@ export type RoomView = {
 export function viewFor(room: Room, member: Member, now: number): RoomView {
   return {
     code: room.code,
+    game: room.game ?? 'bagheads',
     you: member,
     step: room.step,
     hostConnected: room.host.connectionId !== null,
@@ -151,4 +153,11 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
     ? { remainingMs: Math.max(0, (revealMs(room) ?? 0) - RULES.graceMs) }
     : clock;
   return gameOf(room).view(room, me, { clock, revealClock });
+}
+
+/** The IDs of the drawings in a view, which are the only ones that its screen may have. */
+export function drawingsIn({ phase }: RoomView): string[] {
+  const yours = 'yours' in phase && phase.yours && 'sketch' in phase.yours ? [phase.yours] : [];
+  const links = 'links' in phase ? phase.links : [];
+  return [...yours, ...links].flatMap((each) => ('sketch' in each ? [each.sketch] : []));
 }

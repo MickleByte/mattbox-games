@@ -20,7 +20,7 @@ The cap matters: API Gateway closes a connection that sends a frame over 32 KB, 
 - Each drawing is its own item, `ROOM#<code>` / `DRAWING#<id>`, with the room's TTL. The room holds only its ID.
 - They cannot go in the room item. It is rewritten on every tap, and an eight-player game has up to 24 drawings, which at the cap is well over DynamoDB's 400 KB limit.
 - They do not go in views either. Every screen gets a new view on every change and every ping. A view names a drawing, and the screen asks for it once with `get-drawing` and keeps it.
-- The backend hands a drawing over only if its ID is in that member's current view, so the rule about who sees what stays in one place.
+- The backend hands a drawing over only if its ID is in that member's current view, so the rule about who sees what stays in one place. Otherwise the answer is null, not an error, because the view may just have changed.
 
 ## More than one game
 
@@ -34,13 +34,13 @@ The cap matters: API Gateway closes a connection that sends a frame over 32 KB, 
 | Message       | From            | Carries                                      |
 | ------------- | --------------- | -------------------------------------------- |
 | `choose-game` | TV, in lobby    | game                                         |
-| `draw`        | phone           | step, strokes                                |
+| `draw`        | phone           | step, drawing                                |
 | `answer`      | phone           | as now, for lines                            |
 | `next`        | starter's phone | step                                         |
 | `vote`        | starter's phone | as now, for the favourite                    |
 | `get-drawing` | any screen      | drawing ID. The reply is a `drawing` message |
 
-Only `draw` may be over today's 4 KB limit.
+Only `draw` may be over today's 4 KB limit, up to 28 KB. Sending one twice is harmless, because the first one counts.
 
 ## Prompts
 

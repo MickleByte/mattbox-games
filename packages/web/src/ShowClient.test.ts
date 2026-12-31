@@ -32,6 +32,7 @@ class FakeSocket extends EventTarget {
 const seat = { code: 'KVTR', token: 'secret', role: 'player' } as const;
 const view = (name: string): RoomView => ({
   code: 'KVTR',
+  game: 'bagheads',
   you: { role: 'player', id: '1' },
   step: 0,
   hostConnected: true,

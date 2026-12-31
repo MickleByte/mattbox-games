@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { movesOnAt } from './phase';
 import type { Room } from './room';
-import { startShow, submitAnswer, waitingFor } from './show';
+import { chooseGame, startShow, submitAnswer, waitingFor } from './show';
 import { context, expire, lobbyOf, PACK } from './testing';
 import { viewFor } from './view';
 
@@ -31,8 +31,23 @@ test('a new room says that it is Bagheads', () => {
   expect(lobbyOf(3).game).toBe('bagheads');
 });
 
+test('the game can be changed in the lobby, and nothing else changes', () => {
+  const lobby = lobbyOf(3);
+  const changed = chooseGame(lobby, 'sketch');
+  expect(changed).toEqual({ ...lobby, game: 'sketch' });
+  expect(startShow(changed, PACK, context()).phase.name).toBe('sketching');
+  expect(chooseGame(changed, 'bagheads')).toEqual(lobby);
+  expect(chooseGame(lobby, 'bagheads')).toBe(lobby);
+});
+
+test('it is too late to change the game once the show is on', () => {
+  const [first, ...rest] = playThrough(lobbyOf(3)) as [Room, ...Room[]];
+  for (const room of [first, ...rest]) expect(chooseGame(room, 'sketch')).toBe(room);
+});
+
 test('a room from before there was a choice plays as Bagheads', () => {
   const { game, ...old } = lobbyOf(4);
+  expect(viewFor(old, { role: 'host' }, 0).game).toBe('bagheads');
   const states = playThrough(old);
   expect(states.map(({ phase }) => phase)).toEqual(playThrough(lobbyOf(4)).map((r) => r.phase));
   expect(new Set(states.map(({ phase }) => phase.name))).toEqual(

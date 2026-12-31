@@ -4,8 +4,10 @@ import {
   type ClientMessage,
   type Connection,
   type Context,
+  chooseGame,
   createRoom,
   createRoomCode,
+  drawingsIn,
   endGame,
   type Member,
   markShown,
@@ -23,6 +25,7 @@ import {
   skip,
   startShow,
   submitAnswer,
+  submitSketch,
   submitVote,
   timeUp,
   viewFor,
@@ -236,19 +239,24 @@ export function createHandler(dependencies: Dependencies) {
 
   /** Turns others away before doing any work for them. */
   async function checkHost(connectionId: string): Promise<void> {
+    requireHost((await seatedAt(connectionId)).member);
+  }
+
+  /** The room as it is now, and whose seat this is in it. */
+  async function seatedAt(connectionId: string): Promise<{ room: Room; member: Member }> {
     const code = await store.roomCodeFor(connectionId);
     const stored = code && (await store.loadRoom(code, now()));
     if (!stored) throw new Refusal('lost-seat');
-    requireHost(requireMember(stored.room, connectionId));
+    return { room: stored.room, member: requireMember(stored.room, connectionId) };
   }
 
   /** Applies something a seated screen did, and tells everyone if it made a difference. */
   async function play(
     connectionId: string,
     change: (room: Room, member: Member, context: Context) => Room,
-  ): Promise<void> {
     // Read once, so that an answer which arrived in time is not late because saving took a retry.
-    const context = { now: now(), randomInt };
+    context: Context = { now: now(), randomInt },
+  ): Promise<void> {
     const code = await store.roomCodeFor(connectionId);
     if (!code) throw new Refusal('lost-seat');
     let changed = false;
@@ -260,6 +268,28 @@ export function createHandler(dependencies: Dependencies) {
     if (changed) await broadcast(stored);
     // The screen may have been out of step, so show it where things really are.
     else await sendView(stored, requireMember(stored.room, connectionId));
+  }
+
+  /** Saves the drawing before the room mentions it, so that nobody asks for one that is not there. */
+  async function draw(
+    connectionId: string,
+    { step, drawing }: Extract<ClientMessage, { type: 'draw' }>,
+  ): Promise<void> {
+    const context = { now: now(), randomInt };
+    const id = newId();
+    const add = (room: Room, member: Member) =>
+      submitSketch(room, requirePlayer(member), { step, drawing: id }, context);
+    const { room, member } = await seatedAt(connectionId);
+    // Nothing is kept if it is refused, or if this player has already sent one.
+    if (add(room, member) !== room) await store.saveDrawing(room.code, id, drawing, now());
+    await play(connectionId, add, context);
+  }
+
+  async function sendDrawing(connectionId: string, id: string): Promise<void> {
+    const { room, member } = await seatedAt(connectionId);
+    const maySee = drawingsIn(viewFor(room, member, now())).includes(id);
+    const drawing = maySee ? await store.loadDrawing(room.code, id) : null;
+    await send(connectionId, { type: 'drawing', id, drawing });
   }
 
   async function remove(connectionId: string, playerId: string): Promise<void> {
@@ -293,6 +323,11 @@ export function createHandler(dependencies: Dependencies) {
         return join(connection, message);
       case 'rejoin':
         return rejoin(connection, message);
+      case 'choose-game':
+        return play(connectionId, (room, member) => {
+          requireHost(member);
+          return chooseGame(room, message.game);
+        });
       case 'start': {
         await checkHost(connectionId);
         const pack = await store.loadPrompts();
@@ -327,6 +362,10 @@ export function createHandler(dependencies: Dependencies) {
         return play(connectionId, (room, member, context) =>
           submitAnswer(room, requirePlayer(member), message, context),
         );
+      case 'draw':
+        return draw(connectionId, message);
+      case 'get-drawing':
+        return sendDrawing(connectionId, message.id);
       case 'vote':
         return play(connectionId, (room, member, context) =>
           submitVote(room, requirePlayer(member), message, context),
