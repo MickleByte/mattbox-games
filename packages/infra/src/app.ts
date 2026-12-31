@@ -12,7 +12,7 @@ const stage = parseStage(app.node.tryGetContext('stage'));
 new MattboxStack(app, stackName(stage), {
   env: { region: REGION },
   webDist: join(import.meta.dirname, '../../web/dist'),
-  ...(stage === 'prod' ? { keepData: true } : previewLimits()),
+  ...(stage === 'prod' ? { isProd: true } : previewLimits()),
   ...(password ? { adminPasswordHash: hashPassword(password) } : {}),
   tags: { app: 'mattbox', stage },
 });

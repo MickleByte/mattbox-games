@@ -32,6 +32,7 @@ const FREE_WHEN_IDLE = new Set([
 ]);
 
 let template: Template;
+let prod: Template;
 let webDist: string;
 
 beforeAll(() => {
@@ -41,6 +42,8 @@ beforeAll(() => {
   template = Template.fromStack(
     new MattboxStack(app, 'mattbox-pr-1', { webDist, ...previewLimits() }),
   );
+  const prodApp = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
+  prod = Template.fromStack(new MattboxStack(prodApp, 'mattbox-prod', { webDist, isProd: true }));
 }, 60_000);
 
 const resources = () => Object.entries(template.toJSON().Resources as Record<string, Resource>);
@@ -85,9 +88,7 @@ test('leaves nothing behind when it is destroyed', () => {
 });
 
 test('keeps the database when prod is deleted by mistake', () => {
-  const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
-  const prod = new MattboxStack(app, 'mattbox-prod', { webDist, keepData: true });
-  Template.fromStack(prod).hasResource('AWS::DynamoDB::GlobalTable', {
+  prod.hasResource('AWS::DynamoDB::GlobalTable', {
     DeletionPolicy: 'Retain',
     UpdateReplacePolicy: 'Retain',
     Properties: { Replicas: [Match.objectLike({ DeletionProtectionEnabled: true })] },
@@ -156,4 +157,17 @@ test('a PR stack stays within what the preview role allows', () => {
   template.hasResourceProperties('AWS::ApiGatewayV2::Stage', { StageName: 'preview' });
   // CDK's own bucket and roles are for prod.
   expect(JSON.stringify(template.toJSON())).not.toContain('cdk-hnb659fds');
+});
+
+test('prod bars the preview role from its API and its distribution', () => {
+  const [api = ''] = Object.keys(prod.findResources('AWS::ApiGatewayV2::Api'));
+  const [distribution = ''] = Object.keys(prod.findResources('AWS::CloudFront::Distribution'));
+  const [bar] = Object.values(prod.findResources('AWS::IAM::RolePolicy'));
+  expect(bar?.Properties.RoleName).toBe('mattbox-preview-cfn');
+  const [statement] = bar?.Properties.PolicyDocument.Statement ?? [];
+  expect(statement).toMatchObject({ Effect: 'Deny', Action: ['apigateway:*', 'cloudfront:*'] });
+  const barred = JSON.stringify(statement.Resource);
+  expect(barred.split(`"${api}"`)).toHaveLength(4);
+  expect(barred.split(`"${distribution}"`)).toHaveLength(2);
+  template.resourceCountIs('AWS::IAM::RolePolicy', 0);
 });

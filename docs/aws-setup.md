@@ -49,7 +49,7 @@ The CDK bootstrap roles can change anything in the account, so use an account th
 
 ## 2. Set up PR stacks
 
-Code in a PR runs before anyone has looked at it, so PR stacks have roles of their own that cannot touch prod. Paste this into CloudShell too. It needs step 1 first, and is also safe to run again.
+Code in a PR runs before anyone has looked at it, so PR stacks have roles of their own that cannot touch prod. Paste this into CloudShell too. It needs step 1 first, and prod needs it before its first deploy. It is also safe to run again.
 
 ```bash
 bash <<'EOF'
@@ -128,7 +128,7 @@ EOF
 ```
 
 - `mattbox-preview` is what GitHub signs in with. It can only change stacks named `mattbox-pr-*`, and only by way of `mattbox-preview-cfn`.
-- `mattbox-preview-cfn` builds those stacks. Everything it can name has to start with `mattbox-pr-`. AWS picks random names for the WebSocket API and the CloudFront distribution, so there it may use anything except what is tagged as prod's.
+- `mattbox-preview-cfn` builds those stacks. Everything it can name has to start with `mattbox-pr-`. AWS picks random names for the WebSocket API and the CloudFront distribution, so there it may use anything that is not tagged as prod's. Each prod deploy also bans it from prod's own two by name.
 - `mattbox-preview-limit` caps every role inside a PR stack. Without it, a PR could give itself a role that can do more.
 - CloudFront's origin access controls and header policies cannot be tagged. PR stacks may add and delete them, but not change them. AWS refuses to delete one that is in use, so prod's are safe.
 - PR stacks upload to a bucket of their own. Files there are deleted after 30 days.
