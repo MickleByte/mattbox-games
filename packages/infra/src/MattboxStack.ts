@@ -29,6 +29,7 @@ import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3'
 import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
 import { Trigger } from 'aws-cdk-lib/triggers';
 import type { Construct } from 'constructs';
+import { keepPreviewsOut } from './preview';
 
 const LOG_RETENTION = RetentionDays.THREE_DAYS;
 const HELPER_LOGS = {
@@ -38,8 +39,8 @@ const HELPER_LOGS = {
 
 export type MattboxStackProps = StackProps & {
   webDist: string;
-  /** Holds on to the database even if the stack is deleted. */
-  keepData?: boolean;
+  /** Keeps the database even if the stack is deleted, and keeps PR stacks out. */
+  isProd?: boolean;
   /** The API's stage. It is part of the address that phones connect to. */
   socketStage?: string;
 };
@@ -49,7 +50,7 @@ export class MattboxStack extends Stack {
   constructor(
     scope: Construct,
     id: string,
-    { webDist, keepData = false, socketStage = 'live', ...props }: MattboxStackProps,
+    { webDist, isProd = false, socketStage = 'live', ...props }: MattboxStackProps,
   ) {
     super(scope, id, props);
 
@@ -58,8 +59,8 @@ export class MattboxStack extends Stack {
       sortKey: { name: 'sk', type: AttributeType.STRING },
       billing: Billing.onDemand(),
       timeToLiveAttribute: 'ttl',
-      deletionProtection: keepData,
-      removalPolicy: keepData ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+      deletionProtection: isProd,
+      removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
 
     const backend = this.lambda('Backend', 'handler.ts', table);
@@ -116,6 +117,8 @@ export class MattboxStack extends Stack {
         responseHeadersPolicy: this.securityHeaders(live.url),
       },
     });
+    if (isProd) keepPreviewsOut(this, api, distribution);
+
     // New permissions can take a few seconds to work. A new distribution takes minutes, so wait for it.
     new Trigger(this, 'FillPrompts', { handler: filler, executeAfter: [filler, distribution] });
 
