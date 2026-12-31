@@ -111,7 +111,7 @@ function Show({ view, client }: { view: RoomView; client: ShowClient }) {
   const me = players.find((player) => player.id === you.id);
   if (!me) return null;
   return phase.name === 'lobby' ? (
-    <PhoneLobby me={me} code={code} />
+    <PhoneLobby me={me} players={players} code={code} />
   ) : (
     <PhoneFrame title="It’s showtime" me={me} corner={code}>
       <Art name="bag-calm" className="phone-picture" />

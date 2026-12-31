@@ -54,6 +54,30 @@
   text-wrap: balance;
 }
 
+.phone-players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phone-players li {
+  border-radius: 12px;
+  padding: 8px 14px 6px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.phone-players .away {
+  opacity: 0.6;
+}
+
 .phone button {
   width: 100%;
 }

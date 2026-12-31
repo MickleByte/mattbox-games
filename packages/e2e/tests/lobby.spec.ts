@@ -4,11 +4,10 @@ import { expect, test } from './room';
 
 test('three players join and the TV starts the show', async ({ openRoom }) => {
   const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
-  await expect(tv.getByRole('list', { name: 'Players' }).getByRole('listitem')).toHaveText([
-    'Jo',
-    'Dan',
-    'Priya',
-  ]);
+  for (const screen of [tv, ...phones]) {
+    const players = screen.getByRole('list', { name: 'Players' }).getByRole('listitem');
+    await expect(players).toHaveText(['Jo', 'Dan', 'Priya']);
+  }
   await tv.getByRole('button', { name: 'Start the show' }).click();
   for (const screen of [tv, ...phones]) {
     await expect(screen.getByRole('heading', { name: 'It’s showtime' })).toBeVisible();
