@@ -33,6 +33,7 @@ function show(state: Partial<ShowState>) {
     getState: () => full,
     isReturning: false,
     send,
+    enter: vi.fn(),
     takeSeat: vi.fn(),
   };
   render(<App client={client as unknown as ShowClient} />);
@@ -40,13 +41,21 @@ function show(state: Partial<ShowState>) {
 }
 
 test('joining sends the code and name', () => {
-  const { send } = show({});
+  const { client } = show({});
   const join = screen.getByRole<HTMLButtonElement>('button', { name: 'Join the show' });
   expect(join.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('Room code'), { target: { value: 'kv tr' } });
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Jo' } });
   fireEvent.click(join);
-  expect(send).toHaveBeenCalledWith({ type: 'join', code: 'KVTR', name: 'Jo' });
+  expect(client.enter).toHaveBeenCalledWith({ type: 'join', code: 'KVTR', name: 'Jo' });
+});
+
+test('a code that cannot exist is sent all the same, to get an explanation', () => {
+  const { client } = show({});
+  fireEvent.change(screen.getByLabelText('Room code'), { target: { value: 'KVAR' } });
+  fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Jo' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Join the show' }));
+  expect(client.enter).toHaveBeenCalledWith({ type: 'join', code: 'KVAR', name: 'Jo' });
 });
 
 test('a new tab offers the old seat without taking it', () => {
@@ -71,6 +80,17 @@ test('the TV starts with three, and shows who is away', () => {
   expect(screen.getAllByText('Away')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Start the show' }));
   expect(send).toHaveBeenCalledWith({ type: 'start' });
+});
+
+test('the TV still shows who is away once the show is on', () => {
+  const players = [player('Jo'), player('Dan'), player('Priya', { connected: false })];
+  show({
+    view: {
+      ...lobby({ role: 'host' }, players),
+      phase: { name: 'answering', round: 1, finished: [], yours: [], remainingMs: 1000 },
+    },
+  });
+  expect(screen.getAllByText('Away')).toHaveLength(1);
 });
 
 test('a name is shown as text, never as HTML', () => {

@@ -88,6 +88,45 @@ describe('joining', () => {
   });
 });
 
+describe('asking again because the answer got lost', () => {
+  const token = 'the-same-token-both-times';
+
+  test('a phone gets the seat it already has, even once the show is on', async () => {
+    const { tv, code } = await backend.openRoom(['Dan', 'Priya']);
+    const jo = await backend.connect();
+    await jo.send({ type: 'join', code, name: 'Jo', token });
+    await jo.disconnect();
+    await tv.send({ type: 'start' });
+
+    const again = await backend.connect();
+    await again.send({ type: 'join', code, name: 'Jo', token });
+    expect(again.last('refused')).toBeUndefined();
+    expect(names(tv.view())).toEqual(['Dan', 'Priya', 'Jo']);
+    expect(tv.view().players[2]?.connected).toBe(true);
+  });
+
+  test('a TV gets the room it already has, with everyone still in it', async () => {
+    const tv = await backend.connect();
+    const create = { type: 'create', timers: {}, token } as const;
+    await Promise.all([tv.send(create), tv.send(create)]);
+    const { code } = tv.seat();
+    expect(new Set(tv.inbox.flatMap((m) => (m.type === 'seated' ? m.code : [])))).toHaveLength(1);
+    const jo = await backend.connect();
+    await jo.send({ type: 'join', code, name: 'Jo' });
+    await tv.disconnect();
+
+    const again = await backend.connect();
+    await again.send(create);
+    expect(again.seat().code).toBe(code);
+    expect(names(again.view())).toEqual(['Jo']);
+  });
+
+  test('another TV gets another room', async () => {
+    const [a, b] = [await backend.openRoom(), await backend.openRoom()];
+    expect(a.code).not.toBe(b.code);
+  });
+});
+
 describe('starting', () => {
   test('the TV can start with three players', async () => {
     const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
