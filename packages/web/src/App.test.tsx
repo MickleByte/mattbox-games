@@ -167,6 +167,42 @@ test('the TV still shows who is away once the show is on', () => {
   expect(screen.getAllByText('Away')).toHaveLength(1);
 });
 
+describe('a turn of Sketchy Lines', () => {
+  const players = [player('Jo'), player('Dan'), player('Priya')];
+  const describing = (you: RoomView['you'], finished: string[] | null): RoomView => ({
+    ...lobby(you, players),
+    game: 'sketch',
+    phase: {
+      name: 'captioning',
+      turn: 2,
+      of: 3,
+      finished,
+      yours: null,
+      remainingMs: 1000,
+      movesOnInMs: 3000,
+    },
+  });
+
+  test('the TV shows who is done', () => {
+    show({ view: describing({ role: 'host' }, ['Dan']) });
+    expect(screen.getAllByText('Done')).toHaveLength(1);
+    expect(screen.getByText('Finished: 1 of 3')).toBeDefined();
+  });
+
+  test('the TV names nobody while someone sits it out', () => {
+    show({ view: describing({ role: 'host' }, null) });
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByText('Done')).toBeNull();
+    expect(screen.queryByText(/Finished/)).toBeNull();
+  });
+
+  test('a phone with nothing to describe says so', () => {
+    show({ view: describing({ role: 'player', id: 'Jo' }, null) });
+    expect(screen.getByRole('heading', { name: 'Sit this one out' })).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});
+
 test('a phone in the lobby shows who has joined, and who is away', () => {
   const players = [player('Jo', { id: 'x' }), player('Dan'), player('Priya', { connected: false })];
   show({ view: lobby({ role: 'player', id: 'x' }, players) });
