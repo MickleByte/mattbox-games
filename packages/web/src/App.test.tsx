@@ -25,7 +25,13 @@ const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
 });
 
 function show(state: Partial<ShowState>) {
-  const full: ShowState = { connection: 'online', view: null, problem: null, ...state };
+  const full: ShowState = {
+    connection: 'online',
+    view: null,
+    isEntering: false,
+    problem: null,
+    ...state,
+  };
   const send = vi.fn<(message: ClientMessage) => void>();
   const client = {
     subscribe: () => () => {},
@@ -55,6 +61,13 @@ test('a code that cannot exist is sent all the same, to get an explanation', () 
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Jo' } });
   fireEvent.click(screen.getByRole('button', { name: 'Join the show' }));
   expect(client.enter).toHaveBeenCalledWith({ type: 'join', code: 'KVAR', name: 'Jo' });
+});
+
+test('nothing else can be asked for while waiting for a seat', () => {
+  show({ isEntering: true });
+  const buttons = screen.getAllByRole<HTMLButtonElement>('button');
+  expect(buttons.map(({ textContent }) => textContent)).toContain('Getting you in…');
+  expect(buttons.every(({ disabled }) => disabled)).toBe(true);
 });
 
 test('a new tab offers the old seat without taking it', () => {

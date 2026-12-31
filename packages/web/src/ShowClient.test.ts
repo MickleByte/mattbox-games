@@ -1,6 +1,6 @@
 import type { RoomView, ServerMessage } from '@mattbox/game';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { CONNECT_WITHIN_MS, ShowClient } from './ShowClient';
+import { ASK_AGAIN_AFTER_MS, CONNECT_WITHIN_MS, ShowClient } from './ShowClient';
 import { seats } from './seats';
 
 class FakeSocket extends EventTarget {
@@ -8,7 +8,7 @@ class FakeSocket extends EventTarget {
   static readonly OPEN = 1;
   static all: FakeSocket[] = [];
   readyState = 0;
-  sent: { type: string; token?: string }[] = [];
+  sent: { type: string; token?: string; id?: string }[] = [];
   constructor(readonly url: string) {
     super();
     FakeSocket.all.push(this);
@@ -43,7 +43,8 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('fetch', async () => Response.json({ wsUrl: 'ws://backend' }));
   FakeSocket.all = [];
-  seats.clear();
+  sessionStorage.clear();
+  localStorage.clear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -131,9 +132,20 @@ test('settings that never arrive are asked for again, and ignored if they turn u
 test('an answered ping keeps the connection', async () => {
   const { client, first } = await start();
   vi.advanceTimersByTime(60_000);
-  first.receive({ type: 'pong', id: '1' });
+  first.receive({ type: 'pong', id: first.sent.at(-1)?.id ?? '' });
   vi.advanceTimersByTime(5_000);
   expect(client.getState().connection).toBe('online');
+});
+
+test('a late answer to an earlier ping does not hide that the connection has died', async () => {
+  const { client, first } = await start();
+  window.dispatchEvent(new Event('online'));
+  window.dispatchEvent(new Event('online'));
+  const [earlier, later] = first.sent;
+  expect(earlier?.id).not.toBe(later?.id);
+  first.receive({ type: 'pong', id: earlier?.id ?? '' });
+  vi.advanceTimersByTime(5_000);
+  expect(client.getState().connection).toBe('offline');
 });
 
 test('an older view that arrives late is ignored', async () => {
@@ -189,18 +201,49 @@ test.each([
 ])('asks to $type with the same token until there is an answer', async (entry) => {
   const { client, first } = await start();
   client.enter(entry);
-  client.enter(entry);
+  expect(client.getState().isEntering).toBe(true);
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
   first.close();
-  const second = await socket(2);
-  second.open();
-  const token = first.sent[0]?.token;
-  expect([...first.sent, ...second.sent].map((message) => message.token)).toEqual(
-    Array.from({ length: 3 }, () => token),
-  );
+  await socket(2);
 
-  second.receive({ type: 'refused', reason: 'name-taken', message: 'Taken' });
-  client.enter(entry);
-  expect(second.sent.at(-1)?.token).not.toBe(token);
+  // As if the page was refreshed.
+  FakeSocket.all = [];
+  const { client: refreshed, first: again } = await start();
+  const asked = [...first.sent, ...again.sent].filter(({ type }) => type === entry.type);
+  expect(asked).toHaveLength(3);
+  expect(new Set(asked.map(({ token }) => token)).size).toBe(1);
+
+  again.receive({ type: 'refused', reason: 'name-taken', message: 'Taken' });
+  expect(refreshed.getState().isEntering).toBe(false);
+  refreshed.enter(entry);
+  expect(again.sent.at(-1)?.token).not.toBe(asked[0]?.token);
+});
+
+test('a second request waits for the first, so one phone cannot be in two rooms', async () => {
+  const { client, first } = await start();
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  client.enter({ type: 'join', code: 'BCDF', name: 'Jo' });
+  expect(first.sent).toMatchObject([{ type: 'join', code: 'KVTR' }]);
+});
+
+test('an unanswered request is dropped for a link to another room', async () => {
+  const { client } = await start();
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  FakeSocket.all = [];
+  const { client: other, first } = await start('BCDF');
+  expect(other.getState().isEntering).toBe(false);
+  expect(first.sent).toEqual([]);
+});
+
+test('nothing is played until the seat is back, so a tap cannot lose it', async () => {
+  seats.save(seat);
+  const { client, first } = await start();
+  client.send({ type: 'start' });
+  expect(first.sent.map(({ type }) => type)).toEqual(['rejoin']);
+  expect(client.getState().problem).toContain('reconnecting');
+  first.receive({ type: 'seated', ...seat });
+  client.send({ type: 'start' });
+  expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'start']);
 });
 
 test('once seated, a reconnect takes the seat instead of joining again', async () => {

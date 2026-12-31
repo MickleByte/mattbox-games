@@ -1,4 +1,4 @@
-import { cleanText } from './cleanText';
+import { cleanText, INVISIBLE } from './cleanText';
 import type { RoomView } from './protocol';
 import { Refusal } from './refusal';
 import { canStart, RULES } from './rules';
@@ -62,10 +62,7 @@ export function addPlayer(
 
 /** Two names with the same result cannot be told apart on screen. */
 const looks = (name: string) =>
-  name
-    .normalize('NFKC')
-    .replace(/\u200c|\u200d|\ufe0f/g, '')
-    .toLocaleLowerCase('en');
+  name.normalize('NFKC').replace(INVISIBLE, '').toLocaleLowerCase('en');
 
 export function startShow(room: Room): Room {
   if (room.phase.name !== 'lobby') return room;

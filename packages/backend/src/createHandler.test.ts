@@ -1,5 +1,7 @@
+import { createRoomCode } from '@mattbox/game';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { startTestBackend, type TestBackend } from '../local/testBackend';
+import { numbersFrom } from './numbersFrom';
 
 let backend: TestBackend;
 beforeAll(async () => {
@@ -121,6 +123,25 @@ describe('asking again because the answer got lost', () => {
     expect(names(again.view())).toEqual(['Jo']);
   });
 
+  test('a TV whose code is in use by another show is asked to try again', async () => {
+    const { tv, code } = await backend.openRoom(['Jo']);
+    const stored = await backend.store.loadRoom(code, backend.clock.now);
+    if (!stored) throw new Error('No room');
+    // Another TV's room, under the code that this token leads to.
+    const token = 'a-token-that-leads-to-a-taken-code';
+    const taken = createRoomCode(numbersFrom(token));
+    await backend.store.saveRoom(
+      { room: { ...stored.room, code: taken }, version: 1 },
+      0,
+      backend.clock.now,
+    );
+    const other = await backend.connect();
+    await other.send({ type: 'create', timers: {}, token });
+    expect(other.last('refused')?.reason).toBe('code-taken');
+    expect(other.last('seated')).toBeUndefined();
+    expect(names(tv.view())).toEqual(['Jo']);
+  });
+
   test('another TV gets another room', async () => {
     const [a, b] = [await backend.openRoom(), await backend.openRoom()];
     expect(a.code).not.toBe(b.code);
@@ -174,6 +195,14 @@ describe('coming back', () => {
       { name: 'Jo', connected: true },
       { name: 'Dan', connected: false },
     ]);
+  });
+
+  test('the next ping finds out about a phone whose disconnect was never reported', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan']);
+    phones[0]?.vanish();
+    expect(tv.view().players[0]?.connected).toBe(true);
+    await phones[1]?.send({ type: 'ping', id: '1' });
+    expect(tv.view().players).toMatchObject([{ connected: false }, { connected: true }]);
   });
 
   test('the TV can come back too', async () => {

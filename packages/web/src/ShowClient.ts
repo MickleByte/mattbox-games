@@ -1,16 +1,19 @@
 import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
-import { type SavedSeat, seats } from './seats';
+import { type Entry, type SavedSeat, seats } from './seats';
 
 export type ShowState = {
   connection: 'connecting' | 'online' | 'offline' | 'replaced';
   /** What this screen should show, or null when it has no seat. */
   view: RoomView | null;
+  /** True from asking for a seat until there is an answer. */
+  isEntering: boolean;
   /** The last thing the backend refused, in words for the player. */
   problem: string | null;
 };
 
 const PING_EVERY_MS = 60_000;
 const PONG_WITHIN_MS = 5_000;
+export const ASK_AGAIN_AFTER_MS = 5_000;
 /** On a bad network, a browser can sit on a dead attempt for minutes. Trying again is quicker. */
 export const CONNECT_WITHIN_MS = 8_000;
 const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
@@ -22,7 +25,6 @@ async function loadBackendUrl(): Promise<string> {
   return ((await response.json()) as { wsUrl: string }).wsUrl;
 }
 
-type Entry = Extract<ClientMessage, { type: 'create' | 'join' }>;
 type WithoutToken<T> = T extends unknown ? Omit<T, 'token'> : never;
 
 /** Not `randomUUID`, which browsers only offer on https and localhost. */
@@ -33,12 +35,21 @@ const createToken = () =>
 
 /** Keeps one screen connected to its room, through locked phones, refreshes and dropped wifi. */
 export class ShowClient {
-  private state: ShowState = { connection: 'connecting', view: null, problem: null };
+  private state: ShowState = {
+    connection: 'connecting',
+    view: null,
+    isEntering: false,
+    problem: null,
+  };
   private readonly listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private seat: SavedSeat | null = seats.forThisTab();
-  /** Sent again after every reconnect until the backend answers it. */
-  private entering: Entry | null = null;
+  /** False until the backend has given this connection its seat. Playing before that is refused. */
+  private isSeated = false;
+  /** Sent again until the backend answers it. Its token makes that safe. */
+  private entry: Entry | null = seats.entry();
+  private entryTimer: ReturnType<typeof setTimeout> | undefined;
+  private pingId = '';
   private version = 0;
   private failures = 0;
   private attempt = 0;
@@ -49,6 +60,9 @@ export class ShowClient {
   constructor(roomInLink: string | null) {
     // A link to another room wins over the seat this tab had before.
     if (roomInLink && this.seat?.code !== roomInLink) this.seat = null;
+    const { entry } = this;
+    const isElsewhere = entry?.type === 'create' || entry?.code !== roomInLink;
+    this.setEntry(roomInLink && isElsewhere ? null : entry);
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -72,27 +86,48 @@ export class ShowClient {
     window.addEventListener('online', () => this.checkAlive());
   }
 
+  /** Sends something that only a seated screen can do. */
   send(message: ClientMessage): void {
-    this.update({ problem: null });
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+    if (this.isSeated && this.post(message)) this.update({ problem: null });
     else this.update({ problem: 'Hang on, we’re reconnecting. Try again in a moment.' });
   }
 
-  /** Opens a room, or joins one. On a slow network, people tap this before we are connected. */
+  /**
+   * Opens a room, or joins one. On a slow network, people tap this before we are connected. Only
+   * one request at a time, or a phone could end up in two rooms.
+   */
   enter(entry: WithoutToken<Entry>): void {
+    if (this.entry) return;
     this.update({ problem: null });
-    // One token until there is an answer, so that tapping twice does not take two seats.
-    this.entering = { ...entry, token: this.entering?.token ?? createToken() };
-    if (this.socket?.readyState === WebSocket.OPEN) this.send(this.entering);
+    this.setEntry({ ...entry, token: createToken() });
+    this.askForSeat();
   }
 
   takeSeat(seat: SavedSeat): void {
     this.seat = seat;
-    this.entering = null;
     // Otherwise the seat is taken as soon as the connection opens.
-    if (this.socket?.readyState === WebSocket.OPEN) {
-      this.send({ type: 'rejoin', code: seat.code, token: seat.token });
-    }
+    this.post({ type: 'rejoin', code: seat.code, token: seat.token });
+    this.update({ problem: null });
+  }
+
+  private setEntry(entry: Entry | null): void {
+    clearTimeout(this.entryTimer);
+    this.entry = entry;
+    seats.saveEntry(entry);
+    this.update({ isEntering: entry !== null });
+  }
+
+  private askForSeat(): void {
+    clearTimeout(this.entryTimer);
+    if (!this.entry || !this.post(this.entry)) return;
+    this.entryTimer = setTimeout(() => this.askForSeat(), ASK_AGAIN_AFTER_MS);
+  }
+
+  /** Returns false if there is no open connection. */
+  private post(message: ClientMessage): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
   }
 
   /** Takes the seat back from whichever tab replaced this one. */
@@ -135,8 +170,9 @@ export class ShowClient {
       current(() => {
         clearTimeout(this.connectTimer);
         this.failures = 0;
+        this.isSeated = false;
         this.update({ connection: 'online' });
-        if (this.entering) this.send(this.entering);
+        if (this.entry) this.askForSeat();
         else if (this.seat) this.takeSeat(this.seat);
       }),
     );
@@ -169,7 +205,8 @@ export class ShowClient {
       this.connect();
       return;
     }
-    socket.send(JSON.stringify({ type: 'ping', id: String(Date.now()) } satisfies ClientMessage));
+    this.pingId = String(Number(this.pingId) + 1);
+    this.post({ type: 'ping', id: this.pingId });
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
       socket.close();
@@ -180,11 +217,13 @@ export class ShowClient {
   private receive(message: ServerMessage): void {
     switch (message.type) {
       case 'pong':
-        clearTimeout(this.pongTimer);
+        // A late answer to an earlier ping says nothing about how things are now.
+        if (message.id === this.pingId) clearTimeout(this.pongTimer);
         return;
       case 'seated': {
         const { code, token, role } = message;
-        this.entering = null;
+        this.isSeated = true;
+        this.setEntry(null);
         if (this.seat?.token !== token) this.version = 0;
         this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
         seats.save(this.seat);
@@ -194,9 +233,10 @@ export class ShowClient {
         this.show(message.version, message.view);
         return;
       case 'refused':
-        this.entering = null;
+        this.setEntry(null);
         if (message.reason === 'lost-seat') {
           this.seat = null;
+          this.isSeated = false;
           seats.clear();
           this.update({ view: null });
         }

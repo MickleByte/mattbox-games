@@ -56,6 +56,8 @@ export async function startTestBackend() {
         }),
       sendRaw: (body: string) =>
         handler({ requestContext: { connectionId, eventType: 'MESSAGE' }, body }),
+      /** Goes away without the backend being told. */
+      vanish: () => inboxes.delete(connectionId),
       disconnect: async () => {
         inboxes.delete(connectionId);
         await handler({ requestContext: { connectionId, eventType: 'DISCONNECT' } });

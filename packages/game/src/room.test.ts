@@ -35,7 +35,7 @@ describe('joining', () => {
     );
   });
 
-  test.each(['jo', ' JO ', 'J\u200do', '\uff2a\uff4f'])(
+  test.each(['jo', ' JO ', 'J\u200do', 'Jo\u00ad', '\uff2a\uff4f'])(
     'refuses %j when Jo is already in',
     (name) => {
       expect(() => join(join(newRoom(), 'Jo'), name)).toThrow(
