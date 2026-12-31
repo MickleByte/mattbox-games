@@ -54,8 +54,11 @@ jobs:
       stage: prod
       environment: prod
       ref: ${{ needs.plan.outputs.release }}
+    # The password is only in the prod environment. It has to be named here all the same, or it
+    # arrives blank. The job that uses the environment then gets the value.
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
 
   rollback:
     needs: [plan, release]
@@ -72,6 +75,7 @@ jobs:
       ref: ${{ needs.plan.outputs.last-good }}
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
 
   record:
     needs: [plan, release, rollback]
