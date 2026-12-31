@@ -12,12 +12,18 @@ const linksOf = (count: number): BoardLink[] =>
   Array.from({ length: count }, (_, i) =>
     i % 2 === 0 ? { sketch: `d${i}` } : { line: `Line ${i}` },
   );
+/** Every sketch in a chain, already here. */
+const ALL: Record<string, Drawing> = { d0: [], d2: [], d4: [] };
 const spaces = () => screen.getAllByRole('listitem');
 
 describe.each([3, 4, 5])('a chain of %i steps', (steps) => {
   test.each(Array.from({ length: steps }, (_, i) => i + 1))('with %i shown', (shown) => {
     const links = linksOf(shown);
-    render(<Board prompt={PROMPT} links={links} left={steps - shown} ringed={shown - 1} />);
+    render(
+      <Drawings value={ALL}>
+        <Board prompt={PROMPT} links={links} left={steps - shown} ringed={shown - 1} />
+      </Drawings>,
+    );
     expect(spaces()).toHaveLength(steps + 1);
     const texts = spaces().map(({ textContent }) => textContent);
     const expected = links.map((link) => ('line' in link ? link.line : ''));
@@ -73,5 +79,7 @@ test('a sketch is drawn once it gets here', () => {
   );
   const [first, second] = screen.getAllByRole('img');
   expect(first?.querySelectorAll('path')).toHaveLength(1);
+  expect(first?.textContent).toBe('');
   expect(second?.querySelectorAll('path')).toHaveLength(0);
+  expect(second?.textContent).toBe('Loading…');
 });

@@ -2,6 +2,7 @@ import type { BoardLink, PublicPlayer, RoomView } from '@mattbox/game';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { PhoneShow } from '../phone/PhoneShow';
+import { Drawings } from '../StoredSketch';
 import type { ViewOf } from '../show';
 import { TvFavourite, TvPicking } from './TvChain';
 
@@ -62,7 +63,11 @@ const favourite = (pick: number | null, you: RoomView['you']): ViewOf<'favourite
 function phone(view: RoomView, id: string) {
   const send = vi.fn();
   const me = players.find((each) => each.id === id) as PublicPlayer;
-  render(<PhoneShow {...{ view, me, send }} endsAt={0} isUpToDate />);
+  render(
+    <Drawings value={{ d0: [], d2: [], d4: [] }}>
+      <PhoneShow {...{ view, me, send }} endsAt={0} isUpToDate />
+    </Drawings>,
+  );
   return send;
 }
 
