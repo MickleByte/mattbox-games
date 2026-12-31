@@ -23,15 +23,19 @@ const isObject = (value: unknown): value is Fields =>
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_STRING_LENGTH;
 
+/** Long enough that nobody can guess it. */
+const isToken = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\w-]{16,64}$/.test(value);
+
 function toMessage({ type, id, code, name, token, timers }: Fields): ClientMessage | null {
   switch (type) {
     case 'ping':
       return isText(id) ? { type, id } : null;
     case 'create':
       // The game checks the values; here we only make sure there is an object to look at.
-      return { type, timers: isObject(timers) ? timers : {} };
+      return isToken(token) ? { type, token, timers: isObject(timers) ? timers : {} } : null;
     case 'join':
-      return isText(code) && isText(name) ? { type, code, name } : null;
+      return isToken(token) && isText(code) && isText(name) ? { type, token, code, name } : null;
     case 'rejoin':
       return isText(code) && isText(token) ? { type, code, token } : null;
     case 'start':

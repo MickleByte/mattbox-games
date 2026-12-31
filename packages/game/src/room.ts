@@ -50,14 +50,22 @@ export function addPlayer(
   if (room.players.length >= RULES.maxPlayers) throw new Refusal('room-full');
   const cleanName = cleanText(name, RULES.maxNameLength);
   if (!cleanName) throw new Refusal('name-invalid');
-  const same = (a: string, b: string) => a.toLocaleLowerCase('en') === b.toLocaleLowerCase('en');
-  if (room.players.some((player) => same(player.name, cleanName))) throw new Refusal('name-taken');
+  if (room.players.some((player) => looks(player.name) === looks(cleanName))) {
+    throw new Refusal('name-taken');
+  }
 
   const taken = new Set(room.players.map((player) => player.monster));
   let monster = 0;
   while (taken.has(monster)) monster++;
   return { ...room, players: [...room.players, { ...seat, name: cleanName, monster }] };
 }
+
+/** Two names with the same result cannot be told apart on screen. */
+const looks = (name: string) =>
+  name
+    .normalize('NFKC')
+    .replace(/\u200c|\u200d|\ufe0f/g, '')
+    .toLocaleLowerCase('en');
 
 export function startShow(room: Room): Room {
   if (room.phase.name !== 'lobby') return room;

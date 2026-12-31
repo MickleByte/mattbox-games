@@ -29,11 +29,20 @@ describe('joining', () => {
     );
   });
 
-  test.each(['jo', ' JO '])('refuses %j when Jo is already in', (name) => {
-    expect(() => join(join(newRoom(), 'Jo'), name)).toThrow(
+  test('refuses a name that only differs in how its accent is spelt', () => {
+    expect(() => join(join(newRoom(), 'Jos\u00e9'), 'Jose\u0301')).toThrow(
       expect.objectContaining({ reason: 'name-taken' }),
     );
   });
+
+  test.each(['jo', ' JO ', 'J\u200do', '\uff2a\uff4f'])(
+    'refuses %j when Jo is already in',
+    (name) => {
+      expect(() => join(join(newRoom(), 'Jo'), name)).toThrow(
+        expect.objectContaining({ reason: 'name-taken' }),
+      );
+    },
+  );
 
   test.each(['', ' ', 'A name that is too long'])('refuses the name %j', (name) => {
     expect(() => join(newRoom(), name)).toThrow(

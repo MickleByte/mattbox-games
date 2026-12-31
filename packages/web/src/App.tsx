@@ -1,11 +1,12 @@
 import { parseRoomCode, type RoomView } from '@mattbox/game';
 import { useSyncExternalStore } from 'react';
-import { Art } from './Art';
+import { Art, monsterArt } from './Art';
 import { JoinScreen } from './phone/JoinScreen';
 import { PhoneFrame } from './phone/PhoneFrame';
 import { PhoneLobby } from './phone/PhoneLobby';
 import type { ShowClient } from './ShowClient';
 import { seats } from './seats';
+import { Cast } from './tv/Cast';
 import { TvFrame } from './tv/TvFrame';
 import { TvLobby } from './tv/TvLobby';
 import { useWakeLock } from './useWakeLock';
@@ -59,9 +60,9 @@ function Welcome({ client }: { client: ShowClient }) {
     <JoinScreen
       roomInLink={roomInLink()}
       savedSeat={seats.forThisBrowser()}
-      onJoin={(code, name) => client.send({ type: 'join', code, name })}
+      onJoin={(code, name) => client.enter({ type: 'join', code, name })}
       onRejoin={(seat) => client.takeSeat(seat)}
-      onHost={() => client.send({ type: 'create', timers: timersInLink() })}
+      onHost={() => client.enter({ type: 'create', timers: timersInLink() })}
     />
   );
 }
@@ -84,7 +85,7 @@ function Show({ view, client }: { view: RoomView; client: ShowClient }) {
       <TvLobby view={view} onStart={() => client.send({ type: 'start' })} />
     ) : (
       <TvFrame title="It’s showtime" corner={{ label: 'Round', value: '1 of 2' }} code={code}>
-        {null}
+        <Cast players={players} art={({ monster }) => monsterArt(monster, 'happy')} />
       </TvFrame>
     );
   }
