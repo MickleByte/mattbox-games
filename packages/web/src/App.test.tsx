@@ -105,7 +105,7 @@ test('the TV starts with three, and shows who is away', () => {
   const { send } = show({ view: lobby({ role: 'host' }, players) });
   expect(screen.getAllByText('Away')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Start the show' }));
-  expect(send).toHaveBeenCalledWith({ type: 'start' });
+  expect(send).toHaveBeenCalledWith({ type: 'start', game: 'bagheads' });
 });
 
 describe('choosing a game', () => {
