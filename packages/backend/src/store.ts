@@ -20,8 +20,8 @@ export type Store = {
   /** Keeps a connection from expiring. Does nothing if it has already been removed. */
   touchConnection(connectionId: string, now: number): Promise<void>;
   /**
-   * Remembers which room a connection belongs to, unless it has already been removed. A connection
-   * belongs to one room for good, so this returns false if it already has another.
+   * Ties a connection to a room, for good. Returns false if it already has another one, or if it has
+   * been removed.
    */
   bindConnection(connectionId: string, roomCode: string, now: number): Promise<boolean>;
   roomCodeFor(connectionId: string): Promise<string | null>;
@@ -112,8 +112,7 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
       const ttl = expiry(now, CONNECTION_TTL_SECONDS);
       const isFree = 'attribute_not_exists(#roomCode) OR #roomCode = :roomCode';
       const condition = `attribute_exists(pk) AND (${isFree})`;
-      if (await setOnConnection(connectionId, { roomCode, ttl }, condition)) return true;
-      return (await this.roomCodeFor(connectionId)) === null;
+      return setOnConnection(connectionId, { roomCode, ttl }, condition);
     },
 
     async roomCodeFor(connectionId) {

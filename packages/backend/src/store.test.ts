@@ -43,7 +43,7 @@ test('a late message cannot bring back a connection that has closed', async () =
   await store.addConnection('c2', 0);
   await store.removeConnection('c2');
   await store.touchConnection('c2', 0);
-  await store.bindConnection('c2', 'KVTR', 0);
+  expect(await store.bindConnection('c2', 'KVTR', 0)).toBe(false);
   const Key = { pk: 'CONNECTION#c2', sk: 'META' };
   expect((await db.send(new GetCommand({ TableName: 'test', Key }))).Item).toBeUndefined();
 });
