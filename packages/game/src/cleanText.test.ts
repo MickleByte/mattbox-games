@@ -6,6 +6,7 @@ test.each([
   ['Big\n\tJo', 'Big Jo'],
   ['J\u202eo\u200b', 'Jo'],
   ['Jo \u200b Smith', 'Jo Smith'],
+  ['Jo\u2800\u2800Smith\u2800', 'Jo Smith'],
   ['Zoë 🎉', 'Zoë 🎉'],
   ['J\u00ado', 'Jo'],
   ['👩\u200d🚀', '👩\u200d🚀'],

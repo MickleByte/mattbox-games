@@ -63,15 +63,23 @@ test('a phone that corrects the code from an old link keeps its place after a re
   await expect(phone.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
 });
 
-test('the longest names fit on the TV with eight players', async ({ openRoom }) => {
-  const names = Array.from({ length: 7 }, (_, i) => `${i}`.padEnd(12, 'W'));
-  const { tv } = await openRoom([...names, '一二三四五六七八九十甲乙']);
+test('names fit on the TV with eight players, and stay easy to read', async ({ openRoom }) => {
+  const names = ['Jo', 'Christopher', 'Anne-Marie B', '一二三四五六七八九十甲乙', 'WWWWWWWWWWWW'];
+  const { tv } = await openRoom([...names, 'Dan', 'Priya', 'Sam']);
   const labels = tv.getByRole('list', { name: 'Players' }).locator('.cast-name');
   await expect(labels).toHaveCount(8);
-  const clipped = await labels.evaluateAll((all) =>
-    all.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+  const sizes = await labels.evaluateAll((all) =>
+    all.map((label) => {
+      const isClipped =
+        label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight;
+      return isClipped ? 0 : Number.parseFloat(getComputedStyle(label).fontSize);
+    }),
   );
-  expect(clipped).toEqual([]);
+  expect(sizes[0]).toBe(32);
+  // One long word shrinks a little, rather than leaving its last letter on a line of its own.
+  expect(sizes[1]).toBeGreaterThanOrEqual(20);
+  expect(sizes[2]).toBeGreaterThanOrEqual(24);
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
 });
 
 test('a refreshed phone and TV both keep their place', async ({ openRoom }) => {
