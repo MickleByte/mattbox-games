@@ -1,7 +1,15 @@
-import type { BoardLink, Drawing, PhaseView, PublicPlayer, RoomView } from '@mattbox/game';
+import {
+  type BoardLink,
+  type Drawing,
+  PAPER,
+  type PhaseView,
+  type PublicPlayer,
+  type RoomView,
+} from '@mattbox/game';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ARROW_SECONDS, DRAW_SECONDS } from '../movement';
+import { INKS } from '../Sketch';
 import { Drawings } from '../StoredSketch';
 import { sounds } from '../sound/sounds';
 import { Board } from './Board';
@@ -30,12 +38,18 @@ describe('the newest part of a chain', () => {
         <Board prompt="A penguin" links={links} {...{ newest }} />
       </Drawings>,
     ).container;
-  const drawing = (within: Element) => [...within.querySelectorAll<SVGPathElement>('.sketch path')];
+  const drawing = (within: Element) => [
+    ...within.querySelectorAll<SVGPathElement>('.sketch g path'),
+  ];
+  /** The lines that uncover it. */
+  const pen = (within: Element) => [
+    ...within.querySelectorAll<SVGPathElement>('.sketch mask .draws'),
+  ];
 
   test('draws itself one line after another, once the arrow is there', () => {
     const container = board([SKETCH], 0);
     expect(container.querySelectorAll('.board-arrow.draws')).toHaveLength(1);
-    const [long, short] = drawing(container).map(({ style }) => ({
+    const [long, short] = pen(container).map(({ style }) => ({
       from: Number.parseFloat(style.animationDelay),
       seconds: Number.parseFloat(style.animationDuration),
     }));
@@ -45,6 +59,33 @@ describe('the newest part of a chain', () => {
     expect(short.from).toBeCloseTo(long.from + long.seconds);
     expect(short.from + short.seconds).toBeCloseTo(ARROW_SECONDS + DRAW_SECONDS);
     expect(ARROW_SECONDS + DRAW_SECONDS).toBeCloseTo(2);
+  });
+
+  test('never shows what was rubbed out', () => {
+    // Something is written, rubbed out and drawn over.
+    const drawing: Drawing = [
+      [0, 1, 'AAAABBBB'],
+      [PAPER, 2, 'AAAABBBB'],
+      [1, 1, 'CCCCDDDD'],
+    ];
+    const { container } = render(
+      <Drawings value={{ d0: drawing }}>
+        <Board prompt="A penguin" links={[SKETCH]} newest={0} />
+      </Drawings>,
+    );
+    const sketch = container.querySelector('.sketch');
+    const finished = [...(sketch?.querySelectorAll('g path') ?? [])];
+    // All of it is there from the start, rubbed out parts and all. Only the pen moves.
+    expect(finished.map((path) => path.getAttribute('stroke'))).toEqual([
+      INKS.black,
+      INKS.paper,
+      INKS.red,
+    ]);
+    expect(finished.filter((path) => path.matches('.draws'))).toEqual([]);
+    expect(sketch?.querySelector('g')?.getAttribute('mask')).toBe(
+      `url(#${sketch?.querySelector('mask')?.id})`,
+    );
+    expect(sketch ? pen(sketch) : []).toHaveLength(2);
   });
 
   test('is the only part that moves', () => {
@@ -164,7 +205,7 @@ describe('sound', () => {
       'A penguin',
       '',
       'Angry waiter',
-      '?',
+      'Loading…',
       '?',
     ]);
 
@@ -173,6 +214,28 @@ describe('sound', () => {
     expect(container.querySelectorAll('.board-arrow.draws')).toHaveLength(1);
     expect(spaces()[3]?.querySelectorAll('.sketch .draws')).toHaveLength(DRAWING.length);
     expect(spaces()[4]?.textContent).toBe('?');
+  });
+
+  test.each<[string, PhaseView, string[]]>([
+    [
+      'the next step',
+      { name: 'unrolling', ...clock, ...chain, links: [SKETCH, LINE] },
+      ['pop', 'scribble'],
+    ],
+    [
+      'the choice',
+      { name: 'picking', ...clock, ...chain, links: [SKETCH, LINE], choices: [1] },
+      ['choose', 'scribble'],
+    ],
+  ])('a sketch that is late for its step still has its moment in %s', (_, phase, expected) => {
+    const { effects, update, container } = hear(phase, {});
+    expect(container.querySelectorAll('.board-arrow')).toHaveLength(1);
+    expect(container.textContent).toContain('Loading…');
+    update({ d0: DRAWING });
+    expect(effects()).toEqual(expected);
+    const [first] = container.querySelectorAll('.board-arrow');
+    expect(first?.matches('.draws')).toBe(true);
+    expect(container.querySelectorAll('.sketch .draws')).toHaveLength(DRAWING.length);
   });
 
   test('a chain with nothing in it yet opens quietly', () => {

@@ -561,6 +561,12 @@
   font: 400 64px / 1 var(--display);
 }
 
+.board-loading {
+  font-size: 34px;
+  /* Most drawings get here before this shows. */
+  animation: sketch-loading 0.4s step-end backwards;
+}
+
 .board-ringed {
   box-shadow: 0 0 0 5px var(--gold);
 }
