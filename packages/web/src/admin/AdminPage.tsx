@@ -19,14 +19,14 @@ function matches({ text, kind, enabled }: Prompt, filter: Filter, search: string
 }
 
 export function AdminPage() {
-  const { online, prompts, problem, saved, logIn, save } = useAdmin();
+  const { online, busy, prompts, problem, saved, logIn, save } = useAdmin();
   return (
     <main className="admin">
       <h1>Mattbox prompts</h1>
       {prompts ? (
-        <PromptList key="list" prompts={prompts} saved={saved} onSave={save} />
+        <PromptList key="list" busy={busy} prompts={prompts} saved={saved} onSave={save} />
       ) : (
-        <LogIn onLogIn={logIn} />
+        <LogIn busy={busy} onLogIn={logIn} />
       )}
       {!online && (
         <p className="toast" role="status">
@@ -42,7 +42,7 @@ export function AdminPage() {
   );
 }
 
-function LogIn({ onLogIn }: { onLogIn: (password: string) => void }) {
+function LogIn({ busy, onLogIn }: { busy: boolean; onLogIn: (password: string) => void }) {
   const [password, setPassword] = useState('');
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -60,7 +60,7 @@ function LogIn({ onLogIn }: { onLogIn: (password: string) => void }) {
           required
         />
       </label>
-      <button type="submit" className="button-gold">
+      <button type="submit" className="button-gold" disabled={busy}>
         Log in
       </button>
     </form>
@@ -68,6 +68,8 @@ function LogIn({ onLogIn }: { onLogIn: (password: string) => void }) {
 }
 
 type ListProps = {
+  /** While something is being saved. */
+  busy: boolean;
   prompts: Prompt[];
   /** The IDs of the saves that have worked. */
   saved: string[];
@@ -75,7 +77,7 @@ type ListProps = {
   onSave: (replaces: string | null, change: Partial<Prompt>) => string;
 };
 
-function PromptList({ prompts, saved, onSave }: ListProps) {
+function PromptList({ busy, prompts, saved, onSave }: ListProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [editing, setEditing] = useState<string | null>(null);
@@ -90,6 +92,7 @@ function PromptList({ prompts, saved, onSave }: ListProps) {
           key={added}
           start={EMPTY}
           button="Add prompt"
+          busy={busy}
           onSave={(prompt) => onSave(null, prompt)}
           saved={saved}
           onSaved={() => setAdded(added + 1)}
@@ -125,6 +128,7 @@ function PromptList({ prompts, saved, onSave }: ListProps) {
               <PromptForm
                 start={prompt}
                 button="Save"
+                busy={busy}
                 onSave={(next) => onSave(prompt.text, next)}
                 saved={saved}
                 onSaved={() => setEditing(null)}
@@ -146,6 +150,7 @@ function PromptList({ prompts, saved, onSave }: ListProps) {
                 </button>
                 <button
                   type="button"
+                  disabled={busy}
                   aria-label={`Switch ${prompt.enabled ? 'off' : 'on'} “${prompt.text}”`}
                   onClick={() => onSave(prompt.text, { enabled: !prompt.enabled })}
                 >

@@ -5,25 +5,75 @@ import { loadBackendUrl } from '../backendUrl';
 const TOKEN_KEY = 'mattbox-admin';
 const RETRY_MS = 1000;
 
-type State = { online: boolean; prompts: Prompt[] | null; problem: string | null; saved: string[] };
+export const REPLY_WITHIN_MS = 10_000;
+
+type State = {
+  online: boolean;
+  /** Waiting for an answer. One thing at a time, so that answers cannot cross. */
+  busy: boolean;
+  prompts: Prompt[] | null;
+  problem: string | null;
+  saved: string[];
+};
 
 /** Talks to the backend for the admin panel, and stays logged in until the tab closes. */
 export function useAdmin() {
   const [state, setState] = useState<State>({
     online: false,
+    busy: false,
     prompts: null,
     problem: null,
     saved: [],
   });
-  const socket = useRef<WebSocket | null>(null);
+  const send = useRef<(message: ClientMessage) => void>(() => {});
   const lastId = useRef(0);
 
   useEffect(() => {
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let socket: WebSocket | null = null;
+    let retryTimer: ReturnType<typeof setTimeout>;
+    let replyTimer: ReturnType<typeof setTimeout>;
+    let isSaving = false;
     let list = { version: 0, prompts: [] as Prompt[] };
     const update = (change: Partial<State>) => {
       if (!stopped) setState((old) => ({ ...old, ...change }));
+    };
+
+    const answered = () => {
+      clearTimeout(replyTimer);
+      isSaving = false;
+      update({ busy: false });
+    };
+
+    /** Gives up on this connection, whether it was closed or has only gone quiet. */
+    const drop = () => {
+      if (isSaving) update({ problem: 'The connection dropped. Check whether that was saved.' });
+      answered();
+      update({ online: false });
+      const old = socket;
+      socket = null;
+      old?.close();
+      clearTimeout(retryTimer);
+      if (!stopped) retryTimer = setTimeout(connect, RETRY_MS);
+    };
+
+    const awaitReply = () => {
+      clearTimeout(replyTimer);
+      replyTimer = setTimeout(drop, REPLY_WITHIN_MS);
+    };
+
+    const post = (message: ClientMessage) => {
+      isSaving = message.type === 'admin-save';
+      update({ busy: true });
+      awaitReply();
+      socket?.send(JSON.stringify(message));
+    };
+
+    send.current = (message) => {
+      if (socket?.readyState === WebSocket.OPEN) {
+        update({ problem: null });
+        post(message);
+      } else update({ problem: 'Reconnecting. Try again in a moment.' });
     };
 
     const receive = (message: ServerMessage) => {
@@ -32,15 +82,20 @@ export function useAdmin() {
         const { version, from, total, saved } = message;
         // True whichever list this is, so it must not wait for the rest of it.
         if (saved && from === 0 && !stopped) {
+          isSaving = false;
           setState((old) => ({ ...old, saved: [...old.saved, saved] }));
         }
-        // Two lists can arrive at once. Only the newest matters.
-        if (from === 0 && version >= list.version) list = { version, prompts: [] };
+        // An older list than the one we have can still be on its way.
+        if (version < list.version) return answered();
+        if (from === 0) list = { version, prompts: [] };
         if (version !== list.version || from !== list.prompts.length) return;
         list.prompts.push(...message.prompts);
         const { prompts } = list;
-        if (prompts.length >= total) update({ prompts, problem: null });
+        if (prompts.length < total) return;
+        update({ prompts });
+        answered();
       } else if (message.type === 'refused') {
+        answered();
         if (message.reason === 'admin-expired') {
           sessionStorage.removeItem(TOKEN_KEY);
           update({ prompts: null });
@@ -50,47 +105,46 @@ export function useAdmin() {
     };
 
     const connect = async () => {
-      const retry = () => {
-        update({ online: false });
-        if (!stopped) timer = setTimeout(connect, RETRY_MS);
-      };
+      awaitReply();
       try {
-        const opened = new WebSocket(await loadBackendUrl());
-        if (stopped) return opened.close();
-        socket.current = opened;
+        const url = await loadBackendUrl();
+        if (stopped) return;
+        const opened = new WebSocket(url);
+        socket = opened;
+        const isCurrent = () => socket === opened;
         opened.addEventListener('open', () => {
+          if (!isCurrent()) return;
+          clearTimeout(replyTimer);
           update({ online: true });
           const token = sessionStorage.getItem(TOKEN_KEY);
-          if (token) opened.send(JSON.stringify({ type: 'admin-prompts', token }));
+          if (token) post({ type: 'admin-prompts', token });
         });
-        opened.addEventListener('message', ({ data }) => receive(JSON.parse(data)));
-        opened.addEventListener('close', retry);
+        opened.addEventListener('message', ({ data }) => {
+          if (isCurrent()) receive(JSON.parse(data));
+        });
+        opened.addEventListener('close', () => {
+          if (isCurrent()) drop();
+        });
       } catch {
-        retry();
+        drop();
       }
     };
     connect();
     return () => {
       stopped = true;
-      clearTimeout(timer);
-      socket.current?.close();
+      clearTimeout(retryTimer);
+      clearTimeout(replyTimer);
+      socket?.close();
     };
   }, []);
 
-  const send = (message: ClientMessage) => {
-    if (socket.current?.readyState === WebSocket.OPEN) {
-      setState((old) => ({ ...old, problem: null }));
-      socket.current.send(JSON.stringify(message));
-    } else setState((old) => ({ ...old, problem: 'Reconnecting. Try again in a moment.' }));
-  };
-
   return {
     ...state,
-    logIn: (password: string) => send({ type: 'admin-login', password }),
+    logIn: (password: string) => send.current({ type: 'admin-login', password }),
     save: (replaces: string | null, change: Partial<Prompt>): string => {
       const id = String(++lastId.current);
       const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
-      send({ type: 'admin-save', token, id, replaces, change });
+      send.current({ type: 'admin-save', token, id, replaces, change });
       return id;
     },
   };
