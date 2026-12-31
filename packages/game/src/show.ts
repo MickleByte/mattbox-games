@@ -98,7 +98,7 @@ export function submitVote(room: Room, playerId: string, vote: Vote, context: Co
 }
 
 /** Moves on because the player who runs this phase says so. A repeat does no harm. */
-export function next(room: Room, playerId: string, step: number, context: Context): Room {
+export function leadOn(room: Room, playerId: string, step: number, context: Context): Room {
   if (step !== room.step) return room;
   if (gameOf(room).leader?.(room) !== playerId) throw new Refusal('bad-message');
   return moveOn(room, context);

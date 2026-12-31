@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { added, type Chain } from './chain';
 import type { Room } from './room';
-import { endGame, markShown, next, playAgain, removePlayer, skip, submitVote } from './show';
+import { endGame, leadOn, markShown, playAgain, removePlayer, skip, submitVote } from './show';
 import { context, expire, phaseOf, sketchingWith, takeTurns } from './testing';
 import { viewFor } from './view';
 
@@ -27,7 +27,7 @@ function chainOn({ phase }: Room): { chain: Chain; starter: string } {
   return { chain, starter: chain.order[0] as string };
 }
 
-const tap = (room: Room) => next(room, chainOn(room).starter, room.step, context());
+const tap = (room: Room) => leadOn(room, chainOn(room).starter, room.step, context());
 const pick = (room: Room, choice: number, who = chainOn(room).starter) =>
   submitVote(room, who, { step: room.step, choice }, context());
 
@@ -73,22 +73,24 @@ describe('unrolling a chain', () => {
     const room = revealing(4);
     const { starter } = chainOn(room);
     const once = tap(room);
-    expect(next(once, starter, room.step, context())).toBe(once);
+    expect(leadOn(once, starter, room.step, context())).toBe(once);
     const byClock = expire(room);
-    expect(next(byClock, starter, room.step, context())).toBe(byClock);
+    expect(leadOn(byClock, starter, room.step, context())).toBe(byClock);
   });
 
   test('nobody else can move it on', () => {
     const room = revealing(4);
     const others = room.players.filter(({ id }) => id !== chainOn(room).starter);
     for (const { id } of others) {
-      expect(() => next(room, id, room.step, context())).toThrow(refusal('bad-message'));
+      expect(() => leadOn(room, id, room.step, context())).toThrow(refusal('bad-message'));
     }
   });
 
   test('there is nobody to move anything on at other times', () => {
     const sketching = sketchingWith(3);
-    expect(() => next(sketching, 'p0', sketching.step, context())).toThrow(refusal('bad-message'));
+    expect(() => leadOn(sketching, 'p0', sketching.step, context())).toThrow(
+      refusal('bad-message'),
+    );
     const picking = until('picking', revealing(3));
     expect(() => tap(picking)).toThrow(refusal('bad-message'));
   });
@@ -187,7 +189,7 @@ describe('picking a favourite', () => {
     let room = revealing(5);
     const { starter } = chainOn(room);
     room = removePlayer(room, starter, context());
-    expect(() => next(room, starter, room.step, context())).toThrow(refusal('bad-message'));
+    expect(() => leadOn(room, starter, room.step, context())).toThrow(refusal('bad-message'));
     while (room.phase.name === 'unrolling') room = expire(room);
     expect(room.phase).toMatchObject({ name: 'favourite', pick: null });
   });
