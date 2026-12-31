@@ -94,7 +94,7 @@ export function Sketch(props: Props) {
       {...rest}
     >
       {draws && (
-        <mask id={mask} maskUnits="userSpaceOnUse" width={GRID} height={GRID}>
+        <mask id={mask} maskUnits="userSpaceOnUse" x={0} y={0} width={GRID} height={GRID}>
           <Uncovering drawing={drawing} />
         </mask>
       )}
