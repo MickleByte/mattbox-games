@@ -86,6 +86,10 @@ describe('the newest part of a chain', () => {
       `url(#${sketch?.querySelector('mask')?.id})`,
     );
     expect(sketch ? pen(sketch) : []).toHaveLength(2);
+    // It covers the whole sheet. Left out, the corner is not at 0, and two edges are cut off.
+    const mask = sketch?.querySelector('mask');
+    const area = ['x', 'y', 'width', 'height'].map((name) => mask?.getAttribute(name)).join(' ');
+    expect(area).toBe(sketch?.getAttribute('viewBox'));
   });
 
   test('is the only part that moves', () => {
