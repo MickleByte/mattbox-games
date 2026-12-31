@@ -67,7 +67,7 @@ export function TvLobby({ view, send }: Props) {
             type="button"
             className="button-red"
             disabled={!canStart}
-            onClick={() => send({ type: 'start' })}
+            onClick={() => send({ type: 'start', game })}
           >
             {canStart ? 'Start the show' : missing(players.length)}
           </button>
