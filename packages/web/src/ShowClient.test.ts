@@ -239,12 +239,19 @@ test('reports that time is up just after the clock reaches zero, for the phase i
 test('a fresh view of the same phase does not put off the report that time is up', async () => {
   const { first } = await start();
   first.receive({ type: 'seated', ...seat });
-  for (const movesOnInMs of [2000, 1000, 100, 0, 0, 0, 0]) {
-    const phase = { ...timed, movesOnInMs };
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  let now = 0;
+  for (const next of [1000, 1900, 2000, 2100, 2199]) {
+    const phase = { ...timed, movesOnInMs: Math.max(0, 2000 - now) };
     first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase } });
-    vi.advanceTimersByTime(Math.max(movesOnInMs / 2, 100));
+    vi.advanceTimersByTime(next - now);
+    now = next;
   }
+  expect(first.sent).toEqual([]);
+  // The first view set this moment: two seconds, plus half of the spread.
+  vi.advanceTimersByTime(1);
   expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
+  vi.restoreAllMocks();
 });
 
 test('says nothing about time once the phase has moved on', async () => {
