@@ -1,6 +1,5 @@
 import type { Side } from './matchup';
 import { isPlayed, matchupAt, sideOf } from './matchup';
-import { finishedIn } from './progress';
 import { activePlayers, type Room } from './room';
 import { standings } from './standings';
 import type { ClocksView, PhaseView, RevealedAnswer } from './view';
@@ -16,7 +15,9 @@ export function bagheadsView(
 ): PhaseView {
   const { phase } = room;
   const finalPrompt = room.deck?.final ?? '';
-  const finished = finishedIn(room, waiting);
+  const finished = activePlayers(room)
+    .map(({ id }) => id)
+    .filter((id) => !waiting.includes(id));
   const tally = (votes: object) => {
     const count = Object.keys(votes).length;
     return { in: count, needed: count + waiting.length };
