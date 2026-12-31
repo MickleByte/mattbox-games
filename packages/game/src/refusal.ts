@@ -6,7 +6,6 @@ const MESSAGES = {
   'name-taken': 'Someone already has that name. Try another.',
   'name-invalid': 'Pick a name of 1 to 12 characters.',
   'lost-seat': 'We couldn’t find your seat. Join again.',
-  removed: 'The host has taken you out of this show.',
   'not-host': 'Only the big screen can do that.',
   'too-few': 'You need at least three players to start.',
   'too-late': 'Too late! Time ran out on that one.',

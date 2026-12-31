@@ -270,7 +270,7 @@ export class ShowClient {
         this.show(message.version, message.view);
         return;
       case 'refused': {
-        const isLost = message.reason === 'lost-seat' || message.reason === 'removed';
+        const isLost = message.reason === 'lost-seat';
         if (isLost) this.forgetSeat();
         // A new connection for the next try, so that late answers to this one cannot reach it.
         if (isLost || this.entry) this.startAfresh();

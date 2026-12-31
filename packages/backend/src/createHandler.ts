@@ -48,6 +48,13 @@ export type SocketEvent = {
 
 const MAX_ATTEMPTS = 25;
 
+/** Says the seat is lost, because even a phone still running an older version understands that. */
+const REMOVED = {
+  type: 'refused',
+  reason: 'lost-seat',
+  message: 'The host has taken you out of this show.',
+} as const;
+
 export function createHandler({ store, send, now, randomInt, newId }: Dependencies) {
   /**
    * Applies a change to a room. If someone else saved first, it starts again from their version,
@@ -126,7 +133,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     if (!seat) return;
     // It was told when it lost its seat, but the message may not have arrived.
     const isTaken = memberByToken(stored.room, seat) !== null;
-    await send(connectionId, isTaken ? { type: 'replaced' } : refusal(new Refusal('removed')));
+    await send(connectionId, isTaken ? { type: 'replaced' } : REMOVED);
   }
 
   /**
@@ -158,9 +165,9 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   /** Tells a screen that it has its seat, or that a newer connection has it. */
   async function confirmSeat({ connectionId }: Connection, stored: StoredRoom): Promise<void> {
     const member = memberByConnection(stored.room, connectionId);
-    if (!member) return void (await send(connectionId, { type: 'replaced' }));
+    const token = member && seatOf(stored.room, member).token;
+    if (!token) return void (await send(connectionId, { type: 'replaced' }));
     const { code } = stored.room;
-    const { token } = seatOf(stored.room, member);
     await send(connectionId, { type: 'seated', code, token, role: member.role });
     await broadcast(stored);
   }
@@ -255,10 +262,12 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     let removed: string | null = null;
     await play(connectionId, (room, member, context) => {
       requireHost(member);
-      removed = room.players.find(({ id }) => id === playerId)?.connectionId ?? null;
-      return removePlayer(room, playerId, context);
+      const next = removePlayer(room, playerId, context);
+      const player = room.players.find(({ id }) => id === playerId);
+      removed = next === room ? null : (player?.connectionId ?? null);
+      return next;
     });
-    if (removed) await send(removed, refusal(new Refusal('removed')));
+    if (removed) await send(removed, REMOVED);
   }
 
   async function receive(connection: Connection, body: string | undefined): Promise<void> {
