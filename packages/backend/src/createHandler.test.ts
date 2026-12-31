@@ -1,4 +1,4 @@
-import { createRoomCode } from '@mattbox/game';
+import { createRoomCode, RULES } from '@mattbox/game';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { startTestBackend, type TestBackend, type TestScreen } from '../local/testBackend';
 import { numbersFrom } from './numbersFrom';
@@ -321,12 +321,37 @@ describe('playing', () => {
     expect(phone.view().phase).toMatchObject({ yours: [{ answered: true }, { answered: false }] });
   });
 
+  test('a report that time is up cannot overtake an answer that is being saved', async () => {
+    const { tv, phones } = await started(['A', 'B', 'C']);
+    const [phone] = phones;
+    if (!phone) throw new Error('No phone');
+    const { phase, step } = phone.view();
+    if (phase.name !== 'answering') throw new Error('Not answering');
+    const before = backend.clock.now;
+    const { saveRoom } = backend.store;
+    const save = vi.spyOn(backend.store, 'saveRoom').mockImplementationOnce(async (...saving) => {
+      // The deadline passes, and the TV says so, just before this is saved.
+      backend.clock.now += phase.remainingMs + RULES.graceMs;
+      await tv.send({ type: 'time-up', step });
+      return saveRoom(...saving);
+    });
+    const prompt = phase.yours[0]?.index ?? -1;
+    await phone.send({ type: 'answer', step, prompt, text: 'Just in time' });
+    save.mockRestore();
+    expect(phone.last('refused')).toBeUndefined();
+    expect(phone.view().phase).toMatchObject({ yours: [{ answered: true }, { answered: false }] });
+    backend.clock.now += RULES.settleMs;
+    await tv.send({ type: 'time-up', step });
+    backend.clock.now = before;
+    expect(tv.view().step).toBe(step + 1);
+  });
+
   test('when every screen reports that time is up, the show moves on once', async () => {
     const { tv, phones } = await started(['A', 'B', 'C', 'D']);
     await answerAtOnce(phones);
     const { step } = tv.view();
     const before = backend.clock.now;
-    backend.clock.now += 20_000;
+    backend.clock.now += 21_000;
     await Promise.all([tv, ...phones].map((screen) => screen.send({ type: 'time-up', step })));
     backend.clock.now = before;
     expect(tv.view()).toMatchObject({ step: step + 1, phase: { name: 'reveal', number: 1 } });

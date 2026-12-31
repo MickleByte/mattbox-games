@@ -134,7 +134,8 @@ export function matchupAt({ matchups, index }: { matchups: Matchup[]; index: num
 /** Any screen may report that time is up. Early, repeated and outdated reports change nothing. */
 export function timeUp(room: Room, step: number, context: Context): Room {
   const { phase } = room;
-  if (step !== room.step || !('deadline' in phase) || context.now < phase.deadline) return room;
+  if (step !== room.step || !('deadline' in phase)) return room;
+  if (context.now < phase.deadline + RULES.settleMs) return room;
   return moveOn(room, context);
 }
 

@@ -82,9 +82,10 @@ function timersInLink(): Partial<Timers> {
 }
 
 function Show({ view, client }: { view: RoomView; client: ShowClient }) {
-  const { endsAt } = client.getState();
+  const { endsAt, isUpToDate } = client.getState();
   const send = (message: ClientMessage) => client.send(message);
   const { you, players } = view;
   if (you.role === 'host') return <TvShow view={view} endsAt={endsAt} send={send} />;
-  return <PhoneShow view={view} me={playerById(players, you.id)} endsAt={endsAt} send={send} />;
+  const me = playerById(players, you.id);
+  return <PhoneShow view={view} me={me} endsAt={endsAt} isUpToDate={isUpToDate} send={send} />;
 }

@@ -11,6 +11,8 @@ export const RULES = {
   scoreboardSeconds: 9,
   /** Clocks on screen reach zero this long before time is really up, so last-gasp answers count. */
   graceMs: 1000,
+  /** Then the show waits this long before moving on, while answers that made it are being saved. */
+  settleMs: 500,
 
   /** Shared between two answers in proportion to their votes. */
   matchupPoints: 1000,
