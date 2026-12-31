@@ -44,7 +44,6 @@ In Settings > General, turn on "Allow auto-merge".
 
 ## Limits
 
-The review scripts, prompt and schema always come from `main`, so a PR's changes to them take effect only after it merges. Two things remain:
+The review always runs from `main`: the workflow, its scripts, the prompt and the schema. A PR's changes to them take effect only after it merges, and nothing from the PR is run by a job that holds the OpenAI key or can write to the repository.
 
-- GitHub runs the workflow file itself from the PR. Issue 31 moves that to `main` as well.
-- Anyone who can push here can also add a workflow with a job called `review-openai`, or set a commit status, and GitHub cannot tell those from the real ones. So these checks catch mistakes, not a hostile author. Only the owner and their agents can push, and PRs from forks are refused. The reviewer blocks changes that weaken a check, and the owner should look at any PR that changes `.github/`.
+What is left: anyone who can push here can add a workflow with a job called `review-openai`, or set a commit status, and GitHub cannot tell those from the real ones. So these checks catch mistakes, not a hostile author. Only the owner and their agents can push, and PRs from forks are refused. The reviewer blocks changes that weaken a check, and the owner should look at any PR that changes `.github/`.

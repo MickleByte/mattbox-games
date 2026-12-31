@@ -109,10 +109,11 @@ test('asks for a person after three failed rounds in the same words', async () =
 
 const run = { status: 'completed', run_attempt: 1 };
 
-test('retries this pull request, not another one on the same commit', async () => {
+test('retries the newest review of this pull request, not of another one', async () => {
   runs = [
     { ...run, id: 1, display_title: 'Review #70' },
     { ...run, id: 2, display_title: 'Review #7' },
+    { ...run, id: 3, display_title: 'Review #7' },
   ];
   await retry();
   expect(rerun).toEqual(['actions/runs/2/rerun']);
