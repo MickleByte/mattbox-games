@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "e2e": "playwright test --project=e2e",
+    "smoke": "playwright test --project=smoke"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }
