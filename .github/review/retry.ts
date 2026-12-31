@@ -3,7 +3,7 @@
  * is missing on each pull request, so an outage cannot make it forget one.
  */
 import { api, apiList, type Comment, env } from './github.ts';
-import { latestOutcome } from './verdict.ts';
+import { askedForChanges } from './verdict.ts';
 
 const MAX_ATTEMPTS = 12;
 /** More at once would hit the reviewer's rate limit, and then none of them would finish. */
@@ -26,14 +26,14 @@ async function latestReview({ number, head }: Pull): Promise<Run | undefined> {
   return runs.find(({ display_title }) => display_title === `Review #${number}`);
 }
 
-async function needsRetry({ number, head }: Pull, run: Run): Promise<boolean> {
+async function needsRetry({ number }: Pull, run: Run): Promise<boolean> {
   // One that somebody cancelled is left alone.
   if (run.conclusion === 'success' || run.conclusion === 'cancelled') return false;
   const comments = (await apiList<Comment>(`issues/${number}/comments`))
     .filter(({ user }) => user.login === 'github-actions[bot]')
     .map(({ body }) => body);
   // A run also fails when the reviewer asks for changes. Then it is the author's turn.
-  return latestOutcome(comments, head.sha) !== 'fail';
+  return !askedForChanges(comments, `${run.id}.${run.run_attempt}`);
 }
 
 async function retry(pull: Pull, run: Run): Promise<boolean> {
