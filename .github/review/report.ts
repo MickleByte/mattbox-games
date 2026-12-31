@@ -13,7 +13,7 @@ async function report(): Promise<boolean> {
 
   const review = parseReview(process.env.REVIEW ?? '');
   console.log(`Review outcome: ${review.outcome}`);
-  const comment = formatComment(review, sha, process.env.ROUND);
+  const comment = formatComment(review, sha, process.env.ROUND, process.env.REPORT);
   const previous = (await apiList<Comment>(`issues/${pr}/comments`))
     .filter(({ user }) => user.login === 'github-actions[bot]')
     .map(({ body }) => body);
