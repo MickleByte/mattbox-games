@@ -1,8 +1,10 @@
 import type { BoardLink } from '@mattbox/game';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useState } from 'react';
 import { Fit } from '../Fit';
-import { ARROW_SECONDS, prefersStill } from '../movement';
-import { StoredSketch } from '../StoredSketch';
+import { ARROW_SECONDS, DRAW_SECONDS, prefersStill } from '../movement';
+import { Sketch } from '../Sketch';
+import { Drawings } from '../StoredSketch';
+import { sounds } from '../sound/sounds';
 
 const WIDTH = 262;
 const HEIGHT = 222;
@@ -50,11 +52,18 @@ type Props = {
   pin?: (index: number) => ReactNode;
 };
 
-/** A whole chain in order: the prompt, then what each player made of it. */
+/**
+ * A whole chain in order: the prompt, then what each player made of it. A sketch only goes up once
+ * its drawing is here, however late, so that its arrow, its lines and its sound keep time.
+ */
 export function Board(props: Props) {
-  const { prompt, links, left = 0, ringed = null, faded = null, pin } = props;
+  const { prompt, links, left = 0, ringed = null, newest = null, faded = null, pin } = props;
+  const drawings = useContext(Drawings);
+  const isHere = (link: BoardLink) => !('sketch' in link) || drawings[link.sketch] !== undefined;
   const [moves] = useState(() => !prefersStill());
-  const newest = moves ? (props.newest ?? null) : null;
+  /** The links that were up already when this scene began. */
+  const [old] = useState(() => links.map((link, i) => i !== newest && isHere(link)));
+  const arrives = (i: number) => !old[i] && moves;
   const spots = spotsFor(1 + links.length + left);
   const [start, ...rest] = spots;
   const at = ({ x, y }: Spot) => ({ left: x, top: y });
@@ -62,17 +71,20 @@ export function Board(props: Props) {
   return (
     <>
       <svg className="tv-layer" viewBox="0 0 1280 720" aria-hidden="true">
-        {links.map((_, i) => (
-          <path
-            key={i}
-            className={`board-arrow ${i === newest ? 'draws' : ''}`}
-            d={arrowTo(spots[i] ?? start, spots[i + 1] ?? start)}
-            {...(i === newest && {
-              pathLength: 1,
-              style: { animationDuration: `${ARROW_SECONDS}s` },
-            })}
-          />
-        ))}
+        {links.map(
+          (link, i) =>
+            isHere(link) && (
+              <path
+                key={i}
+                className={`board-arrow ${arrives(i) ? 'draws' : ''}`}
+                d={arrowTo(spots[i] ?? start, spots[i + 1] ?? start)}
+                {...(arrives(i) && {
+                  pathLength: 1,
+                  style: { animationDuration: `${ARROW_SECONDS}s` },
+                })}
+              />
+            ),
+        )}
       </svg>
       <ol className="board" aria-label="The chain so far">
         <li className={`board-space board-start ${faded ? 'board-faded' : ''}`} style={at(start)}>
@@ -81,17 +93,21 @@ export function Board(props: Props) {
         {rest.map((spot, i) => {
           const link = links[i];
           const key = `${spot.x} ${spot.y}`;
-          if (!link) {
+          if (!link || !isHere(link)) {
             return (
               <li key={key} className="board-space board-empty" style={at(spot)}>
-                <span aria-hidden="true">?</span>
+                {link ? (
+                  <span className="board-loading">Loading…</span>
+                ) : (
+                  <span aria-hidden="true">?</span>
+                )}
               </li>
             );
           }
           const classes = [
             'board-space',
             ringed === i ? 'board-ringed' : '',
-            i === newest ? 'arrives' : '',
+            arrives(i) ? 'arrives' : '',
             faded?.includes(i) ? 'board-faded' : '',
           ];
           return (
@@ -100,14 +116,15 @@ export function Board(props: Props) {
               className={classes.join(' ')}
               style={{
                 ...at(spot),
-                ...(i === newest && { animationDelay: `${ARROW_SECONDS * 0.75}s` }),
+                ...(arrives(i) && { animationDelay: `${ARROW_SECONDS * 0.75}s` }),
               }}
             >
+              {!old[i] && <ArrivalSound isDrawn={'sketch' in link && moves} />}
               {'sketch' in link ? (
-                <StoredSketch
-                  id={link.sketch}
+                <Sketch
+                  drawing={drawings[link.sketch] ?? []}
                   label={`Sketch, step ${i + 1}`}
-                  draws={i === newest}
+                  draws={arrives(i)}
                 />
               ) : (
                 <Words size={33}>{link.line}</Words>
@@ -131,6 +148,15 @@ export function Board(props: Props) {
         })}
     </>
   );
+}
+
+function ArrivalSound({ isDrawn }: { isDrawn: boolean }) {
+  useEffect(() => {
+    // Returned so that the sound stops if the starter taps again.
+    if (isDrawn) return sounds.play('scribble', ARROW_SECONDS + DRAW_SECONDS);
+    return sounds.play('pop');
+  }, [isDrawn]);
+  return null;
 }
 
 const Words = ({ size, children }: { size: number; children: string }) => (

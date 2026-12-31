@@ -1,9 +1,7 @@
 import type { PublicPlayer } from '@mattbox/game';
-import { type ReactNode, useContext, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Art, monsterArt } from '../Art';
 import { Fit } from '../Fit';
-import { ARROW_SECONDS, DRAW_SECONDS, prefersStill } from '../movement';
-import { Drawings } from '../StoredSketch';
 import { playerById, points, type ViewOf } from '../show';
 import { sounds } from '../sound/sounds';
 import { FAVOURITE_BEATS, msUntil, useBeats } from '../useBeats';
@@ -20,19 +18,6 @@ const cornerFor = ({ number, of }: { number: number; of: number }) => ({
 export function TvUnrolling({ view }: { view: ViewOf<'unrolling'> }) {
   const { phase, players, code } = view;
   const { starter, prompt, links, left } = phase;
-  const drawings = useContext(Drawings);
-  const newest = links.at(-1);
-  const isSketch = newest !== undefined && 'sketch' in newest;
-  // A sketch goes up once its drawing is here, so that the arrow, the pen and the sound keep time.
-  const isReady = newest !== undefined && (!isSketch || drawings[newest.sketch] !== undefined);
-  const waiting = newest && !isReady ? 1 : 0;
-  const shown = links.slice(0, links.length - waiting);
-  useEffect(() => {
-    if (!isReady) return;
-    // Returned so that the sound stops if the starter taps again.
-    if (isSketch && !prefersStill()) return sounds.play('scribble', ARROW_SECONDS + DRAW_SECONDS);
-    return sounds.play('pop');
-  }, [isReady, isSketch]);
   return (
     <TvFrame
       title={`${playerById(players, starter).name}’s chain`}
@@ -41,10 +26,10 @@ export function TvUnrolling({ view }: { view: ViewOf<'unrolling'> }) {
     >
       <Board
         prompt={prompt}
-        links={shown}
-        left={left + waiting}
-        ringed={shown.length - 1}
-        newest={isReady ? shown.length - 1 : null}
+        links={links}
+        left={left}
+        ringed={links.length - 1}
+        newest={links.length - 1}
       />
     </TvFrame>
   );
