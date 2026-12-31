@@ -15,4 +15,10 @@ if (shouldDeploy({ state, frozen, forced: env('FORCED') === 'true' })) {
   appendFileSync(env('GITHUB_OUTPUT'), `release=${sha}\nlast-good=${lastGood}\n`);
 } else {
   console.log(frozen ? 'Deploys are frozen' : 'Prod is up to date');
+  // Only one run happens at a time, so the run that was deploying this has died.
+  if (state === 'pending') {
+    await setStatus(sha, 'prod', { state: 'error', description: 'The deploy did not finish' });
+  }
+  // The freeze may be new, and changing it does not start a run.
+  await updateGate();
 }
