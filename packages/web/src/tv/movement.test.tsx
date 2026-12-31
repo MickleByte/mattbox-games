@@ -78,7 +78,8 @@ describe('sound', () => {
   const chain = { number: 1, of: 3, starter: 'Jo', prompt: 'A penguin', left: 0 };
   const turn = { ...clock, turn: 1, of: 3, yours: null };
 
-  function hear(phase: PhaseView, endsAt = performance.now() + 60_000) {
+  type Sent = Record<string, Drawing>;
+  function hear(phase: PhaseView, drawings: Sent = { d0: DRAWING }) {
     const play = vi.spyOn(sounds, 'play');
     const music = vi.spyOn(sounds, 'music');
     const view: RoomView = {
@@ -90,8 +91,19 @@ describe('sound', () => {
       players,
       phase,
     };
-    render(<TvShow {...{ view, endsAt }} isUpToDate send={() => {}} />);
-    return { effects: play.mock.calls.map(([name]) => name), tune: music.mock.lastCall?.[0] };
+    const endsAt = performance.now() + 60_000;
+    const show = (sent: Sent) => (
+      <Drawings value={sent}>
+        <TvShow {...{ view, endsAt }} isUpToDate send={() => {}} />
+      </Drawings>
+    );
+    const { rerender, container } = render(show(drawings));
+    return {
+      effects: () => play.mock.calls.map(([name]) => name),
+      tune: () => music.mock.lastCall?.[0],
+      update: (sent: Sent) => rerender(show(sent)),
+      container,
+    };
   }
 
   test.each<[string, PhaseView, string[], string | null]>([
@@ -130,12 +142,41 @@ describe('sound', () => {
       null,
     ],
   ])('%s', (_, phase, effects, tune) => {
-    expect(hear(phase)).toEqual({ effects, tune });
+    const heard = hear(phase);
+    expect(heard.effects()).toEqual(effects);
+    expect(heard.tune()).toBe(tune);
   });
 
   test('a sketch that does not move is not scribbled', () => {
     setStill(true);
-    const phase = { name: 'unrolling', ...clock, ...chain, links: [SKETCH] } as const;
-    expect(hear({ ...phase, links: [SKETCH] }).effects).toEqual(['pop']);
+    const { effects } = hear({ name: 'unrolling', ...clock, ...chain, links: [SKETCH] });
+    expect(effects()).toEqual(['pop']);
+  });
+
+  test('a sketch waits for its drawing, and then moves and sounds together', () => {
+    const links = [SKETCH, LINE, { sketch: 'd2' }];
+    const phase = { name: 'unrolling', ...clock, ...chain, links, left: 1 } as const;
+    const { effects, update, container } = hear({ ...phase, links }, { d0: DRAWING });
+    const spaces = () => [...container.querySelectorAll('.board-space')];
+    expect(effects()).toEqual([]);
+    expect(container.querySelectorAll('.draws, .arrives')).toHaveLength(0);
+    expect(spaces().map(({ textContent }) => textContent)).toEqual([
+      'A penguin',
+      '',
+      'Angry waiter',
+      '?',
+      '?',
+    ]);
+
+    update({ d0: DRAWING, d2: DRAWING });
+    expect(effects()).toEqual(['scribble']);
+    expect(container.querySelectorAll('.board-arrow.draws')).toHaveLength(1);
+    expect(spaces()[3]?.querySelectorAll('.sketch .draws')).toHaveLength(DRAWING.length);
+    expect(spaces()[4]?.textContent).toBe('?');
+  });
+
+  test('a chain with nothing in it yet opens quietly', () => {
+    const { effects } = hear({ name: 'unrolling', ...clock, ...chain, links: [], left: 2 });
+    expect(effects()).toEqual([]);
   });
 });
