@@ -22,7 +22,8 @@ type Move = { pointer: number; point: Point; at: number };
 export type PadAction =
   | (Move & { type: 'down'; colour: number; width: number })
   | (Move & { type: 'move' })
-  | { type: 'up'; pointer: number }
+  /** `point` is where the finger lifted, if the browser knows. */
+  | { type: 'up'; pointer: number; point?: Point }
   | { type: 'undo' };
 
 /** Some phones report far more than 60 points a second, which is all that a drawing has room for. */
@@ -56,8 +57,13 @@ export function padReducer(pad: Pad, action: PadAction): Pad {
       const size = LINE_BYTES + (next.line.points.length + 1) * POINT_BYTES;
       return size > roomIn(strokes) ? finish(next) : next;
     }
-    case 'up':
-      return line?.pointer === action.pointer ? finish(pad) : pad;
+    case 'up': {
+      if (line?.pointer !== action.pointer) return pad;
+      const { point } = action;
+      if (!point || String(point) === String(line.points.at(-1))) return finish(pad);
+      // A quick flick can end before its last move is due. There is always room for one more point.
+      return finish({ ...pad, line: { ...line, points: [...line.points, point] } });
+    }
     case 'undo':
       return line ? pad : { strokes: strokes.slice(0, -1), line };
   }
