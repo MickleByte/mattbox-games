@@ -1,5 +1,6 @@
 export * from './cleanText';
 export * from './deck';
+export * from './drawing';
 export * from './matchup';
 export * from './phase';
 export * from './prompts';
