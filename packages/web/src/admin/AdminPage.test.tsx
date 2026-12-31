@@ -1,8 +1,14 @@
-import type { ClientMessage, GameId, Prompt, ServerMessage } from '@mattbox/game';
+import {
+  type ClientMessage,
+  type GameId,
+  type Prompt,
+  promptKey,
+  type ServerMessage,
+} from '@mattbox/game';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AdminPage } from './AdminPage';
-import { REPLY_WITHIN_MS } from './useAdmin';
+import { REPLY_WITHIN_MS, SAVED_WITHIN_MS } from './useAdmin';
 
 class FakeSocket extends EventTarget {
   static OPEN = 1;
@@ -259,4 +265,248 @@ test('a list from before the connection dropped is asked for again when it is op
   ]);
   await list(2, [prompt('Four'), ...BOOK]);
   expect(texts()).toHaveLength(4);
+});
+
+describe('ticking several', () => {
+  const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+  const tick = (...names: string[]) => {
+    for (const name of names) fireEvent.click(box(`Tick “${name}”`));
+  };
+  const search = (text: string) =>
+    fireEvent.change(screen.getByLabelText('Search prompts'), { target: { value: text } });
+  const bar = () => screen.queryByRole('region', { name: 'Ticked prompts' })?.textContent ?? '';
+  const off = (text: string) => ({ ...prompt(text), enabled: false });
+
+  function lastSwitch() {
+    const message = FakeSocket.latest.sent.at(-1);
+    if (message?.type !== 'admin-switch') throw new Error('Nothing switched');
+    return message;
+  }
+
+  test('switches them in one save, and clears the ticks once that has worked', async () => {
+    await list(1, BOOK);
+    expect(bar()).toBe('');
+    tick('One', 'Three');
+    expect(bar()).toContain('2 ticked');
+    click('Switch off');
+    expect(lastSwitch()).toMatchObject({
+      game: 'bagheads',
+      keys: ['One', 'Three'].map(prompt).map(promptKey),
+      enabled: false,
+    });
+    expect(button('Switch on').disabled).toBe(true);
+    expect(bar()).toContain('2 ticked');
+    await list(2, [off('One'), prompt('Two'), off('Three')], lastSwitch().id);
+    expect(bar()).toBe('');
+  });
+
+  test('a set can be built from several searches, and says how many are not showing', async () => {
+    await list(1, BOOK);
+    search('One');
+    tick('One');
+    search('T');
+    expect(bar()).toContain('1 ticked, 1 not showing');
+    fireEvent.click(box('Tick all 2 showing'));
+    expect(bar()).toContain('3 ticked, 1 not showing');
+    fireEvent.click(box('Tick all 2 showing'));
+    expect(bar()).toContain('1 ticked, 1 not showing');
+    search('');
+    expect(box('Tick all 3 showing').indeterminate).toBe(true);
+    click('Clear');
+    expect(bar()).toBe('');
+  });
+
+  test('says which were left out, because someone else had reworded them', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two');
+    click('Switch off');
+    await list(3, [off('One'), prompt('Second'), prompt('Three')], lastSwitch().id);
+    expect(bar()).toContain('0 ticked');
+    expect(bar()).toContain('Left out, because of a change in the meantime: “Two”');
+    click('Clear');
+    expect(bar()).toBe('');
+  });
+
+  test('says which were left out, because someone else had changed them in another way', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two', 'Three');
+    click('Switch off');
+    const now = [off('One'), { ...prompt('Two'), kind: 'final' as const }, off('Three')];
+    await list(3, now, lastSwitch().id);
+    expect(bar()).toContain('1 ticked');
+    expect(bar()).toContain('Left out, because of a change in the meantime: “Two”');
+    expect(box('Tick “Two”').checked).toBe(true);
+    // Now that it is on screen as it is, it can be switched.
+    click('Switch off');
+    expect(bar()).not.toContain('Left out');
+    expect(lastSwitch().keys).toEqual(now.slice(1, 2).map(promptKey));
+    await list(4, [off('One'), { ...off('Two'), kind: 'final' }, off('Three')], lastSwitch().id);
+    expect(bar()).toBe('');
+  });
+
+  test('a refusal keeps the ticks', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two');
+    click('Switch off');
+    await receive({ type: 'refused', reason: 'prompts-needed', message: 'Too few.' });
+    expect(screen.getByRole('alert').textContent).toBe('Too few.');
+    expect(bar()).toContain('2 ticked');
+    expect(button('Switch off').disabled).toBe(false);
+  });
+
+  test('a dropped connection keeps the ticks, and shows what was really saved', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two');
+    vi.useFakeTimers();
+    click('Switch off');
+    await act(() => vi.advanceTimersByTimeAsync(REPLY_WITHIN_MS + 2000));
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('open'));
+    });
+    await list(2, [off('One'), off('Two'), prompt('Three')]);
+    expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+    expect(bar()).toContain('2 ticked');
+    expect(texts()[0]).toContain('Off');
+  });
+
+  test('an answer that stops half-way keeps the ticks, and says to check', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two');
+    vi.useFakeTimers();
+    click('Switch off');
+    const after = [off('One'), off('Two'), prompt('Three')];
+    await receive({
+      type: 'prompts',
+      game: 'bagheads',
+      version: 2,
+      from: 0,
+      total: 3,
+      prompts: after.slice(0, 2),
+      saved: lastSwitch().id,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(REPLY_WITHIN_MS + 2000));
+    expect(bar()).toContain('2 ticked');
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('open'));
+    });
+    await list(2, after);
+    expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+    expect(bar()).toContain('2 ticked');
+    expect(texts()[0]).toContain('Off');
+  });
+
+  test('a tick follows its prompt through a change of wording here', async () => {
+    await list(1, BOOK);
+    tick('Two');
+    click('Edit “Two”');
+    const edit = editBox();
+    if (edit) fireEvent.change(edit, { target: { value: 'Second' } });
+    click('Save');
+    await list(2, [prompt('One'), prompt('Second'), prompt('Three')], lastSave().id);
+    expect(bar()).toContain('1 ticked');
+    expect(bar()).not.toContain('Left out');
+    expect(box('Tick “Second”').checked).toBe(true);
+  });
+
+  test.each(['open', 'cancelled'])(
+    'a tick follows a rewording whose answer got lost, with the edit %s',
+    async (edit) => {
+      await list(1, BOOK);
+      tick('Two');
+      vi.useFakeTimers();
+      click('Edit “Two”');
+      const field = editBox();
+      if (field) fireEvent.change(field, { target: { value: ' Second  ' } });
+      click('Save');
+      await act(() => vi.advanceTimersByTimeAsync(REPLY_WITHIN_MS + 2000));
+      if (edit === 'cancelled') click('Cancel');
+      await act(async () => {
+        FakeSocket.latest.dispatchEvent(new Event('open'));
+      });
+      await list(2, [prompt('One'), prompt('Second'), prompt('Three')]);
+      expect(bar()).toContain('1 ticked');
+      expect(bar()).not.toContain('Left out');
+      click('Switch off');
+      expect(lastSwitch().keys).toEqual([promptKey(prompt('Second'))]);
+    },
+  );
+
+  test('a tick stays put when its rewording was refused', async () => {
+    await list(1, BOOK);
+    tick('Two');
+    click('Edit “Two”');
+    const field = editBox();
+    if (field) fireEvent.change(field, { target: { value: 'One' } });
+    click('Save');
+    await receive({ type: 'refused', reason: 'prompt-invalid', message: 'Already there.' });
+    await list(2, [prompt('One'), prompt('Reworded elsewhere'), prompt('Three')]);
+    expect(box('Tick “One”').checked).toBe(false);
+    expect(bar()).toContain('Left out, because of a change in the meantime: “Two”');
+  });
+
+  test('a save that finishes after we have connected again still shows up', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two');
+    vi.useFakeTimers();
+    click('Switch off');
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('close'));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('open'));
+    });
+    const ask = { type: 'admin-prompts', token: 'token', game: 'bagheads' };
+    // Too soon: the save has not happened yet.
+    await list(1, BOOK);
+    expect(FakeSocket.latest.sent).toEqual([ask]);
+    await act(() => vi.advanceTimersByTimeAsync(SAVED_WITHIN_MS));
+    expect(FakeSocket.latest.sent).toEqual([ask, ask]);
+    await list(2, [off('One'), off('Two'), prompt('Three')]);
+    expect(texts()[0]).toContain('Off');
+    expect(bar()).toContain('2 ticked');
+    expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+    // Once is enough.
+    await act(() => vi.advanceTimersByTimeAsync(SAVED_WITHIN_MS * 2));
+    expect(FakeSocket.latest.sent).toHaveLength(2);
+  });
+
+  test('looking again waits for anything else that is being saved', async () => {
+    await list(1, BOOK);
+    tick('One');
+    vi.useFakeTimers();
+    click('Switch off');
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('close'));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('open'));
+    });
+    await list(1, BOOK);
+    await act(() => vi.advanceTimersByTimeAsync(SAVED_WITHIN_MS - 5000));
+    click('Switch off “Three”');
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const { id } = lastSave();
+    await list(3, [off('One'), prompt('Two'), off('Three')], id);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(FakeSocket.latest.sent.at(-1)?.type).toBe('admin-prompts');
+  });
+
+  test('a new prompt with an old wording keeps its own tick', async () => {
+    const reword = async (from: string, to: string, version: number, after: string[]) => {
+      click(`Edit “${from}”`);
+      const field = editBox();
+      if (field) fireEvent.change(field, { target: { value: to } });
+      click('Save');
+      await list(version, after.map(prompt), lastSave().id);
+    };
+    await list(1, BOOK);
+    await reword('Two', 'Second', 2, ['One', 'Second', 'Three']);
+    await list(3, ['Two', 'One', 'Second', 'Three'].map(prompt));
+    tick('Two');
+    await reword('Two', 'New', 4, ['New', 'One', 'Second', 'Three']);
+    expect(box('Tick “New”').checked).toBe(true);
+    expect(box('Tick “Second”').checked).toBe(false);
+  });
 });

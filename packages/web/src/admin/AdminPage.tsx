@@ -6,9 +6,10 @@ import {
   type Prompt,
   type PromptKind,
 } from '@mattbox/game';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { GAME_INFO } from '../games';
 import { PromptForm } from './PromptForm';
+import { TickedBar } from './TickedBar';
 import { useAdmin } from './useAdmin';
 
 type Filter = 'all' | PromptKind | 'off';
@@ -28,7 +29,7 @@ function matches({ text, kind, enabled }: Prompt, filter: Filter, search: string
 
 export function AdminPage() {
   const admin = useAdmin();
-  const { online, busy, expired, game, prompts, problem, saved, logIn, open, save } = admin;
+  const { online, busy, expired, game, prompts, problem, saved, logIn, open } = admin;
   const hasAny = Object.keys(prompts).length > 0;
   return (
     <main className="admin">
@@ -55,7 +56,13 @@ export function AdminPage() {
         return (
           list && (
             <div key={id} hidden={expired || id !== game}>
-              <PromptList {...{ busy, saved }} game={id} prompts={list} onSave={save} />
+              <PromptList
+                {...{ busy, saved }}
+                game={id}
+                prompts={list}
+                onSave={admin.save}
+                onSwitch={admin.switchMany}
+              />
             </div>
           )
         );
@@ -108,9 +115,14 @@ type ListProps = {
   saved: string[];
   /** Returns the ID of the save. */
   onSave: (replaces: string | null, change: Partial<Prompt>) => string;
+  /** The same, for all of these at once. */
+  onSwitch: (prompts: Prompt[], enabled: boolean) => string;
 };
 
-function PromptList({ game, busy, prompts, saved, onSave }: ListProps) {
+/** A save of everything that was ticked, and the list as it was before. */
+type Switching = { id: string; sent: Prompt[]; enabled: boolean; before: Prompt[] };
+
+function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps) {
   const { hasFinal, maxLength } = PROMPT_RULES[game];
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -118,7 +130,49 @@ function PromptList({ game, busy, prompts, saved, onSave }: ListProps) {
   /** Every wording that the prompt being edited may have by now. */
   const [names, setNames] = useState<string[]>([]);
   const [added, setAdded] = useState(0);
+  /** The wording of everything ticked, whether or not it is showing. */
+  const [ticks, setTicks] = useState<string[]>([]);
+  const [switching, setSwitching] = useState<Switching | null>(null);
+  /** Still in the list, but someone else changed them just before they could be switched. */
+  const [leftOut, setLeftOut] = useState<string[]>([]);
+  /** Changes of wording sent from here that the list does not show yet. */
+  const [rewordings, setRewordings] = useState<{ from: string; to: string }[]>([]);
   const shown = prompts.filter((prompt) => matches(prompt, filter, search));
+
+  const isTicked = (text: string) => ticks.includes(text);
+  const isInList = (text: string) => prompts.some((prompt) => prompt.text === text);
+  const ticked = prompts.filter(({ text }) => isTicked(text));
+  const shownTexts = shown.map(({ text }) => text);
+  const shownTicked = shownTexts.filter(isTicked);
+  const tick = (texts: string[], isOn: boolean) =>
+    setTicks([...ticks.filter((text) => !texts.includes(text)), ...(isOn ? texts : [])]);
+
+  useEffect(() => {
+    if (busy || !switching) return;
+    setSwitching(null);
+    // Without the whole new list, because the connection dropped or it was refused, the ticks stay.
+    if (!saved.includes(switching.id) || prompts === switching.before) return;
+    // What was left out stays too, so that the bar can say so.
+    const { sent, enabled } = switching;
+    const isDone = ({ text, kind }: Prompt) =>
+      prompts.some((now) => now.text === text && now.kind === kind && now.enabled === enabled);
+    const done = sent.filter(isDone).map(({ text }) => text);
+    setTicks((old) => old.filter((text) => !done.includes(text)));
+    setLeftOut(sent.map(({ text }) => text).filter((text) => !done.includes(text)));
+  }, [busy, switching, saved, prompts]);
+
+  // A tick goes with its prompt to a new wording. The list says whether that was saved, because the
+  // answer can get lost.
+  useEffect(() => {
+    const isHere = (text: string) => prompts.some((prompt) => prompt.text === text);
+    const settled = rewordings.filter(({ from }) => !isHere(from));
+    if (settled.length === 0) return;
+    const latest = (text: string) =>
+      settled.findLast(({ from, to }) => from === text && isHere(to))?.to ?? text;
+    setTicks((old) => [...new Set(old.map(latest))]);
+    // Another prompt may get the old wording later.
+    setRewordings(rewordings.filter((rewording) => !settled.includes(rewording)));
+  }, [prompts, rewordings]);
 
   const edit = (prompt: Prompt | null) => {
     setEditing(prompt);
@@ -126,9 +180,12 @@ function PromptList({ game, busy, prompts, saved, onSave }: ListProps) {
   };
   const saveEdit = (opened: Prompt, next: Pick<Prompt, 'text' | 'kind'>) => {
     // If the answer to an earlier save got lost, the prompt may already have its new wording.
-    const name = names.find((text) => prompts.some((prompt) => prompt.text === text));
-    setNames([...names, cleanText(next.text, maxLength) ?? next.text]);
-    return onSave(name ?? opened.text, next);
+    const from = names.find(isInList) ?? opened.text;
+    const to = cleanText(next.text, maxLength) ?? next.text;
+    setNames([...names, to]);
+    // One that is already in the list is another prompt, so this will be refused.
+    if (!isInList(to)) setRewordings([...rewordings, { from, to }]);
+    return onSave(from, next);
   };
 
   return (
@@ -176,29 +233,63 @@ function PromptList({ game, busy, prompts, saved, onSave }: ListProps) {
       <p className="admin-count">
         {shown.length} of {prompts.length} prompts. Changes apply from the next game.
       </p>
-      {/* Kept apart from the list, which can change at any time and would take this with it. */}
-      {editing && (
-        <section className="admin-card admin-editing" aria-label="Edit a prompt">
-          <PromptForm
-            game={game}
-            start={editing}
-            button="Save"
-            busy={busy}
-            onSave={(next) => saveEdit(editing, next)}
-            saved={saved}
-            onSaved={() => edit(null)}
-            onCancel={() => edit(null)}
+      {shown.length > 0 && (
+        <label className="admin-tick-all">
+          <input
+            type="checkbox"
+            checked={shownTicked.length === shown.length}
+            ref={(box) => {
+              if (box) box.indeterminate = shownTicked.length % shown.length !== 0;
+            }}
+            onChange={(event) => tick(shownTexts, event.target.checked)}
           />
-        </section>
+          Tick all {shown.length} showing
+        </label>
       )}
+      <div className="admin-sticky">
+        <TickedBar
+          count={ticked.length}
+          hidden={ticked.length - shownTicked.length}
+          leftOut={ticks.filter((text) => !isInList(text) || leftOut.includes(text))}
+          busy={busy}
+          onSwitch={(enabled) => {
+            setLeftOut([]);
+            setSwitching({ id: onSwitch(ticked, enabled), sent: ticked, enabled, before: prompts });
+          }}
+          onClear={() => setTicks([])}
+        />
+        {/* Kept apart from the list, which can change at any time and would take this with it. */}
+        {editing && (
+          <section className="admin-card admin-editing" aria-label="Edit a prompt">
+            <PromptForm
+              game={game}
+              start={editing}
+              button="Save"
+              busy={busy}
+              onSave={(next) => saveEdit(editing, next)}
+              saved={saved}
+              onSaved={() => edit(null)}
+              onCancel={() => edit(null)}
+            />
+          </section>
+        )}
+      </div>
       <ul className="admin-list">
         {shown.map((prompt) => (
           <li key={prompt.text} className={prompt.enabled ? '' : 'admin-off'}>
-            <span className="admin-text">
-              {prompt.text}
-              {prompt.kind === 'final' && <small>Final</small>}
-              {!prompt.enabled && <small>Off</small>}
-            </span>
+            <label className="admin-tick">
+              <input
+                type="checkbox"
+                aria-label={`Tick “${prompt.text}”`}
+                checked={isTicked(prompt.text)}
+                onChange={(event) => tick([prompt.text], event.target.checked)}
+              />
+              <span className="admin-text">
+                {prompt.text}
+                {prompt.kind === 'final' && <small>Final</small>}
+                {!prompt.enabled && <small>Off</small>}
+              </span>
+            </label>
             <button
               type="button"
               disabled={editing !== null}

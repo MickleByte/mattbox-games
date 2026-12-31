@@ -5,6 +5,7 @@ import {
   Refusal,
   type ServerMessage,
   savePrompt,
+  switchPrompts,
 } from '@mattbox/game';
 import { isPassword } from './password';
 import type { PromptBook, Store } from './store';
@@ -46,19 +47,15 @@ export function createAdmin({ store, now, newId, passwordHash }: AdminDependenci
     return token;
   }
 
-  async function save(
-    game: GameId,
-    replaces: string | null,
-    change: Partial<Prompt>,
-  ): Promise<PromptBook> {
+  async function save(game: GameId, change: (prompts: Prompt[]) => Prompt[]): Promise<PromptBook> {
     for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt++) {
       const book = await store.loadPromptBook(game);
-      const prompts = savePrompt(book.prompts, replaces, change, game);
+      const prompts = change(book.prompts);
       if (await store.savePromptBook(game, prompts, book.version)) {
         return { prompts, version: book.version + 1 };
       }
     }
-    throw new Error('Gave up saving a prompt');
+    throw new Error('Gave up saving the prompts');
   }
 
   return async (message: AdminMessage, address: string): Promise<ServerMessage[]> => {
@@ -69,7 +66,12 @@ export function createAdmin({ store, now, newId, passwordHash }: AdminDependenci
     }
     if (!(await isLoggedIn(message.token))) throw new Refusal('admin-expired');
     if (message.type === 'admin-prompts') return pages(game, await store.loadPromptBook(game));
-    return pages(game, await save(game, message.replaces, message.change), message.id);
+    const book = await save(game, (prompts) =>
+      message.type === 'admin-switch'
+        ? switchPrompts(prompts, message.keys, message.enabled, game)
+        : savePrompt(prompts, message.replaces, message.change, game),
+    );
+    return pages(game, book, message.id);
   };
 }
 

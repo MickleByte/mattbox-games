@@ -426,6 +426,7 @@ export function createHandler(dependencies: Dependencies) {
       case 'admin-login':
       case 'admin-prompts':
       case 'admin-save':
+      case 'admin-switch':
         for (const reply of await admin(message, address)) await send(connectionId, reply);
         return;
     }

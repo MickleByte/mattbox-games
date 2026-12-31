@@ -60,14 +60,47 @@ export function savePrompt(
 
   const saved = { ...prompt, text };
   const next = index === -1 ? [saved, ...prompts] : prompts.with(index, saved);
+  requireEnough(next, prompts, game);
+  return next;
+}
+
+/**
+ * Stands for a prompt as it is now, because the whole list is too long for one message. Any change to
+ * the prompt changes it. It is a 64-bit FNV-1a hash, so two prompts will not share one.
+ */
+export function promptKey({ kind, enabled, text }: Prompt): string {
+  let hash = 0xcbf29ce484222325n;
+  for (const character of `${kind} ${enabled} ${text}`) {
+    hash ^= BigInt(character.codePointAt(0) ?? 0);
+    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+  }
+  return hash.toString(36);
+}
+
+/** Switches all of these on or off, or none. Any that have changed since are left as they are. */
+export function switchPrompts(
+  prompts: Prompt[],
+  keys: string[],
+  enabled: boolean,
+  game: GameId,
+): Prompt[] {
+  const chosen = new Set(keys);
+  const next = prompts.map((prompt) =>
+    chosen.has(promptKey(prompt)) ? { ...prompt, enabled } : prompt,
+  );
+  requireEnough(next, prompts, game);
+  return next;
+}
+
+function requireEnough(next: Prompt[], before: Prompt[], game: GameId): void {
+  const rules = PROMPT_RULES[game];
   for (const kind of ['normal', 'final'] as const) {
     const enabled = packOf(next)[kind].length;
     // Only refuse a change that makes things worse, or a short list could never be fixed.
-    if (enabled < rules.minEnabled[kind] && enabled < packOf(prompts)[kind].length) {
+    if (enabled < rules.minEnabled[kind] && enabled < packOf(before)[kind].length) {
       throw new Refusal(rules.needed);
     }
   }
-  return next;
 }
 
 /** What games are dealt from. */
