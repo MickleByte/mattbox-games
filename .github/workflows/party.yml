@@ -1,7 +1,10 @@
 name: Party test
 
-# A full eight-player game takes a few minutes, so it runs only when somebody asks for it.
+# A full eight-player game takes a few minutes, so it runs only when somebody asks for it, or when
+# the test itself changes. Then it plays on prod, in a room of its own.
 on:
+  pull_request:
+    paths: ["packages/e2e/party/**", .github/workflows/party.yml]
   workflow_dispatch:
     inputs:
       url:
@@ -18,7 +21,7 @@ jobs:
     permissions:
       contents: read
     env:
-      BASE_URL: ${{ inputs.url }}
+      BASE_URL: ${{ inputs.url || 'https://d1txsytdw255w4.cloudfront.net' }}
     steps:
       - uses: actions/checkout@v7
         with:

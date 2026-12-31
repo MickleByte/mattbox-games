@@ -2,7 +2,7 @@
 
 ## Automated: eight players
 
-`npm run party` plays a full game with eight players in about three minutes. Along the way players refresh, close the tab, wander off, double-tap everything and leave an answer unsent until the clock runs out. It checks that no answer is lost, everyone's vote counts once, and the scoreboard adds up.
+`npm run party` plays a full game with eight players in about three minutes. Along the way players refresh, close the tab, wander off, double-tap everything, send an answer with one second to go and leave another unsent until the clock runs out. It checks that no answer is lost, everyone's vote counts once, and the scoreboard adds up.
 
 It runs against the local stack. To use a deployed one, set its address:
 
@@ -10,7 +10,7 @@ It runs against the local stack. To use a deployed one, set its address:
 BASE_URL=https://example.cloudfront.net npm run party
 ```
 
-On GitHub, run the **Party test** workflow and give it the address.
+On GitHub, run the **Party test** workflow and give it the address. A pull request that changes the test runs it on prod.
 
 ## By hand: real phones
 

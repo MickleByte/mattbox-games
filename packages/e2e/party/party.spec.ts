@@ -214,11 +214,15 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
     const votes = ballots.filter((answer) => answer === `${author} final`).length;
     award(result, Math.round((votes / 8) * 3000));
   }
-  await expect(tv.getByRole('heading', { name: /(wins|share) the night/ })).toBeVisible({
-    timeout: 20_000,
-  });
-  const best = Math.max(...scores.values()).toLocaleString('en-GB');
-  await expect(tv.getByText(best, { exact: true })).toBeVisible();
+  const best = Math.max(...scores.values());
+  const winners = NAMES.filter((name) => scores.get(name) === best);
+  const title = tv.getByRole('heading', { name: /(wins|share) the night/ });
+  await expect(title).toBeVisible({ timeout: 20_000 });
+  for (const name of NAMES) {
+    const isNamed = (await title.innerText()).includes(name);
+    expect(isNamed, name).toBe(winners.includes(name));
+  }
+  await expect(tv.getByText(best.toLocaleString('en-GB'), { exact: true })).toBeVisible();
 
   await tv.getByRole('button', { name: 'Play again' }).click();
   await expect(tv.getByText('8 of 8')).toBeVisible();
