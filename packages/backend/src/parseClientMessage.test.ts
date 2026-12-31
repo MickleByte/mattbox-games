@@ -26,6 +26,7 @@ test.each([
   ['an answer that is not text', '{"type":"answer","step":1,"prompt":0,"text":{}}'],
   ['a vote for half an answer', '{"type":"vote","step":1,"choice":0.5}'],
   ['a game that does not exist', '{"type":"choose-game","game":"poker"}'],
+  ['a start of a game that does not exist', '{"type":"start","game":"poker"}'],
   [
     'a game with the name of something every object has',
     '{"type":"choose-game","game":"toString"}',
