@@ -161,21 +161,28 @@ test('the local server never uses the AWS settings of whoever runs it', async ()
     cwd: new URL('..', import.meta.url),
     env: {
       ...process.env,
-      BACKEND_PORT: '3901',
+      BACKEND_PORT: '0',
       AWS_PROFILE: 'work',
-      AWS_ENDPOINT_URL_DYNAMODB: 'http://localhost:1',
+      AWS_ENDPOINT_URL: 'http://localhost:1',
       AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true',
+      AWS_USE_FIPS_ENDPOINT: 'true',
+      AWS_USE_DUALSTACK_ENDPOINT: 'true',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   try {
-    await once(server.stdout, 'data');
-    const socket = new WebSocket('ws://localhost:3901');
+    const stopped = once(server, 'exit').then(([code]) => {
+      throw new Error(`The server stopped with ${code}`);
+    });
+    const [output] = await Promise.race([once(server.stdout, 'data'), stopped]);
+    const url = String(output).match(/ws:\S+/)?.[0] ?? '';
+    const socket = new WebSocket(url);
     await once(socket, 'open');
     socket.send('{"type":"ping","id":"1"}');
     const [reply] = await once(socket, 'message');
     expect(JSON.parse(String(reply))).toEqual({ type: 'pong', id: '1' });
     socket.close();
+    stopped.catch(() => {});
   } finally {
     server.kill();
   }
