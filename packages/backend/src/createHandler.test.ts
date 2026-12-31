@@ -517,13 +517,15 @@ describe('prompts', () => {
 });
 
 describe('host controls', () => {
+  const REMOVED = { reason: 'lost-seat', message: 'The host has taken you out of this show.' };
+
   test('the host can skip, remove a player and end the show', async () => {
     const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
     await tv.send({ type: 'start' });
     const [jo] = tv.view().players;
     await tv.send({ type: 'remove', player: jo?.id ?? '' });
     expect(tv.view().players.map(({ gone }) => gone)).toEqual([true, false, false, false]);
-    expect(phones[0]?.last('refused')?.reason).toBe('removed');
+    expect(phones[0]?.last('refused')).toMatchObject(REMOVED);
 
     const viewsBefore = phones[0]?.inbox.filter(({ type }) => type === 'view').length;
     await tv.send({ type: 'skip', step: tv.view().step });
@@ -552,10 +554,19 @@ describe('host controls', () => {
       await tv.send({ type: 'remove', player: tv.view().players[0]?.id ?? '' });
       if (jo) jo.inbox.length = 0;
       await jo?.send({ type: 'ping', id: '1', seat });
-      expect(jo?.last('refused')?.reason).toBe('removed');
+      expect(jo?.last('refused')).toMatchObject(REMOVED);
       expect(jo?.last('replaced')).toBeUndefined();
     },
   );
+
+  test('removing someone too late, once there is a winner, does nothing', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+    await tv.send({ type: 'start' });
+    await tv.send({ type: 'end-game' });
+    await tv.send({ type: 'remove', player: tv.view().players[0]?.id ?? '' });
+    expect(phones[0]?.last('refused')).toBeUndefined();
+    expect(tv.view().players[0]?.connected).toBe(true);
+  });
 
   test('players cannot use them', async () => {
     const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);

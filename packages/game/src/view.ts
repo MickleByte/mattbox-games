@@ -3,7 +3,7 @@ import { sideOf } from './matchup';
 import { movesOnAt } from './phase';
 import { activePlayers, type Member, type Room } from './room';
 import { RULES } from './rules';
-import { isPlayed, matchupAt, votersFor, waitingFor } from './show';
+import { isPlayed, matchupAt, votersPerMatchup, waitingFor } from './show';
 import { type Standing, standings } from './standings';
 
 export type PublicPlayer = {
@@ -82,12 +82,12 @@ export function viewFor(room: Room, member: Member, now: number): RoomView {
     you: member,
     step: room.step,
     hostConnected: room.host.connectionId !== null,
-    players: room.players.map(({ id, name, monster, connectionId, goneSince }) => ({
+    players: room.players.map(({ id, name, monster, connectionId, gone = false }) => ({
       id,
       name,
       monster,
       connected: connectionId !== null,
-      gone: goneSince !== undefined,
+      gone,
     })),
     phase: phaseView(room, member.role === 'player' ? member.id : null, now),
   };
@@ -135,7 +135,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
           ...place,
           answers: answers as [string, string],
           votesIn: Object.keys(votes).length,
-          votesNeeded: votersFor(room, matchupAt(phase)),
+          votesNeeded: votersPerMatchup(matchups),
           youWroteOne: me !== null && sideOf(matchups[index] ?? matchupAt(phase), me) !== null,
           yourVote: me ? (votes[me] ?? null) : null,
         };
