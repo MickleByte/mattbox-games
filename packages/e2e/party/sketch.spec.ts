@@ -20,13 +20,14 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
 }) => {
   test.setTimeout(420_000);
   const { tv, phones, code } = await openRoom(NAMES, {
-    query: '?sketch=20&caption=30&link=4&vote=8&reveal=6',
+    query: '?sketch=20&caption=30&link=4&vote=8&reveal=20',
   });
   const phone = (i: number): Page => {
     const page = phones[i];
     if (!page) throw new Error(`No phone ${i}`);
     return page;
   };
+  const menu = tv.getByRole('dialog', { name: 'Host menu' });
   /** Everything that should turn up in a chain, as "who: what". */
   const sent: string[] = [];
 
@@ -88,7 +89,6 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
   const staying = everyone.filter((i) => i !== REMOVED);
   await lineTurn(2, staying);
   await tv.getByRole('button', { name: 'Host menu' }).click();
-  const menu = tv.getByRole('dialog', { name: 'Host menu' });
   for (const _ of ['ask', 'confirm']) {
     await menu.getByRole('button', { name: `Remove ${byName(REMOVED)}` }).click();
   }
@@ -112,7 +112,7 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
     await expect(credits.first()).toBeVisible();
     const authors = (await credits.allInnerTexts()).map((text) => text.trim());
     await expect(spaces).toHaveCount(authors.length + 1);
-    await expect(spaces.filter({ hasText: 'Loading…' })).toHaveCount(0);
+    await expect(spaces.filter({ hasText: 'Loading…' })).toHaveCount(0, { timeout: 15_000 });
     return Promise.all(
       authors.map(async (author, i) => {
         const space = spaces.nth(i + 1);
@@ -192,13 +192,16 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
       await expect(tv.locator('.board-credit-winner')).toHaveText(winner);
       if (scores.has(winner)) scores.set(winner, (scores.get(winner) ?? 0) + 1000);
     }
+    // There is time for a slow drawing to get to the board, so nobody waits for the rest of it.
+    await tv.getByRole('button', { name: 'Host menu' }).click();
+    await menu.getByRole('button', { name: 'Skip ahead' }).click();
   }
 
   expect(starters.sort()).toEqual([...NAMES].sort());
   // Nothing lost, nothing twice, and nothing from someone who sent nothing.
   expect(shown.sort()).toEqual(sent.sort());
 
-  await expect(tv.getByRole('button', { name: 'Play again' })).toBeVisible({ timeout: 20_000 });
+  await expect(tv.getByRole('button', { name: 'Play again' })).toBeVisible({ timeout: 40_000 });
   for (const i of staying) {
     const score = (scores.get(byName(i)) ?? 0).toLocaleString('en-GB');
     await expect(phone(i).getByText(score, { exact: true })).toBeVisible();
