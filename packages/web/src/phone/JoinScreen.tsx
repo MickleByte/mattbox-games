@@ -1,4 +1,4 @@
-import { parseRoomCode, ROOM_CODE_LENGTH, RULES } from '@mattbox/game';
+import { ROOM_CODE_LENGTH, RULES } from '@mattbox/game';
 import { type FormEvent, useState } from 'react';
 import { Art } from '../Art';
 import type { SavedSeat } from '../seats';
@@ -66,7 +66,8 @@ export function JoinScreen({ roomInLink, savedSeat, onJoin, onRejoin, onHost }: 
         <button
           type="submit"
           className="button-gold"
-          disabled={!parseRoomCode(code) || !name.trim()}
+          // A code with a vowel cannot exist, but the backend says so more helpfully than a dead button.
+          disabled={code.length < ROOM_CODE_LENGTH || !name.trim()}
         >
           Join the show
         </button>

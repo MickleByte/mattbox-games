@@ -1,3 +1,5 @@
+import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
 import { expect, test } from './room';
 
 test('three players join and the TV starts the show', async ({ openRoom }) => {
@@ -20,9 +22,23 @@ test('titles on a phone are big', async ({ openRoom }) => {
   }
 });
 
+test('the QR code on the TV leads to its own room', async ({ openRoom, openPhone }) => {
+  const { tv, code } = await openRoom([]);
+  const picture = PNG.sync.read(await tv.getByRole('img', { name: 'Scan to join' }).screenshot());
+  const link = jsQR(new Uint8ClampedArray(picture.data), picture.width, picture.height)?.data;
+  expect(link).toBe(`${new URL(tv.url()).origin}/?room=${code}`);
+  const phone = await openPhone(link ?? '');
+  await expect(phone.getByLabel('Room code')).toHaveValue(code);
+});
+
 test('a wrong code and a taken name each get a clear message', async ({ openRoom, openPhone }) => {
   const { code } = await openRoom(['Jo']);
   const phone = await openPhone('/');
+  await phone.getByLabel('Room code').fill('KVAR');
+  await phone.getByLabel('Your name').fill('jo');
+  await phone.getByRole('button', { name: 'Join the show' }).click();
+  await expect(phone.getByRole('alert')).toContainText('no show with that code');
+
   await phone.getByLabel('Room code').fill(code === 'BBBB' ? 'CCCC' : 'BBBB');
   await phone.getByLabel('Your name').fill('jo');
   await phone.getByRole('button', { name: 'Join the show' }).click();
