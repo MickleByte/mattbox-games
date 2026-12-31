@@ -6,13 +6,14 @@ const newRoom = () =>
   createRoom({
     code: 'KVTR',
     timers: resolveTimers(),
-    host: { token: 'host-secret', connectionId: 'tv' },
+    host: { token: 'host-secret', connectionId: 'tv', connectedAt: 0 },
   });
 const join = (room: Room, name: string) =>
   addPlayer(room, {
     id: `id-${name}`,
     token: `secret-${name}`,
     connectionId: `phone-${name}`,
+    connectedAt: 0,
     name,
   });
 const roomWith = (count: number) =>
@@ -29,11 +30,14 @@ describe('joining', () => {
     );
   });
 
-  test('refuses a name that only differs in how its accent is spelt', () => {
-    expect(() => join(join(newRoom(), 'Jos\u00e9'), 'Jose\u0301')).toThrow(
-      expect.objectContaining({ reason: 'name-taken' }),
-    );
-  });
+  test.each(['Jose\u0301', 'Jose\u200d\u0301', 'JOSE\u00ad\u0301'])(
+    'refuses %j when José is already in',
+    (name) => {
+      expect(() => join(join(newRoom(), 'Jos\u00e9'), name)).toThrow(
+        expect.objectContaining({ reason: 'name-taken' }),
+      );
+    },
+  );
 
   test.each(['jo', ' JO ', 'J\u200do', 'Jo\u00ad', '\uff2a\uff4f'])(
     'refuses %j when Jo is already in',

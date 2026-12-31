@@ -41,7 +41,11 @@ test('a slow save cannot overwrite a newer room that got the same code', async (
   const store = dynamoStore(db, 'test');
   const HOURS = 60 * 60 * 1000;
   const roomOf = (token: string) =>
-    createRoom({ code: 'KVTR', timers: resolveTimers({}), host: { token, connectionId: null } });
+    createRoom({
+      code: 'KVTR',
+      timers: resolveTimers({}),
+      host: { token, connectionId: null, connectedAt: 0 },
+    });
   await store.saveRoom({ room: roomOf('old'), version: 1 }, 0, 0);
   expect(await store.saveRoom({ room: roomOf('new'), version: 1 }, 0, 7 * HOURS)).toBe(true);
   expect(await store.saveRoom({ room: roomOf('old'), version: 2 }, 1, 7 * HOURS)).toBe(false);

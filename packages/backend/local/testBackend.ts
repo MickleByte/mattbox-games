@@ -38,11 +38,12 @@ export async function startTestBackend() {
   let connections = 0;
 
   async function connect() {
-    const connectionId = `c${++connections}`;
+    const connectedAt = ++connections;
+    const connectionId = `c${connectedAt}`;
     const token = randomUUID();
     const inbox: ServerMessage[] = [];
     inboxes.set(connectionId, inbox);
-    await handler({ requestContext: { connectionId, eventType: 'CONNECT' } });
+    await handler({ requestContext: { connectionId, connectedAt, eventType: 'CONNECT' } });
     const last = <T extends ServerMessage['type']>(type: T) =>
       inbox.findLast((message): message is Reply<T> => message.type === type);
     return {
@@ -51,16 +52,16 @@ export async function startTestBackend() {
       last,
       send: (message: TestMessage) =>
         handler({
-          requestContext: { connectionId, eventType: 'MESSAGE' },
+          requestContext: { connectionId, connectedAt, eventType: 'MESSAGE' },
           body: JSON.stringify({ token, ...message }),
         }),
       sendRaw: (body: string) =>
-        handler({ requestContext: { connectionId, eventType: 'MESSAGE' }, body }),
+        handler({ requestContext: { connectionId, connectedAt, eventType: 'MESSAGE' }, body }),
       /** Goes away without the backend being told. */
       vanish: () => inboxes.delete(connectionId),
       disconnect: async () => {
         inboxes.delete(connectionId);
-        await handler({ requestContext: { connectionId, eventType: 'DISCONNECT' } });
+        await handler({ requestContext: { connectionId, connectedAt, eventType: 'DISCONNECT' } });
       },
       /** The newest view, which is what a real screen would be showing. */
       view: (): RoomView => {

@@ -61,7 +61,7 @@ test('a save based on an old version is refused', async () => {
   const room = createRoom({
     code: 'KVTR',
     timers: resolveTimers(),
-    host: { token: 't', connectionId: null },
+    host: { token: 't', connectionId: null, connectedAt: 0 },
   });
   expect(await store.saveRoom({ room, version: 1 }, 0, 1000)).toBe(true);
   expect(await store.saveRoom({ room, version: 1 }, 0, 1000)).toBe(false);

@@ -107,6 +107,22 @@ describe('asking again because the answer got lost', () => {
     expect(tv.view().players[2]?.connected).toBe(true);
   });
 
+  test('a request that arrives late does not take the seat back to a closed connection', async () => {
+    const { tv, code } = await backend.openRoom();
+    const beforeRefresh = await backend.connect();
+    const jo = await backend.connect();
+    const join = { type: 'join', code, name: 'Jo', token } as const;
+    await jo.send(join);
+    beforeRefresh.vanish();
+    await beforeRefresh.send(join);
+    await beforeRefresh.send({ type: 'rejoin', code, token });
+
+    expect(tv.view().players).toMatchObject([{ name: 'Jo', connected: true }]);
+    expect(jo.last('replaced')).toBeUndefined();
+    await tv.disconnect();
+    expect(jo.view().hostConnected).toBe(false);
+  });
+
   test('a TV gets the room it already has, with everyone still in it', async () => {
     const tv = await backend.connect();
     const create = { type: 'create', timers: {}, token } as const;
@@ -195,6 +211,19 @@ describe('coming back', () => {
       { name: 'Jo', connected: true },
       { name: 'Dan', connected: false },
     ]);
+  });
+
+  test('a seat in a room that has expired is lost, not a room that was never there', async () => {
+    const { phones, code } = await backend.openRoom(['Jo']);
+    const token = phones[0]?.seat().token ?? '';
+    const again = await backend.connect();
+    const before = backend.clock.now;
+    backend.clock.now += 7 * 60 * 60 * 1000;
+    await again.send({ type: 'rejoin', code, token });
+    await phones[0]?.send({ type: 'start' });
+    backend.clock.now = before;
+    expect(again.last('refused')?.reason).toBe('lost-seat');
+    expect(phones[0]?.last('refused')?.reason).toBe('lost-seat');
   });
 
   test('the next ping finds out about a phone whose disconnect was never reported', async () => {

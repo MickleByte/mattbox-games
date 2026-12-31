@@ -1,6 +1,7 @@
 import {
   addPlayer,
   type ClientMessage,
+  type Connection,
   createRoom,
   createRoomCode,
   type Member,
@@ -33,7 +34,7 @@ export type Dependencies = {
 
 /** The parts of an API Gateway WebSocket event that we use. */
 export type SocketEvent = {
-  requestContext: { connectionId: string; eventType: 'CONNECT' | 'DISCONNECT' | 'MESSAGE' };
+  requestContext: Connection & { eventType: 'CONNECT' | 'DISCONNECT' | 'MESSAGE' };
   body?: string;
 };
 
@@ -55,6 +56,16 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
       await new Promise((resolve) => setTimeout(resolve, randomInt(10 * (attempt + 1))));
     }
     throw new Error(`Gave up saving room ${code}`);
+  }
+
+  /** For a screen that had a seat. If the whole room has gone, then so has the seat. */
+  async function changeOwnRoom(code: string, change: (room: Room) => Room): Promise<StoredRoom> {
+    try {
+      return await changeRoom(code, change);
+    } catch (error) {
+      if (error instanceof Refusal && error.reason === 'no-room') throw new Refusal('lost-seat');
+      throw error;
+    }
   }
 
   /** Returns the connection if it turns out to have gone. */
@@ -102,7 +113,10 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     if (stored && memberByConnection(stored.room, connectionId)) await broadcast(stored);
   }
 
-  async function seat(connectionId: string, stored: StoredRoom, member: Member): Promise<void> {
+  /** Tells a screen that it has its seat. Says nothing if a newer connection has taken it since. */
+  async function confirmSeat({ connectionId }: Connection, stored: StoredRoom): Promise<void> {
+    const member = memberByConnection(stored.room, connectionId);
+    if (!member) return;
     const { code } = stored.room;
     await store.bindConnection(connectionId, code, now());
     const { token } = seatOf(stored.room, member);
@@ -111,29 +125,28 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   }
 
   async function create(
-    connectionId: string,
+    connection: Connection,
     { token, timers }: Extract<ClientMessage, { type: 'create' }>,
   ): Promise<void> {
-    const host = { role: 'host' } as const;
     // The code follows from the token, so asking twice finds the same room, not a second one. If
     // another show has that code, the TV has to ask with a new token.
     const code = createRoomCode(numbersFrom(token));
     const room = createRoom({
       code,
       timers: resolveTimers(timers),
-      host: { token, connectionId },
+      host: { token, ...connection },
     });
     const stored = { room, version: 1 };
-    if (await store.saveRoom(stored, 0, now())) return seat(connectionId, stored, host);
+    if (await store.saveRoom(stored, 0, now())) return confirmSeat(connection, stored);
     const mine = await changeRoom(code, (existing) => {
       if (existing.host.token !== token) throw new Refusal('code-taken');
-      return sitDown(existing, host, connectionId);
+      return sitDown(existing, { role: 'host' }, connection);
     });
-    await seat(connectionId, mine, host);
+    await confirmSeat(connection, mine);
   }
 
   async function join(
-    connectionId: string,
+    connection: Connection,
     { code, name, token }: Extract<ClientMessage, { type: 'join' }>,
   ): Promise<void> {
     const parsed = parseRoomCode(code);
@@ -142,28 +155,29 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     const stored = await changeRoom(parsed, (room) => {
       // A double tap, or a phone that never heard that it was in, must not take a second seat.
       const known = memberByToken(room, token);
-      if (known) return sitDown(room, known, connectionId);
-      if (memberByConnection(room, connectionId)) return room;
-      return addPlayer(room, { id, token, connectionId, name });
+      if (known) return sitDown(room, known, connection);
+      if (memberByConnection(room, connection.connectionId)) return room;
+      return addPlayer(room, { id, token, name, ...connection });
     });
-    await seat(connectionId, stored, requireMember(stored.room, connectionId));
+    await confirmSeat(connection, stored);
   }
 
   async function rejoin(
-    connectionId: string,
+    connection: Connection,
     { code, token }: Extract<ClientMessage, { type: 'rejoin' }>,
   ): Promise<void> {
     const parsed = parseRoomCode(code);
     if (!parsed) throw new Refusal('lost-seat');
     let replaced: string | null = null;
-    const stored = await changeRoom(parsed, (room) => {
+    const stored = await changeOwnRoom(parsed, (room) => {
       const member = memberByToken(room, token);
       if (!member) throw new Refusal('lost-seat');
-      replaced = seatOf(room, member).connectionId;
-      return sitDown(room, member, connectionId);
+      const next = sitDown(room, member, connection);
+      replaced = next === room ? null : seatOf(room, member).connectionId;
+      return next;
     });
-    if (replaced && replaced !== connectionId) await send(replaced, { type: 'replaced' });
-    await seat(connectionId, stored, requireMember(stored.room, connectionId));
+    if (replaced) await send(replaced, { type: 'replaced' });
+    await confirmSeat(connection, stored);
   }
 
   async function play(
@@ -173,11 +187,12 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     const code = await store.roomCodeFor(connectionId);
     if (!code) throw new Refusal('lost-seat');
     await broadcast(
-      await changeRoom(code, (room) => change(room, requireMember(room, connectionId))),
+      await changeOwnRoom(code, (room) => change(room, requireMember(room, connectionId))),
     );
   }
 
-  async function receive(connectionId: string, body: string | undefined): Promise<void> {
+  async function receive(connection: Connection, body: string | undefined): Promise<void> {
+    const { connectionId } = connection;
     const message = parseClientMessage(body);
     if (!message) throw new Refusal('bad-message');
     switch (message.type) {
@@ -186,11 +201,11 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
         await send(connectionId, { type: 'pong', id: message.id });
         return noticeWhoIsAway(connectionId);
       case 'create':
-        return create(connectionId, message);
+        return create(connection, message);
       case 'join':
-        return join(connectionId, message);
+        return join(connection, message);
       case 'rejoin':
-        return rejoin(connectionId, message);
+        return rejoin(connection, message);
       case 'start':
         return play(connectionId, (room, member) => {
           if (member.role !== 'host') throw new Refusal('not-host');
@@ -210,14 +225,14 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   }
 
   return async ({ requestContext, body }: SocketEvent): Promise<{ statusCode: number }> => {
-    const { connectionId, eventType } = requestContext;
+    const { connectionId, connectedAt, eventType } = requestContext;
     if (eventType === 'CONNECT') {
       await store.addConnection(connectionId, now());
     } else if (eventType === 'DISCONNECT') {
       await disconnect(connectionId);
     } else {
       try {
-        await receive(connectionId, body);
+        await receive({ connectionId, connectedAt }, body);
       } catch (error) {
         if (!(error instanceof Refusal)) throw error;
         await send(connectionId, refusal(error));
@@ -227,9 +242,13 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   };
 }
 
-function sitDown(room: Room, member: Member, connectionId: string): Room {
-  const isThere = seatOf(room, member).connectionId === connectionId;
-  return isThere ? room : setConnection(room, member, connectionId);
+/** Messages can overtake each other, so an older connection never takes a seat from a newer one. */
+function sitDown(room: Room, member: Member, connection: Connection): Room {
+  const { connectionId, connectedAt } = seatOf(room, member);
+  const isThere = connectionId === connection.connectionId;
+  return isThere || connectedAt > connection.connectedAt
+    ? room
+    : setConnection(room, member, connection);
 }
 
 function requireMember(room: Room, connectionId: string): Member {
