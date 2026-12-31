@@ -49,6 +49,39 @@ test('a wrong code and a taken name each get a clear message', async ({ openRoom
   await expect(phone.getByRole('alert')).toContainText('already has that name');
 });
 
+test('a phone that corrects the code from an old link keeps its place after a refresh', async ({
+  openRoom,
+  openPhone,
+}) => {
+  const { code } = await openRoom([]);
+  const phone = await openPhone(`/?room=${code === 'BBBB' ? 'CCCC' : 'BBBB'}`);
+  await phone.getByLabel('Room code').fill(code);
+  await phone.getByLabel('Your name').fill('Jo');
+  await phone.getByRole('button', { name: 'Join the show' }).click();
+  await expect(phone.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
+  await phone.reload();
+  await expect(phone.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
+});
+
+test('names fit on the TV with eight players, and stay easy to read', async ({ openRoom }) => {
+  const names = ['Jo', 'Christopher', 'Anne-Marie B', '一二三四五六七八九十甲乙', 'WWWWWWWWWWWW'];
+  const { tv } = await openRoom([...names, 'Dan', 'Priya', 'Sam']);
+  const labels = tv.getByRole('list', { name: 'Players' }).locator('.cast-name');
+  await expect(labels).toHaveCount(8);
+  const sizes = await labels.evaluateAll((all) =>
+    all.map((label) => {
+      const isClipped =
+        label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight;
+      return isClipped ? 0 : Number.parseFloat(getComputedStyle(label).fontSize);
+    }),
+  );
+  expect(sizes[0]).toBe(32);
+  // One long word shrinks a little, rather than leaving its last letter on a line of its own.
+  expect(sizes[1]).toBeGreaterThanOrEqual(20);
+  expect(sizes[2]).toBeGreaterThanOrEqual(24);
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
+});
+
 test('a refreshed phone and TV both keep their place', async ({ openRoom }) => {
   const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
   await tv.getByRole('button', { name: 'Start the show' }).click();

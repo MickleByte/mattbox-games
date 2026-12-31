@@ -3,14 +3,9 @@ import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagem
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { createHandler } from './createHandler';
+import { env } from './env';
 import { apiGatewaySender } from './sender';
 import { dynamoStore } from './store';
-
-function env(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing ${name}`);
-  return value;
-}
 
 /** Lambda entry point. The local server calls this too, with local endpoints. */
 export const handler = createHandler({

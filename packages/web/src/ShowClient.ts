@@ -1,4 +1,10 @@
-import { type ClientMessage, type RoomView, RULES, type ServerMessage } from '@mattbox/game';
+import {
+  type ClientMessage,
+  type RoomView,
+  RULES,
+  type ServerMessage,
+  settleMsFor,
+} from '@mattbox/game';
 import { loadBackendUrl } from './backendUrl';
 import { type Entry, type SavedSeat, seats } from './seats';
 
@@ -8,6 +14,8 @@ export type ShowState = {
   view: RoomView | null;
   /** When the clock on screen reaches zero, on `performance.now()`'s scale. */
   endsAt: number;
+  /** False from losing the connection until the backend has shown us where things are now. */
+  isUpToDate: boolean;
   /** True from asking for a seat until there is an answer. */
   isEntering: boolean;
   /** The last thing the backend refused, in words for the player. */
@@ -38,6 +46,7 @@ export class ShowClient {
     connection: 'connecting',
     view: null,
     endsAt: 0,
+    isUpToDate: false,
     isEntering: false,
     problem: null,
   };
@@ -48,7 +57,7 @@ export class ShowClient {
   private isSeated = false;
   /** Sent again until the backend answers it. Its token makes that safe. */
   private entry: Entry | null = seats.entry();
-  private entryTimer: ReturnType<typeof setTimeout> | undefined;
+  private askTimer: ReturnType<typeof setTimeout> | undefined;
   private pingId = '';
   private version = 0;
   private failures = 0;
@@ -111,24 +120,27 @@ export class ShowClient {
     this.askForSeat();
   }
 
+  /** Goes back to a seat, even if another tab has it. That takes a newer connection than its own. */
   takeSeat(seat: SavedSeat): void {
     this.seat = seat;
-    // Otherwise the seat is taken as soon as the connection opens.
-    this.post({ type: 'rejoin', code: seat.code, token: seat.token });
     this.update({ problem: null });
+    this.connect();
   }
 
   private setEntry(entry: Entry | null): void {
-    clearTimeout(this.entryTimer);
     this.entry = entry;
     seats.saveEntry(entry);
     this.update({ isEntering: entry !== null });
   }
 
+  /** Asks for a new seat, or for the old one back, until there is an answer. */
   private askForSeat(): void {
-    clearTimeout(this.entryTimer);
-    if (!this.entry || !this.post(this.entry)) return;
-    this.entryTimer = setTimeout(() => this.askForSeat(), ASK_AGAIN_AFTER_MS);
+    clearTimeout(this.askTimer);
+    const { entry, seat, isSeated } = this;
+    if (entry) this.post(entry);
+    else if (seat && !isSeated) this.post({ type: 'rejoin', code: seat.code, token: seat.token });
+    else return;
+    this.askTimer = setTimeout(() => this.askForSeat(), ASK_AGAIN_AFTER_MS);
   }
 
   /** Returns false if there is no open connection. */
@@ -167,11 +179,14 @@ export class ShowClient {
       return;
     }
     if (attempt !== this.attempt) return;
+    const previous = this.socket;
     const socket = new WebSocket(url);
     this.socket = socket;
     this.isSeated = false;
     // The view that comes with the seat starts the clock again.
     clearTimeout(this.timeUpTimer);
+    previous?.close();
+    this.update({ isUpToDate: false });
     // Events from a socket we have already given up on are ignored.
     const current = (handle: (event: MessageEvent) => void) => (event: Event) => {
       if (this.socket === socket) handle(event as MessageEvent);
@@ -182,8 +197,7 @@ export class ShowClient {
         clearTimeout(this.connectTimer);
         this.failures = 0;
         this.update({ connection: 'online' });
-        if (this.entry) this.askForSeat();
-        else if (this.seat) this.takeSeat(this.seat);
+        this.askForSeat();
       }),
     );
     socket.addEventListener(
@@ -199,12 +213,13 @@ export class ShowClient {
   private retry(): void {
     this.socket = null;
     this.isSeated = false;
+    this.isSeated = false;
     clearTimeout(this.timeUpTimer);
     clearTimeout(this.connectTimer);
     clearTimeout(this.pongTimer);
     clearTimeout(this.retryTimer);
     if (this.state.connection === 'replaced') return;
-    this.update({ connection: 'offline' });
+    this.update({ connection: 'offline', isUpToDate: false });
     const delay = RETRY_DELAYS_MS[Math.min(this.failures++, RETRY_DELAYS_MS.length - 1)];
     this.retryTimer = setTimeout(() => this.connect(), delay);
   }
@@ -236,7 +251,6 @@ export class ShowClient {
         const { code, token, role } = message;
         this.isSeated = true;
         this.setEntry(null);
-        if (this.seat?.token !== token) this.version = 0;
         this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
         seats.save(this.seat);
         return;
@@ -245,6 +259,7 @@ export class ShowClient {
         this.show(message.version, message.view);
         return;
       case 'refused':
+        if (this.isOutdated(message)) return;
         this.setEntry(null);
         if (message.reason === 'lost-seat' || message.reason === 'removed') {
           this.seat = null;
@@ -263,9 +278,16 @@ export class ShowClient {
     }
   }
 
+  /** Requests can be repeated or corrected, so an answer may be to an earlier one. */
+  private isOutdated({ token, reason }: Extract<ServerMessage, { type: 'refused' }>): boolean {
+    if (token) return token !== (this.entry ?? this.seat)?.token;
+    // Only a request for a seat has a token, unless it was too garbled to read.
+    return this.entry !== null && reason !== 'bad-message';
+  }
+
   private show(version: number, view: RoomView): void {
     // Views can arrive out of order when several things happen at once.
-    if (version < this.version) return;
+    if (view.code === this.state.view?.code && version < this.version) return;
     this.version = version;
     const { you } = view;
     const name = you.role === 'player' && view.players.find(({ id }) => id === you.id)?.name;
@@ -274,12 +296,14 @@ export class ShowClient {
       seats.save(this.seat);
     }
     const remainingMs = 'remainingMs' in view.phase ? view.phase.remainingMs : null;
-    this.update({ view, endsAt: performance.now() + (remainingMs ?? 0) });
+    const endsAt = performance.now() + (remainingMs ?? 0);
+    this.update({ view, endsAt, isUpToDate: this.isSeated });
 
     clearTimeout(this.timeUpTimer);
     if (remainingMs !== null) {
       // If this turns out to be early, the backend sends the view again and we try once more.
-      const wait = remainingMs + RULES.graceMs + Math.random() * REPORT_SPREAD_MS;
+      const wait =
+        remainingMs + RULES.graceMs + settleMsFor(view.phase) + Math.random() * REPORT_SPREAD_MS;
       this.timeUpTimer = setTimeout(() => {
         if (this.isSeated) this.post({ type: 'time-up', step: view.step });
       }, wait);

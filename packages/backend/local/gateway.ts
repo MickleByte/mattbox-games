@@ -59,12 +59,13 @@ export function startGateway(port: number, handler: Handler) {
 
   new WebSocketServer({ server: http, maxPayload: 32 * 1024 }).on('connection', (socket) => {
     const connectionId = randomUUID();
+    const connectedAt = Date.now();
     const run = async (
       eventType: SocketEvent['requestContext']['eventType'],
       body?: string,
     ): Promise<void> => {
       try {
-        const event = { requestContext: { connectionId, eventType } };
+        const event = { requestContext: { connectionId, connectedAt, eventType } };
         await handler(body === undefined ? event : { ...event, body });
       } catch (error) {
         console.error(`${eventType} failed`, error);

@@ -21,11 +21,13 @@ const FREE_WHEN_IDLE = new Set([
   'AWS::Lambda::Function',
   'AWS::Lambda::LayerVersion',
   'AWS::Lambda::Permission',
+  'AWS::Lambda::Version',
   'AWS::Logs::LogGroup',
   'AWS::S3::Bucket',
   'AWS::S3::BucketPolicy',
   'Custom::CDKBucketDeployment',
   'Custom::S3AutoDeleteObjects',
+  'Custom::Trigger',
 ]);
 
 let template: Template;
@@ -116,10 +118,25 @@ test('tells the pipeline where everything is', () => {
   template.hasOutput('BackendUrl', { Value: Match.anyValue() });
 });
 
-test('lets the backend do only what it needs with the table', () => {
-  const actions = Object.values(template.findResources('AWS::IAM::Policy'))
+test('fills the prompt table during deployment, once the filler may write to it', () => {
+  const [[, trigger] = []] = Object.entries(template.findResources('Custom::Trigger'));
+  expect(JSON.stringify(trigger?.Properties.HandlerArn)).toContain('PromptFiller');
+  expect(trigger?.DependsOn).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(/^PromptFillerServiceRoleDefaultPolicy/),
+      expect.stringMatching(/^Cdn/),
+    ]),
+  );
+});
+
+test('lets each function do only what it needs with the table', () => {
+  const allowed = Object.values(template.findResources('AWS::IAM::Policy'))
     .flatMap(({ Properties }) => Properties.PolicyDocument.Statement)
-    .flatMap(({ Action }) => Action)
-    .filter((action: string) => action.startsWith('dynamodb:'));
-  expect(actions).toEqual(['Get', 'Put', 'Update', 'Delete'].map((verb) => `dynamodb:${verb}Item`));
+    .map(({ Action, Condition }) => ({ actions: [Action].flat(), Condition }))
+    .filter(({ actions }) => actions.some((action) => action.startsWith('dynamodb:')));
+  const verbs = (...names: string[]) => names.map((name) => `dynamodb:${name}Item`);
+  const onlyPrompts = { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['PROMPTS'] } };
+  expect(allowed).toHaveLength(2);
+  expect(allowed).toContainEqual({ actions: verbs('Get', 'Put', 'Update', 'Delete') });
+  expect(allowed).toContainEqual({ actions: verbs('Get', 'Put'), Condition: onlyPrompts });
 });

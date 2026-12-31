@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import type { Member, Room } from './room';
 import { setConnection } from './room';
 import { submitAnswer, submitVote, timeUp } from './show';
-import { authorsOnStage, context, lobbyOf, phaseOf, startedWith } from './testing';
+import { authorsOnStage, context, expire, lobbyOf, phaseOf, startedWith } from './testing';
 import { viewFor } from './view';
 
 const everyone = (room: Room): Member[] => [
@@ -63,9 +63,7 @@ test('while voting, nothing says who wrote what except to the authors themselves
 test('the final hides authors until the reveal, except which answer is your own', () => {
   let room = startedWith(4);
   while (room.phase.name !== 'final-answering') {
-    const { phase } = room;
-    if (!('deadline' in phase)) throw new Error(`Stuck in ${phase.name}`);
-    room = timeUp(room, room.step, context(phase.deadline));
+    room = expire(room);
   }
   // The clock has moved on, so answer at the time this phase began.
   const { deadline } = room.phase;
@@ -83,7 +81,7 @@ test('the final hides authors until the reveal, except which answer is your own'
     expect(JSON.stringify(phase)).not.toMatch(/"p\d"/);
   }
 
-  room = timeUp(room, room.step, context(phaseOf(room, 'final-voting').deadline));
+  room = expire(room);
   const { phase } = viewFor(room, { role: 'host' }, 0);
   if (phase.name !== 'final-reveal') throw new Error(`In ${phase.name}`);
   const shown = phase.answers.map(({ author, text }) => [author, text]);
