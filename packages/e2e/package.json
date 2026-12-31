@@ -5,6 +5,7 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "e2e": "playwright test --project=e2e",
+    "party": "playwright test --project=party",
     "smoke": "playwright test --project=smoke"
   },
   "devDependencies": {

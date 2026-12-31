@@ -19,6 +19,7 @@
     "dev:backend": "tsx watch packages/backend/local/server.ts",
     "dev:web": "npm run dev -w @mattbox/web",
     "e2e": "npm run e2e -w @mattbox/e2e --",
+    "party": "npm run party -w @mattbox/e2e --",
     "smoke": "npm run smoke -w @mattbox/e2e --"
   },
   "devDependencies": {
