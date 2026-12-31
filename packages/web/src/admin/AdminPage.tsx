@@ -133,7 +133,7 @@ function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps)
   /** The wording of everything ticked, whether or not it is showing. */
   const [ticks, setTicks] = useState<string[]>([]);
   const [switching, setSwitching] = useState<Switching | null>(null);
-  /** Every change of wording sent from here, whether or not we heard that it was saved. */
+  /** Changes of wording sent from here that the list does not show yet. */
   const [rewordings, setRewordings] = useState<{ from: string; to: string }[]>([]);
   const shown = prompts.filter((prompt) => matches(prompt, filter, search));
 
@@ -158,15 +158,14 @@ function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps)
   // A tick goes with its prompt to a new wording. The list says whether that was saved, because the
   // answer can get lost.
   useEffect(() => {
-    const latest = (text: string) => {
-      const wordings = new Set([text]);
-      for (const wording of wordings) {
-        if (prompts.some((prompt) => prompt.text === wording)) return wording;
-        for (const { from, to } of rewordings) if (from === wording) wordings.add(to);
-      }
-      return text;
-    };
+    const isHere = (text: string) => prompts.some((prompt) => prompt.text === text);
+    const settled = rewordings.filter(({ from }) => !isHere(from));
+    if (settled.length === 0) return;
+    const latest = (text: string) =>
+      settled.findLast(({ from, to }) => from === text && isHere(to))?.to ?? text;
     setTicks((old) => [...new Set(old.map(latest))]);
+    // Another prompt may get the old wording later.
+    setRewordings(rewordings.filter((rewording) => !settled.includes(rewording)));
   }, [prompts, rewordings]);
 
   const edit = (prompt: Prompt | null) => {

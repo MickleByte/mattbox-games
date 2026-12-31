@@ -12,6 +12,8 @@ const TOKEN_KEY = 'mattbox-admin';
 const RETRY_MS = 1000;
 
 export const REPLY_WITHIN_MS = 10_000;
+/** A save can carry on after the connection drops. The backend stops it after 10 seconds. */
+export const SAVED_WITHIN_MS = 15_000;
 
 type State = {
   online: boolean;
@@ -47,6 +49,9 @@ export function useAdmin() {
     let socket: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout>;
     let replyTimer: ReturnType<typeof setTimeout>;
+    let recheckTimer: ReturnType<typeof setTimeout>;
+    let sentAt = 0;
+    let isWaiting = false;
     let saving: 'one' | 'many' | null = null;
     const lists: Record<GameId, { version: number; prompts: Prompt[] }> = {
       bagheads: { version: 0, prompts: [] },
@@ -59,12 +64,17 @@ export function useAdmin() {
     const answered = () => {
       clearTimeout(replyTimer);
       saving = null;
+      isWaiting = false;
       update({ busy: false });
     };
 
     /** Gives up on this connection, whether it was closed or has only gone quiet. */
     const drop = () => {
-      if (saving) update({ problem: 'The connection dropped. Check whether that was saved.' });
+      if (saving) {
+        update({ problem: 'The connection dropped. Check whether that was saved.' });
+        clearTimeout(recheckTimer);
+        if (!stopped) recheckTimer = setTimeout(recheck, sentAt + SAVED_WITHIN_MS - Date.now());
+      }
       answered();
       update({ online: false });
       const old = socket;
@@ -82,9 +92,24 @@ export function useAdmin() {
     const post = (message: ClientMessage) => {
       if (message.type === 'admin-save') saving = 'one';
       else saving = message.type === 'admin-switch' ? 'many' : null;
+      sentAt = Date.now();
+      isWaiting = true;
       update({ busy: true });
       awaitReply();
       socket?.send(JSON.stringify(message));
+    };
+
+    const loadList = () => {
+      const token = sessionStorage.getItem(TOKEN_KEY);
+      if (token) post({ type: 'admin-prompts', token, game: current.current });
+    };
+
+    /** The list we got on reconnecting may be from before the save that we lost touch with. */
+    const recheck = () => {
+      // Without a connection there is nothing to do, because the next one loads the list.
+      if (socket?.readyState !== WebSocket.OPEN) return;
+      if (isWaiting) recheckTimer = setTimeout(recheck, RETRY_MS);
+      else loadList();
     };
 
     send.current = (message) => {
@@ -138,8 +163,7 @@ export function useAdmin() {
           if (!isCurrent()) return;
           clearTimeout(replyTimer);
           update({ online: true });
-          const token = sessionStorage.getItem(TOKEN_KEY);
-          if (token) post({ type: 'admin-prompts', token, game: current.current });
+          loadList();
         });
         opened.addEventListener('message', ({ data }) => {
           if (isCurrent()) receive(JSON.parse(data));
@@ -156,6 +180,7 @@ export function useAdmin() {
       stopped = true;
       clearTimeout(retryTimer);
       clearTimeout(replyTimer);
+      clearTimeout(recheckTimer);
       socket?.close();
     };
   }, []);

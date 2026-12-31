@@ -8,7 +8,7 @@ import {
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AdminPage } from './AdminPage';
-import { REPLY_WITHIN_MS } from './useAdmin';
+import { REPLY_WITHIN_MS, SAVED_WITHIN_MS } from './useAdmin';
 
 class FakeSocket extends EventTarget {
   static OPEN = 1;
@@ -425,5 +425,71 @@ describe('ticking several', () => {
     await list(2, [prompt('One'), prompt('Reworded elsewhere'), prompt('Three')]);
     expect(box('Tick “One”').checked).toBe(false);
     expect(bar()).toContain('Left out, because the wording has changed: “Two”');
+  });
+
+  test('a save that finishes after we have connected again still shows up', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two');
+    vi.useFakeTimers();
+    click('Switch off');
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('close'));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('open'));
+    });
+    const ask = { type: 'admin-prompts', token: 'token', game: 'bagheads' };
+    // Too soon: the save has not happened yet.
+    await list(1, BOOK);
+    expect(FakeSocket.latest.sent).toEqual([ask]);
+    await act(() => vi.advanceTimersByTimeAsync(SAVED_WITHIN_MS));
+    expect(FakeSocket.latest.sent).toEqual([ask, ask]);
+    await list(2, [off('One'), off('Two'), prompt('Three')]);
+    expect(texts()[0]).toContain('Off');
+    expect(bar()).toContain('2 ticked');
+    expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+    // Once is enough.
+    await act(() => vi.advanceTimersByTimeAsync(SAVED_WITHIN_MS * 2));
+    expect(FakeSocket.latest.sent).toHaveLength(2);
+  });
+
+  test('looking again waits for anything else that is being saved', async () => {
+    await list(1, BOOK);
+    tick('One');
+    vi.useFakeTimers();
+    click('Switch off');
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('close'));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('open'));
+    });
+    await list(1, BOOK);
+    await act(() => vi.advanceTimersByTimeAsync(SAVED_WITHIN_MS - 5000));
+    click('Switch off “Three”');
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const { id } = lastSave();
+    await list(3, [off('One'), prompt('Two'), off('Three')], id);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(FakeSocket.latest.sent.at(-1)?.type).toBe('admin-prompts');
+  });
+
+  test('a new prompt with an old wording keeps its own tick', async () => {
+    const reword = async (from: string, to: string, version: number, after: string[]) => {
+      click(`Edit “${from}”`);
+      const field = editBox();
+      if (field) fireEvent.change(field, { target: { value: to } });
+      click('Save');
+      await list(version, after.map(prompt), lastSave().id);
+    };
+    await list(1, BOOK);
+    await reword('Two', 'Second', 2, ['One', 'Second', 'Three']);
+    await list(3, ['Two', 'One', 'Second', 'Three'].map(prompt));
+    tick('Two');
+    await reword('Two', 'New', 4, ['New', 'One', 'Second', 'Three']);
+    expect(box('Tick “New”').checked).toBe(true);
+    expect(box('Tick “Second”').checked).toBe(false);
   });
 });
