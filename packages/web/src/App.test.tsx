@@ -1,6 +1,6 @@
 import type { ClientMessage, PublicPlayer, RoomView } from '@mattbox/game';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { App } from './App';
 import type { ShowClient, ShowState } from './ShowClient';
 
@@ -28,7 +28,7 @@ const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
 });
 
 function show(state: Partial<ShowState>) {
-  const full: ShowState = {
+  let full: ShowState = {
     connection: 'online',
     view: null,
     endsAt: 0,
@@ -37,9 +37,13 @@ function show(state: Partial<ShowState>) {
     problem: null,
     ...state,
   };
+  let tell = () => {};
   const send = vi.fn<(message: ClientMessage) => void>();
   const client = {
-    subscribe: () => () => {},
+    subscribe: (listener: () => void) => {
+      tell = listener;
+      return () => {};
+    },
     getState: () => full,
     isReturning: false,
     send,
@@ -47,7 +51,12 @@ function show(state: Partial<ShowState>) {
     takeSeat: vi.fn(),
   };
   render(<App client={client as unknown as ShowClient} />);
-  return { send, client };
+  const update = (change: Partial<ShowState>) =>
+    act(() => {
+      full = { ...full, ...change };
+      tell();
+    });
+  return { send, client, update };
 }
 
 test('joining sends the code and name', () => {
@@ -96,7 +105,68 @@ test('the TV starts with three, and shows who is away', () => {
   const { send } = show({ view: lobby({ role: 'host' }, players) });
   expect(screen.getAllByText('Away')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Start the show' }));
-  expect(send).toHaveBeenCalledWith({ type: 'start' });
+  expect(send).toHaveBeenCalledWith({ type: 'start', game: 'bagheads' });
+});
+
+describe('choosing a game', () => {
+  const threePlayers = [player('Jo'), player('Dan'), player('Priya')];
+  const tv = lobby({ role: 'host' }, threePlayers);
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  test('is only offered to a TV whose link asks for it', () => {
+    show({ view: tv });
+    expect(screen.queryByRole('button', { name: 'Change game' })).toBeNull();
+    expect(screen.queryByText('Tonight’s show')).toBeNull();
+    expect(screen.getByText('Everyone in? Room for 5 more')).toBeDefined();
+  });
+
+  test('switches to the one that is picked', () => {
+    window.history.replaceState(null, '', '/?try=sketch');
+    const { send, update } = show({ view: tv });
+    fireEvent.click(screen.getByRole('button', { name: 'Change game' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play this one' }));
+    const choice = { type: 'choose-game', game: 'sketch' };
+    expect(send.mock.calls).toEqual([[choice]]);
+
+    // The old game cannot be started while the change is on its way.
+    expect(screen.queryByRole('button', { name: 'Start the show' })).toBeNull();
+    // A tap that got lost can be made again.
+    fireEvent.click(screen.getByRole('button', { name: 'One moment…' }));
+    expect(send.mock.calls).toEqual([[choice], [choice]]);
+
+    update({ view: { ...tv, game: 'sketch' } });
+    expect(screen.getByRole('button', { name: 'Start the show' })).toBeDefined();
+    expect(screen.getByText('Sketchy Lines')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change game' }));
+    expect(screen.getByRole('button', { name: 'Play this one' })).toBeDefined();
+  });
+
+  test('can be backed out of', () => {
+    window.history.replaceState(null, '', '/?try=sketch');
+    const { send } = show({ view: tv });
+    fireEvent.click(screen.getByRole('button', { name: 'Change game' }));
+    fireEvent.click(screen.getByRole('button', { name: 'On tonight' }));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByText('Bagheads')).toBeDefined();
+  });
+
+  test('still says how many players are missing', () => {
+    window.history.replaceState(null, '', '/?try=sketch');
+    show({ view: lobby({ role: 'host' }, [player('Jo')]) });
+    const start = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Waiting for 2 more players',
+    });
+    expect(start.disabled).toBe(true);
+  });
+
+  test('a phone says which game is next', () => {
+    const phone = lobby({ role: 'player', id: 'Jo' }, threePlayers);
+    show({ view: phone });
+    expect(screen.getByText('Bagheads')).toBeDefined();
+    cleanup();
+    show({ view: { ...phone, game: 'sketch' } });
+    expect(screen.getByText('Sketchy Lines')).toBeDefined();
+  });
 });
 
 test('the TV still shows who is away once the show is on', () => {

@@ -65,6 +65,11 @@ button:disabled {
   color: var(--ink);
 }
 
+.button-quiet {
+  background: #efe6f5;
+  color: var(--ink);
+}
+
 .button-link {
   background: none;
   color: var(--gold);

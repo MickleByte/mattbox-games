@@ -122,6 +122,132 @@
   font-size: 34px;
 }
 
+.lobby-start-choice {
+  width: 264px;
+  gap: 10px;
+}
+
+.lobby-start-choice strong {
+  color: var(--marquee-ink);
+  font: 400 27px / 1.1 var(--display);
+}
+
+.lobby-start-choice .button-red {
+  height: 78px;
+  font-size: 28px;
+}
+
+.lobby-start-choice .button-quiet {
+  height: 48px;
+  border-radius: 14px;
+  font-size: 24px;
+}
+
+/* A little less room beside the choice of game. */
+.lobby-card:has(.lobby-start-choice) .lobby-code strong {
+  font-size: 112px;
+}
+
+.posters {
+  position: absolute;
+  left: 184px;
+  top: 166px;
+  width: 912px;
+  height: 446px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 24px;
+  list-style: none;
+}
+
+.poster {
+  flex: 1;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 20px;
+  background: #fff;
+  text-align: center;
+}
+
+.poster-on {
+  background: var(--gold);
+}
+
+.poster-picture {
+  position: relative;
+  flex: none;
+  height: 196px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--stage);
+}
+
+.poster-or {
+  position: absolute;
+  left: 168px;
+  top: 52px;
+  width: 80px;
+  color: var(--gold);
+  font: 400 44px / 1.1 var(--display);
+}
+
+.poster-doodle {
+  position: absolute;
+  left: 12px;
+  top: 34px;
+  width: 136px;
+  border: 5px solid #fff;
+  background: #fff;
+  border-radius: 8px;
+  rotate: -5deg;
+}
+
+.poster-doodle:nth-child(2) {
+  left: 140px;
+  top: 18px;
+  rotate: 2deg;
+}
+
+.poster-doodle:nth-child(3) {
+  left: 268px;
+  rotate: 5deg;
+}
+
+.poster h2 {
+  margin: 0;
+  color: var(--marquee-ink);
+  font: 400 42px / 1.05 var(--display);
+}
+
+.poster p {
+  flex: 1;
+  font-size: 24px;
+  text-wrap: balance;
+}
+
+.poster button {
+  height: 68px;
+  background: var(--curtain);
+  color: #fff;
+}
+
+.poster-on button {
+  background: var(--ink);
+}
+
+.posters-note {
+  position: absolute;
+  left: 180px;
+  top: 640px;
+  width: 920px;
+  color: #fff;
+  font-size: 26px;
+  text-align: center;
+}
+
 .cast {
   position: absolute;
   left: 0;

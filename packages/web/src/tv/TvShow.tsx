@@ -62,7 +62,7 @@ export function TvShow({ view, endsAt, isUpToDate, send }: Props) {
 type SceneProps = Omit<Props, 'isUpToDate'> & { onShown: () => void };
 
 function Scene({ view, endsAt, send, onShown }: SceneProps) {
-  if (isIn(view, 'lobby')) return <TvLobby view={view} onStart={() => send({ type: 'start' })} />;
+  if (isIn(view, 'lobby')) return <TvLobby view={view} send={send} />;
   if (isIn(view, 'answering') || isIn(view, 'final-answering')) {
     return <TvWriting view={view} endsAt={endsAt} />;
   }
