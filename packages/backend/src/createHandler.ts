@@ -26,23 +26,23 @@ import {
   timeUp,
   viewFor,
 } from '@mattbox/game';
+import { type AdminDependencies, createAdmin } from './admin';
 import { numbersFrom } from './numbersFrom';
 import { parseClientMessage } from './parseClientMessage';
 import type { Send } from './sender';
-import type { Store, StoredRoom } from './store';
+import type { StoredRoom } from './store';
 
-export type Dependencies = {
-  store: Store;
+export type Dependencies = AdminDependencies & {
   send: Send;
-  now: () => number;
   randomInt: RandomInt;
-  /** Makes an unguessable string. */
-  newId: () => string;
 };
 
 /** The parts of an API Gateway WebSocket event that we use. */
 export type SocketEvent = {
-  requestContext: Connection & { eventType: 'CONNECT' | 'DISCONNECT' | 'MESSAGE' };
+  requestContext: Connection & {
+    eventType: 'CONNECT' | 'DISCONNECT' | 'MESSAGE';
+    identity?: { sourceIp?: string };
+  };
   body?: string | undefined;
 };
 
@@ -55,7 +55,10 @@ const REMOVED = {
   message: 'The host has taken you out of this show.',
 } as const;
 
-export function createHandler({ store, send, now, randomInt, newId }: Dependencies) {
+export function createHandler(dependencies: Dependencies) {
+  const { store, send, now, randomInt, newId } = dependencies;
+  const admin = createAdmin(dependencies);
+
   /**
    * Applies a change to a room. If someone else saved first, it starts again from their version,
    * so simultaneous changes are never lost. Returning the same room means nothing to save.
@@ -270,7 +273,11 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     if (removed) await send(removed, REMOVED);
   }
 
-  async function receive(connection: Connection, body: string | undefined): Promise<void> {
+  async function receive(
+    connection: Connection,
+    address: string,
+    body: string | undefined,
+  ): Promise<void> {
     const { connectionId } = connection;
     const message = parseClientMessage(body);
     if (!message) throw new Refusal('bad-message');
@@ -320,6 +327,11 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
         );
       case 'time-up':
         return play(connectionId, (room, _, context) => timeUp(room, message.step, context));
+      case 'admin-login':
+      case 'admin-prompts':
+      case 'admin-save':
+        for (const reply of await admin(message, address)) await send(connectionId, reply);
+        return;
     }
   }
 
@@ -335,14 +347,15 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   }
 
   return async ({ requestContext, body }: SocketEvent): Promise<{ statusCode: number }> => {
-    const { connectionId, connectedAt, eventType } = requestContext;
+    const { connectionId, connectedAt, eventType, identity } = requestContext;
     if (eventType === 'CONNECT') {
       await store.addConnection(connectionId, now());
     } else if (eventType === 'DISCONNECT') {
       await disconnect(connectionId);
     } else {
       try {
-        await receive({ connectionId, connectedAt }, body);
+        const address = identity?.sourceIp ?? 'unknown';
+        await receive({ connectionId, connectedAt }, address, body);
       } catch (error) {
         if (!(error instanceof Refusal)) throw error;
         await send(connectionId, refusal(error));

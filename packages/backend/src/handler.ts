@@ -14,4 +14,5 @@ export const handler = createHandler({
   now: Date.now,
   randomInt: (max) => randomInt(max),
   newId: randomUUID,
+  passwordHash: process.env.ADMIN_PASSWORD_HASH ?? '',
 });

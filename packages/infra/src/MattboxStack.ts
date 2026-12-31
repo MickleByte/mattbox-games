@@ -41,6 +41,8 @@ export type MattboxStackProps = StackProps & {
   webDist: string;
   /** Keeps the database even if the stack is deleted, and keeps PR stacks out. */
   isProd?: boolean;
+  /** Lets the backend check the admin password. Without it, the admin panel stays locked. */
+  adminPasswordHash?: string;
   /** The API's stage. It is part of the address that phones connect to. */
   socketStage?: string;
 };
@@ -50,7 +52,13 @@ export class MattboxStack extends Stack {
   constructor(
     scope: Construct,
     id: string,
-    { webDist, isProd = false, socketStage = 'live', ...props }: MattboxStackProps,
+    {
+      webDist,
+      isProd = false,
+      adminPasswordHash = '',
+      socketStage = 'live',
+      ...props
+    }: MattboxStackProps,
   ) {
     super(scope, id, props);
 
@@ -64,6 +72,7 @@ export class MattboxStack extends Stack {
     });
 
     const backend = this.lambda('Backend', 'handler.ts', table);
+    backend.addEnvironment('ADMIN_PASSWORD_HASH', adminPasswordHash);
     table.grant(
       backend,
       'dynamodb:GetItem',

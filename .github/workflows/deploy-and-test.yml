@@ -17,6 +17,9 @@ on:
     secrets:
       AWS_ROLE_ARN:
         required: true
+      ADMIN_PASSWORD:
+        description: Never passed in. Prod's own is in the prod environment
+        required: false
 
 permissions: {}
 
@@ -48,6 +51,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - &make-password
+        name: Make up an admin password
+        if: inputs.stage != 'prod'
+        run: |
+          # Both jobs work it out for themselves, because handing it over would show it in the log.
+          password=$(printf '%s' "$ROLE $STAGE $GITHUB_RUN_ID" | sha256sum | cut -c1-32)
+          echo "::add-mask::$password"
+          echo "MADE_UP_PASSWORD=$password" >> "$GITHUB_ENV"
+        env:
+          ROLE: ${{ secrets.AWS_ROLE_ARN }}
+          STAGE: ${{ inputs.stage }}
       # After the install and build, which have no need to be signed in.
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
@@ -56,7 +70,9 @@ jobs:
       - id: deploy
         env:
           STAGE: ${{ inputs.stage }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
+          if [ "$STAGE" != prod ]; then export ADMIN_PASSWORD=$MADE_UP_PASSWORD; fi
           npm run deploy -w @mattbox/infra -- -c "stage=$STAGE" --outputs-file "$RUNNER_TEMP/outputs.json"
           url=$(jq -er '.[].SiteUrl' "$RUNNER_TEMP/outputs.json")
           echo "url=$url" >> "$GITHUB_OUTPUT"
@@ -76,6 +92,7 @@ jobs:
       contents: read
     env:
       BASE_URL: ${{ needs.deploy.outputs.url }}
+      STAGE: ${{ inputs.stage }}
     steps:
       # Without a URL the tests would quietly run against the local stack instead.
       - name: Check that the deploy worked
@@ -96,7 +113,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run smoke
-      - run: npm run e2e
+      - *make-password
+      - run: ADMIN_PASSWORD=$MADE_UP_PASSWORD npm run e2e
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

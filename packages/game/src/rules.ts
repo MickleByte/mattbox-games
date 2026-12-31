@@ -4,6 +4,10 @@ export const RULES = {
   normalRounds: 2,
   maxAnswerLength: 45,
   maxNameLength: 12,
+  /** The most that fits on the sign. */
+  maxPromptLength: 90,
+  /** Keeps the whole list within one message to the admin panel. */
+  maxPrompts: 600,
 
   answerSeconds: 90,
   voteSeconds: 20,

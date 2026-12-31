@@ -1,4 +1,4 @@
-import type { ClientMessage } from '@mattbox/game';
+import type { ClientMessage, Prompt } from '@mattbox/game';
 
 const MAX_MESSAGE_BYTES = 4096;
 const MAX_STRING_LENGTH = 500;
@@ -29,8 +29,22 @@ const isToken = (value: unknown): value is string =>
 
 const isCount = (value: unknown): value is number => Number.isInteger(value);
 
+function toPromptChange(value: unknown): Partial<Prompt> | null {
+  if (!isObject(value)) return null;
+  const { text, kind, enabled } = value;
+  if (text !== undefined && !isText(text)) return null;
+  if (kind !== undefined && kind !== 'normal' && kind !== 'final') return null;
+  if (enabled !== undefined && typeof enabled !== 'boolean') return null;
+  return {
+    ...(text === undefined ? {} : { text }),
+    ...(kind === undefined ? {} : { kind }),
+    ...(enabled === undefined ? {} : { enabled }),
+  };
+}
+
 function toMessage(fields: Fields): ClientMessage | null {
   const { type, id, code, name, token, timers, seat, step, prompt, text, choice, player } = fields;
+  const { password, replaces, change } = fields;
   switch (type) {
     case 'ping':
       return isText(id) ? { type, id, seat: isToken(seat) ? seat : null } : null;
@@ -54,6 +68,15 @@ function toMessage(fields: Fields): ClientMessage | null {
     case 'skip':
     case 'time-up':
       return isCount(step) ? { type, step } : null;
+    case 'admin-login':
+      return isText(password) ? { type, password } : null;
+    case 'admin-prompts':
+      return isText(token) ? { type, token } : null;
+    case 'admin-save': {
+      const checked = toPromptChange(change);
+      const isAllowed = isText(token) && isText(id) && (replaces === null || isText(replaces));
+      return checked && isAllowed ? { type, token, id, replaces, change: checked } : null;
+    }
     default:
       return null;
   }

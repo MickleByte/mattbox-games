@@ -95,6 +95,16 @@ test('keeps the database when prod is deleted by mistake', () => {
   });
 });
 
+test('passes on the admin password hash, and stays locked without one', () => {
+  const environment = (hash: string) => ({
+    Environment: { Variables: Match.objectLike({ ADMIN_PASSWORD_HASH: hash }) },
+  });
+  template.hasResourceProperties('AWS::Lambda::Function', environment(''));
+  const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
+  const stack = new MattboxStack(app, 'mattbox-pr-2', { webDist, adminPasswordHash: 'salt:key' });
+  Template.fromStack(stack).hasResourceProperties('AWS::Lambda::Function', environment('salt:key'));
+});
+
 test('limits how fast the backend can be called', () => {
   template.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
     DefaultRouteSettings: { ThrottlingRateLimit: 100, ThrottlingBurstLimit: 200 },

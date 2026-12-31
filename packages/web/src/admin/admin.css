@@ -1,0 +1,135 @@
+.admin {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 16px 96px;
+  font-size: 1.125rem;
+}
+
+.admin h1 {
+  margin-bottom: 16px;
+  color: var(--gold);
+  font: 400 2.25rem / 1.1 var(--display);
+}
+
+.admin h2 {
+  margin: 0 0 10px;
+  font-size: 1.25rem;
+}
+
+.admin button {
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 1rem;
+}
+
+.admin button:not([class]) {
+  background: #efe6f5;
+  color: var(--ink);
+}
+
+/* At least 16px, or iPhones zoom in when a box is tapped. */
+.admin input,
+.admin select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px 2px;
+  border: 2px solid #b9a6c6;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: 700 1.125rem / 1.2 var(--body);
+}
+
+.admin-card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.admin-login {
+  max-width: 420px;
+  display: grid;
+  gap: 14px;
+}
+
+.admin-login input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.prompt-form {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prompt-form input {
+  flex: 1 1 320px;
+}
+
+.admin-tools {
+  display: flex;
+  gap: 8px;
+  margin: 20px 0 8px;
+}
+
+.admin-tools input {
+  flex: 1;
+}
+
+.admin-editing {
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+  border: 3px solid var(--gold);
+}
+
+.admin-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.admin-list .admin-off {
+  background: #cdbfd8;
+}
+
+.admin-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.admin-text small {
+  margin-left: 8px;
+  padding: 3px 8px 0;
+  border-radius: 8px;
+  background: var(--curtain);
+  color: #fff;
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 560px) {
+  .admin-list li {
+    flex-wrap: wrap;
+  }
+
+  .admin-text {
+    flex-basis: 100%;
+  }
+}
