@@ -105,13 +105,15 @@ test('the reveal names authors and voters', () => {
   });
 });
 
-test('the clock on screen stops a second early, and never goes below zero', () => {
+test('the clock stops a second early, and the show moves on once answers are in', () => {
   const room = startedWith(3);
-  const remaining = (now: number) => {
+  const clock = (now: number) => {
     const { phase } = viewFor(room, { role: 'host' }, now);
-    return 'remainingMs' in phase ? phase.remainingMs : null;
+    return 'remainingMs' in phase ? [phase.remainingMs, phase.movesOnInMs] : null;
   };
-  expect(remaining(0)).toBe(89_000);
-  expect(remaining(89_500)).toBe(0);
-  expect(timeUp(room, room.step, context(89_500))).toBe(room);
+  expect(clock(0)).toEqual([89_000, 91_500]);
+  expect(clock(89_500)).toEqual([0, 2_000]);
+  expect(timeUp(room, room.step, context(91_499))).toBe(room);
+  expect(clock(91_500)).toEqual([0, 0]);
+  expect(timeUp(room, room.step, context(91_500))).not.toBe(room);
 });

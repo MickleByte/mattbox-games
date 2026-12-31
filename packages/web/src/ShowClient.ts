@@ -1,10 +1,4 @@
-import {
-  type ClientMessage,
-  type RoomView,
-  RULES,
-  type ServerMessage,
-  settleMsFor,
-} from '@mattbox/game';
+import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
 import { type Entry, type SavedSeat, seats } from './seats';
 
 export type ShowState = {
@@ -71,7 +65,7 @@ export class ShowClient {
   private connectTimer: ReturnType<typeof setTimeout> | undefined;
   private pongTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
-  private timeUpTimer: ReturnType<typeof setTimeout> | undefined;
+  private timeUp: { step: number; at: number; timer: ReturnType<typeof setTimeout> } | null = null;
   private problemTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(roomInLink: string | null) {
@@ -190,7 +184,7 @@ export class ShowClient {
     this.socket = socket;
     this.isSeated = false;
     // The view that comes with the seat starts the clock again.
-    clearTimeout(this.timeUpTimer);
+    this.cancelTimeUp();
     previous?.close();
     this.update({ isUpToDate: false });
     // Events from a socket we have already given up on are ignored.
@@ -220,7 +214,7 @@ export class ShowClient {
     this.socket = null;
     this.isSeated = false;
     this.isSeated = false;
-    clearTimeout(this.timeUpTimer);
+    this.cancelTimeUp();
     clearTimeout(this.connectTimer);
     clearTimeout(this.pongTimer);
     clearTimeout(this.retryTimer);
@@ -265,14 +259,20 @@ export class ShowClient {
         this.show(message.version, message.view);
         return;
       case 'refused':
-        if (this.isOutdated(message)) return;
+        // Requests can be repeated or corrected, so this may be the answer to an earlier one.
+        if (message.token && message.token !== (this.entry ?? this.seat)?.token) return;
         this.setEntry(null);
         if (message.reason === 'lost-seat' || message.reason === 'removed') {
           this.seat = null;
           this.isSeated = false;
-          clearTimeout(this.timeUpTimer);
+          this.cancelTimeUp();
           seats.clear();
           this.update({ view: null });
+          // The old connection may still have answers on the way, about the seat that has gone.
+          const old = this.socket;
+          this.socket = null;
+          old?.close();
+          this.connect();
         }
         this.showProblem(message.message);
         return;
@@ -282,13 +282,6 @@ export class ShowClient {
         this.socket = null;
         return;
     }
-  }
-
-  /** Requests can be repeated or corrected, so an answer may be to an earlier one. */
-  private isOutdated({ token, reason }: Extract<ServerMessage, { type: 'refused' }>): boolean {
-    if (token) return token !== (this.entry ?? this.seat)?.token;
-    // Only a request for a seat has a token, unless it was too garbled to read.
-    return this.entry !== null && reason !== 'bad-message';
   }
 
   private show(version: number, view: RoomView): void {
@@ -305,14 +298,28 @@ export class ShowClient {
     const endsAt = performance.now() + (remainingMs ?? 0);
     this.update({ view, endsAt, isUpToDate: this.isSeated });
 
-    clearTimeout(this.timeUpTimer);
-    if (remainingMs !== null) {
-      // If this turns out to be early, the backend sends the view again and we try once more.
-      const wait =
-        remainingMs + RULES.graceMs + settleMsFor(view.phase) + Math.random() * REPORT_SPREAD_MS;
-      this.timeUpTimer = setTimeout(() => {
-        if (this.isSeated) this.post({ type: 'time-up', step: view.step });
-      }, wait);
-    }
+    this.scheduleTimeUp(view);
+  }
+
+  /** Reports that time is up as soon as the show can move on. */
+  private scheduleTimeUp({ step, phase }: RoomView): void {
+    const wait =
+      'movesOnInMs' in phase ? phase.movesOnInMs + Math.random() * REPORT_SPREAD_MS : null;
+    const at = performance.now() + (wait ?? 0);
+    // Views can come at any moment, for example when someone reconnects. They must not put this off.
+    if (wait !== null && this.timeUp?.step === step && this.timeUp.at <= at) return;
+    this.cancelTimeUp();
+    if (wait === null) return;
+    // If this turns out to be early, the backend sends the view again and we try once more.
+    const timer = setTimeout(() => {
+      this.timeUp = null;
+      if (this.isSeated) this.post({ type: 'time-up', step });
+    }, wait);
+    this.timeUp = { step, at, timer };
+  }
+
+  private cancelTimeUp(): void {
+    clearTimeout(this.timeUp?.timer);
+    this.timeUp = null;
   }
 }
