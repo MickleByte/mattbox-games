@@ -161,9 +161,42 @@ test('a new room starts counting versions again', async () => {
   const { client, first } = await start();
   first.receive({ type: 'seated', ...seat });
   first.receive({ type: 'view', version: 50, view: view('Old room') });
+  first.receive({ type: 'refused', reason: 'lost-seat', message: 'Join again.' });
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
   first.receive({ type: 'seated', ...seat, token: 'another' });
   first.receive({ type: 'view', version: 2, view: view('New room') });
   expect(client.getState().view?.players[0]?.name).toBe('New room');
+});
+
+test('an older view is ignored even if the seat is confirmed late', async () => {
+  const { client, first } = await start();
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  first.receive({ type: 'view', version: 5, view: view('New') });
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 4, view: view('Old') });
+  expect(client.getState().view?.players[0]?.name).toBe('New');
+});
+
+test('asks for the old seat until there is an answer', async () => {
+  seats.save(seat);
+  const { client, first } = await start();
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
+  expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin']);
+  first.receive({ type: 'seated', ...seat });
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
+  client.send({ type: 'start' });
+  expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin', 'start']);
+});
+
+test('takes a seat from another tab over a new connection', async () => {
+  const { client, first } = await start();
+  client.takeSeat(seat);
+  const second = await socket(2);
+  expect(first.readyState).toBe(3);
+  second.open();
+  expect(first.sent).toEqual([]);
+  expect(second.sent).toMatchObject([{ type: 'rejoin' }]);
+  expect(client.getState().connection).toBe('online');
 });
 
 test('a lost seat goes back to the join form with a reason', async () => {

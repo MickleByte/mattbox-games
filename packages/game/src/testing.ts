@@ -23,10 +23,10 @@ export const context = (now = 0, seed = 1): Context => ({ now, randomInt: seeded
 
 /** A room in the lobby with players p0, p1 and so on. */
 export function lobbyOf(count: number): Room {
-  const host = { token: 'host-secret', connectionId: 'tv' };
+  const host = { token: 'host-secret', connectionId: 'tv', connectedAt: 0 };
   let room = createRoom({ code: 'KVTR', timers: resolveTimers(), host });
   for (let i = 0; i < count; i++) {
-    const seat = { token: `secret-${i}`, connectionId: `phone-${i}` };
+    const seat = { token: `secret-${i}`, connectionId: `phone-${i}`, connectedAt: 0 };
     room = addPlayer(room, { ...seat, id: `p${i}`, name: `Player ${i}` });
   }
   return room;
