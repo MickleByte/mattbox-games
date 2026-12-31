@@ -3,7 +3,8 @@ import { hashPassword } from '../src/password';
 import { startDatabase } from './database';
 import { startGateway } from './gateway';
 
-const PORT = Number(process.env.BACKEND_PORT ?? 3001);
+/** Only the tests ask for another one. The game and Playwright both expect 3001. */
+const PORT = Number(process.argv[2] ?? 3001);
 const PASSWORD = process.env.ADMIN_PASSWORD ?? 'mattbox';
 const TABLE_NAME = 'mattbox-local';
 

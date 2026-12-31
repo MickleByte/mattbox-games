@@ -25,8 +25,11 @@ export type Store = {
   addConnection(connectionId: string, now: number): Promise<void>;
   /** Keeps a connection from expiring. Does nothing if it has already been removed. */
   touchConnection(connectionId: string, now: number): Promise<void>;
-  /** Remembers which room a connection belongs to, unless it has already been removed. */
-  bindConnection(connectionId: string, roomCode: string, now: number): Promise<void>;
+  /**
+   * Remembers which room a connection belongs to, unless it has already been removed. Returns the
+   * room it belonged to until now.
+   */
+  bindConnection(connectionId: string, roomCode: string, now: number): Promise<string | null>;
   roomCodeFor(connectionId: string): Promise<string | null>;
   /** Forgets a connection, and returns the room it was in. */
   removeConnection(connectionId: string): Promise<string | null>;
@@ -92,7 +95,7 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
   const setOnConnection = async (connectionId: string, values: Record<string, unknown>) => {
     const names = Object.keys(values);
     try {
-      await db.send(
+      const { Attributes } = await db.send(
         new UpdateCommand({
           TableName,
           Key: connectionKey(connectionId),
@@ -102,11 +105,14 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
           ExpressionAttributeValues: Object.fromEntries(
             names.map((name) => [`:${name}`, values[name]]),
           ),
+          ReturnValues: 'UPDATED_OLD',
         }),
       );
+      return Attributes;
     } catch (error) {
       // A socket can close while its last message is still being handled.
       if (!isRefusedWrite(error)) throw error;
+      return undefined;
     }
   };
 
@@ -197,11 +203,14 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
       await db.send(new PutCommand({ TableName, Item: { ...connectionKey(connectionId), ttl } }));
     },
 
-    touchConnection: (connectionId, now) =>
-      setOnConnection(connectionId, { ttl: expiry(now, CONNECTION_TTL_SECONDS) }),
+    async touchConnection(connectionId, now) {
+      await setOnConnection(connectionId, { ttl: expiry(now, CONNECTION_TTL_SECONDS) });
+    },
 
-    bindConnection: (connectionId, roomCode, now) =>
-      setOnConnection(connectionId, { roomCode, ttl: expiry(now, CONNECTION_TTL_SECONDS) }),
+    async bindConnection(connectionId, roomCode, now) {
+      const ttl = expiry(now, CONNECTION_TTL_SECONDS);
+      return (await setOnConnection(connectionId, { roomCode, ttl }))?.roomCode ?? null;
+    },
 
     async roomCodeFor(connectionId) {
       const { Item } = await db.send(

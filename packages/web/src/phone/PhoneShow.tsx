@@ -19,10 +19,11 @@ type Props = {
   view: RoomView;
   me: PublicPlayer;
   endsAt: number;
+  isUpToDate: boolean;
   send: (message: ClientMessage) => void;
 };
 
-export function PhoneShow({ view, me, endsAt, send }: Props) {
+export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
   const { code, step, players } = view;
   const common = { me, corner: code };
   const vote = (choice: number) => send({ type: 'vote', step, choice });
@@ -40,6 +41,7 @@ export function PhoneShow({ view, me, endsAt, send }: Props) {
         prompt={next.prompt}
         corner={`${yours.indexOf(next) + 1} of ${yours.length}`}
         endsAt={endsAt}
+        isUpToDate={isUpToDate}
         onAnswer={(text) => send({ type: 'answer', step, prompt: next.index, text })}
       />
     );
@@ -54,6 +56,7 @@ export function PhoneShow({ view, me, endsAt, send }: Props) {
         prompt={view.phase.prompt}
         corner="Final"
         endsAt={endsAt}
+        isUpToDate={isUpToDate}
         onAnswer={(text) => send({ type: 'answer', step, prompt: 0, text })}
       />
     );
