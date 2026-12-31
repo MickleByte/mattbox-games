@@ -586,6 +586,8 @@
   left: 12px;
   bottom: 12px;
   display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
   gap: 8px;
 }
 
@@ -594,7 +596,7 @@
   border-radius: 10px;
   background: rgb(28 11 43 / 75%);
   color: #fff;
-  font-size: 1.125rem;
+  font-size: 1.5rem;
 }
 
 .host-sound {
@@ -610,6 +612,7 @@
 
 .host-sound label {
   flex: 1;
+  font-size: 1.5rem;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -622,7 +625,7 @@
 }
 
 .host-menu {
-  width: min(700px, calc(100vw - 32px));
+  width: min(880px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   padding: 24px 28px;
   border: 8px solid var(--gold);
@@ -643,7 +646,7 @@
 }
 
 .host-menu button {
-  font-size: 1.375rem;
+  font-size: 1.5rem;
 }
 
 .host-menu button:not([class]),
@@ -670,7 +673,7 @@
   margin: 14px 0;
   padding: 0;
   list-style: none;
-  font-size: 1.25rem;
+  font-size: 1.5rem;
 }
 
 .host-menu li {

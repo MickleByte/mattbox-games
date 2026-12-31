@@ -59,13 +59,18 @@ class Sounds {
     });
   }
 
-  play(name: EffectName, seconds = 1): void {
+  /** Returns a function that stops the effect early. */
+  play(name: EffectName, seconds = 1): () => void {
+    let stop = () => {};
     this.safely(() => {
       const { audio, master } = this;
-      if (audio && master && this.state.ready) {
-        effects[name]({ audio, to: master }, audio.currentTime + 0.01, seconds);
-      }
+      if (!audio || !master || !this.state.ready) return;
+      const gain = audio.createGain();
+      gain.connect(master);
+      effects[name]({ audio, to: gain }, audio.currentTime + 0.01, seconds);
+      stop = () => this.safely(() => gain.disconnect());
     });
+    return () => stop();
   }
 
   music(name: TuneName | null): void {

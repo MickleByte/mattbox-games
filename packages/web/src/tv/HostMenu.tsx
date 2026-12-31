@@ -42,8 +42,8 @@ export function HostMenu({ view, send }: Props) {
   return (
     <>
       <div className="host-corner">
-        <button type="button" onClick={() => setOpen(true)}>
-          Host menu
+        <button type="button" aria-label="Host menu" onClick={() => setOpen(true)}>
+          Menu
         </button>
         {!sound.ready && (
           <button type="button" onClick={() => sounds.unlock()}>
@@ -112,7 +112,8 @@ export function HostMenu({ view, send }: Props) {
                   />
                 </label>
               </div>
-              {players.length > 0 && (
+              {phase.name === 'winner' && <p>To remove someone, go back to the lobby first.</p>}
+              {phase.name !== 'winner' && players.length > 0 && (
                 <ul>
                   {players.map((player) => (
                     <li key={player.id}>

@@ -4,16 +4,22 @@ import { type FormEvent, useState } from 'react';
 type Props = {
   start: Prompt;
   button: string;
-  onSave: (prompt: Prompt) => void;
+  /** Gets only what was changed. */
+  onSave: (change: Partial<Prompt>) => void;
   onCancel?: () => void;
 };
 
 export function PromptForm({ start, button, onSave, onCancel }: Props) {
+  // As it was when the form opened, even if someone else changes it meanwhile.
+  const [opened] = useState(start);
   const [text, setText] = useState(start.text);
   const [kind, setKind] = useState<PromptKind>(start.kind);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ ...start, text, kind });
+    onSave({
+      ...(text === opened.text ? {} : { text }),
+      ...(kind === opened.kind ? {} : { kind }),
+    });
   };
   return (
     <form className="prompt-form" onSubmit={submit}>

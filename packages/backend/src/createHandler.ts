@@ -121,13 +121,15 @@ export function createHandler(dependencies: Dependencies) {
    * Runs on every ping. API Gateway does not promise to say when a screen goes away, but sending to
    * everyone finds out.
    */
-  async function checkRoom(connectionId: string, isSeated: boolean): Promise<void> {
+  async function checkRoom(connectionId: string, seat: string | null): Promise<void> {
     const code = await store.roomCodeFor(connectionId);
     const stored = code ? await store.loadRoom(code, now()) : null;
     if (!stored) return;
-    if (memberByConnection(stored.room, connectionId)) await broadcast(stored);
+    if (memberByConnection(stored.room, connectionId)) return broadcast(stored);
+    if (!seat) return;
     // It was told when it lost its seat, but the message may not have arrived.
-    else if (isSeated) await send(connectionId, { type: 'replaced' });
+    const isTaken = memberByToken(stored.room, seat) !== null;
+    await send(connectionId, isTaken ? { type: 'replaced' } : refusal(new Refusal('removed')));
   }
 
   /**
@@ -274,7 +276,7 @@ export function createHandler(dependencies: Dependencies) {
       case 'ping':
         await store.touchConnection(connectionId, now());
         await send(connectionId, { type: 'pong', id: message.id });
-        return checkRoom(connectionId, message.isSeated);
+        return checkRoom(connectionId, message.seat);
       case 'create':
         return create(connection, message);
       case 'join':

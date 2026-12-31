@@ -1,11 +1,17 @@
 import { expect, test } from './room';
 
-const password = process.env.ADMIN_PASSWORD ?? (process.env.BASE_URL ? '' : 'mattbox');
+test.skip(process.env.STAGE === 'prod', 'It changes the prompts, so it never runs on prod');
+// A trace would keep a copy of the password.
+test.use({ trace: 'off' });
 
-// It changes the prompts, so it never runs on prod, which passes no password.
-test.skip(!password, 'No admin password for this site');
+function getPassword(): string {
+  const { ADMIN_PASSWORD, BASE_URL } = process.env;
+  if (!ADMIN_PASSWORD && BASE_URL) throw new Error('Set ADMIN_PASSWORD to that of this site');
+  return ADMIN_PASSWORD || 'mattbox';
+}
 
 test('log in, then add, edit and switch off a prompt', async ({ page }) => {
+  const password = getPassword();
   const text = `Test prompt ${Date.now()}`;
   await page.goto('/?admin');
   await expect(page.getByText('Connecting…')).toBeHidden();
@@ -36,4 +42,9 @@ test('log in, then add, edit and switch off a prompt', async ({ page }) => {
   await page.getByLabel('Show', { exact: true }).selectOption('off');
   await page.getByLabel('Search prompts').fill(text);
   await expect(row).toContainText(`${text} edited`);
+
+  await row.getByRole('button', { name: 'Switch on' }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByLabel('Show', { exact: true }).selectOption('final');
+  await expect(row.getByRole('button', { name: 'Switch off' })).toBeVisible();
 });

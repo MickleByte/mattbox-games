@@ -47,6 +47,15 @@ test('hosting turns the sound on, and the volume is remembered', async ({ openRo
   await expect(menu.getByRole('button', { name: 'Unmute' })).toBeVisible();
 });
 
+test('coming back to a show in a new tab turns the sound on', async ({ openRoom }) => {
+  const { tv, code } = await openRoom(['Jo']);
+  const again = await tv.context().newPage();
+  await again.goto('/');
+  await again.getByRole('button', { name: `Back to show ${code}` }).click();
+  await expect(again.getByText('1 of 8')).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Turn sound on' })).toBeHidden();
+});
+
 test('the game plays on when the browser has no sound', async ({ page, openRoom }) => {
   await page.addInitScript(() => Object.assign(window, { AudioContext: undefined }));
   const { tv } = await openRoom(['Jo', 'Dan', 'Priya']);

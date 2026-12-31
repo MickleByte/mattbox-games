@@ -9,8 +9,8 @@ import type { RoomView } from './view';
  * showing, so that a message about an earlier phase does no harm.
  */
 export type ClientMessage =
-  /** `isSeated` is whether this screen thinks it has a seat. The backend tells it if it is wrong. */
-  | { type: 'ping'; id: string; isSeated: boolean }
+  /** `seat` is the token of the seat this screen thinks it has. The backend tells it if it is wrong. */
+  | { type: 'ping'; id: string; seat: string | null }
   /**
    * The screen makes up the token for its own seat. If the answer gets lost, it asks again with the
    * same token and gets the same seat.
@@ -33,8 +33,17 @@ export type ClientMessage =
 export type AdminMessage =
   | { type: 'admin-login'; password: string }
   | { type: 'admin-prompts'; token: string }
-  /** `replaces` is the text of the prompt being changed, or null to add a new one. */
-  | { type: 'admin-save'; token: string; replaces: string | null; prompt: Prompt };
+  /**
+   * `replaces` is the text of the prompt being changed, or null to add a new one. `change` holds only
+   * what is different, so that it cannot undo what someone else did to the rest.
+   */
+  | {
+      type: 'admin-save';
+      token: string;
+      id: string;
+      replaces: string | null;
+      change: Partial<Prompt>;
+    };
 
 /** Messages the backend sends to a screen or phone. */
 export type ServerMessage =
@@ -46,6 +55,18 @@ export type ServerMessage =
   | { type: 'refused'; reason: RefusalReason; message: string }
   /** Private: proves who this is on every later request from the admin panel. */
   | { type: 'admin'; token: string }
-  | { type: 'prompts'; prompts: Prompt[] }
+  /**
+   * One page of the prompts, because the whole list can be more than a message may hold. `from` is
+   * how many came in earlier pages, and `version` rises with every change. `saved` is the ID of the
+   * `admin-save` that this answers.
+   */
+  | {
+      type: 'prompts';
+      version: number;
+      from: number;
+      total: number;
+      prompts: Prompt[];
+      saved: string | null;
+    }
   /** Another tab or device has taken this seat. */
   | { type: 'replaced' };

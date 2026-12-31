@@ -4,7 +4,7 @@ import { type Matchup, pairUp, scoreMatchup, sideOf } from './matchup';
 import { movesOnAt, type Phase, type PhaseNamed } from './phase';
 import { type RandomInt, shuffle } from './random';
 import { Refusal } from './refusal';
-import { activePlayers, type Room } from './room';
+import { activePlayers, type Player, type Room } from './room';
 import { canStart, RULES } from './rules';
 
 /** Everything the show needs from the outside world. */
@@ -60,14 +60,18 @@ export function endGame(room: Room): Room {
 }
 
 export function removePlayer(room: Room, playerId: string, context: Context): Room {
+  // Once there is a winner, the result stands. They can be removed back in the lobby.
+  if (room.phase.name === 'winner') return room;
   if (!activePlayers(room).some(({ id }) => id === playerId)) return room;
   if (room.phase.name === 'lobby') {
     return { ...room, players: room.players.filter(({ id }) => id !== playerId) };
   }
+  // Without a token, no version of the backend will let them back in.
+  const removed = { goneSince: room.step, connectionId: null, token: '' };
   const next: Room = {
     ...room,
     players: room.players.map((player) =>
-      player.id === playerId ? { ...player, gone: true, connectionId: null } : player,
+      player.id === playerId ? { ...player, ...removed } : player,
     ),
   };
   if (!canStart(activePlayers(next).length)) return endGame(next);
@@ -126,6 +130,16 @@ export function submitVote(
   const votes: Matchup['votes'] = { ...matchup.votes, [playerId]: choice };
   const matchups = phase.matchups.with(phase.index, { ...matchup, votes });
   return moveOnIfReady({ ...room, phase: { ...phase, matchups } }, context);
+}
+
+/**
+ * How many votes this matchup was going to get. It stays the same when a player is removed, or it
+ * would give away whether they wrote one of the answers.
+ */
+export function votersFor(room: Room, matchup: Matchup): number {
+  const wasIn = ({ goneSince = room.step }: Player) => goneSince === room.step;
+  return room.players.filter((player) => wasIn(player) && sideOf(matchup, player.id) === null)
+    .length;
 }
 
 /** Who the show is held up by: players who have not finished answering, or not voted. */
