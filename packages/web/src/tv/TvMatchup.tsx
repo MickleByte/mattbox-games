@@ -71,8 +71,9 @@ export function TvReveal({ view, endsAt }: { view: ViewOf<'reveal'>; endsAt: num
   const showsAuthors = beat >= REVEAL_BEATS.length;
   const isSweep = a.sweep || b.sweep;
   useEffect(() => {
-    if (showsAuthors) sounds.play(isSweep ? 'sweep' : 'reveal');
-    else sounds.play('drumRoll', ((REVEAL_BEATS.at(-1) ?? 0) * lengthMs) / 1000);
+    // Returned so that the sound stops if the host skips ahead.
+    if (showsAuthors) return sounds.play(isSweep ? 'sweep' : 'reveal');
+    return sounds.play('drumRoll', ((REVEAL_BEATS.at(-1) ?? 0) * lengthMs) / 1000);
   }, [showsAuthors, isSweep, lengthMs]);
 
   const isContest = a.text !== null && b.text !== null;

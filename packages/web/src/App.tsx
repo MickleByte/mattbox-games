@@ -80,7 +80,10 @@ function Welcome({ client, isEntering }: { client: ShowClient; isEntering: boole
         followLink(code);
         client.enter({ type: 'join', code, name });
       }}
-      onRejoin={(seat) => client.takeSeat(seat)}
+      onRejoin={(seat) => {
+        if (seat.role === 'host') sounds.unlock();
+        client.takeSeat(seat);
+      }}
       onHost={() => {
         sounds.unlock();
         client.enter({ type: 'create', timers: timersInLink() });

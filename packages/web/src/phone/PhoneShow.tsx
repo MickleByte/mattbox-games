@@ -5,6 +5,7 @@ import { isIn, namesOf, place, playerById, points, type ViewOf } from '../show';
 import {
   FINAL_REVEAL_BEATS,
   msUntil,
+  PHONES_WAIT_MS,
   REVEAL_BEATS,
   useBeats,
   WINNER_BEATS,
@@ -146,7 +147,7 @@ type SuspenseProps = Common & { beats: number[]; lengthMs: number; children: Rea
 
 /** Keeps a result back until the TV has shown it. */
 function Suspense({ me, corner, beats, lengthMs, children }: SuspenseProps) {
-  const beat = useBeats(beats, lengthMs);
+  const beat = useBeats(beats, lengthMs, PHONES_WAIT_MS);
   if (beat >= beats.length) return children;
   return (
     <PhoneMessage

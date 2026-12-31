@@ -188,3 +188,14 @@ test('player text is shown as text, never run as HTML', async ({ openRoom }) => 
   await expect(tv.getByText(nasty)).toHaveCount(2);
   await expect(tv).toHaveTitle('Mattbox');
 });
+
+test('nothing moves for people who have asked for less motion', async ({ openRoom }) => {
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
+  await tv.getByRole('button', { name: 'Start the show' }).click();
+  await answerRound(phones, 1);
+  await expect(tv.getByText('Vote on your phone')).toBeVisible();
+  const moving = () => tv.evaluate(() => document.getAnimations().length);
+  await expect.poll(moving).toBeGreaterThan(0);
+  await tv.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(moving).toBe(0);
+});

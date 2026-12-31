@@ -60,9 +60,9 @@ export function TvWinner({
           <span key={`${style.left} ${style.top}`} className="confetti" style={style} />
         ))}
       {podium.reverse().map(({ id, name, monster, score, rank, x, y, scale }, i) => {
-        // With fewer than three on the podium, the last one up is still the winner.
-        if (beat < WINNER_BEATS.length - podium.length + i + 1) return null;
         const isWinner = rank === 1;
+        // Everyone who shares first place comes up together, at the end.
+        if (isWinner ? !isOver : beat < WINNER_BEATS.length - podium.length + i + 1) return null;
         const isCentre = x === 640;
         return (
           <div key={id} className="rises">

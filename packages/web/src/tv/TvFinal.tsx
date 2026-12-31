@@ -62,8 +62,9 @@ export function TvFinalReveal({ view, endsAt }: RevealProps) {
   const showsAuthors = beat >= 1;
   const showsPoints = beat >= FINAL_REVEAL_BEATS.length;
   useEffect(() => {
-    if (showsPoints) sounds.play('sweep');
-    else sounds.play('drumRoll', ((FINAL_REVEAL_BEATS.at(-1) ?? 0) * lengthMs) / 1000);
+    // Returned so that the sound stops if the host skips ahead.
+    if (showsPoints) return sounds.play('sweep');
+    return sounds.play('drumRoll', ((FINAL_REVEAL_BEATS.at(-1) ?? 0) * lengthMs) / 1000);
   }, [showsPoints, lengthMs]);
 
   const best = Math.max(1, ...phase.answers.map((answer) => answer.points));

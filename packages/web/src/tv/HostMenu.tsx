@@ -42,8 +42,8 @@ export function HostMenu({ view, send }: Props) {
   return (
     <>
       <div className="host-corner">
-        <button type="button" onClick={() => setOpen(true)}>
-          Host menu
+        <button type="button" aria-label="Host menu" onClick={() => setOpen(true)}>
+          Menu
         </button>
         {!sound.ready && (
           <button type="button" onClick={() => sounds.unlock()}>
