@@ -54,8 +54,9 @@ jobs:
       stage: prod
       environment: prod
       ref: ${{ needs.plan.outputs.release }}
-    secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+    # Without this, GitHub leaves the prod environment's own ADMIN_PASSWORD blank in there.
+    # See https://github.com/actions/runner/issues/4453
+    secrets: inherit
 
   rollback:
     needs: [plan, release]
@@ -70,8 +71,7 @@ jobs:
       stage: prod
       environment: prod
       ref: ${{ needs.plan.outputs.last-good }}
-    secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+    secrets: inherit
 
   record:
     needs: [plan, release, rollback]

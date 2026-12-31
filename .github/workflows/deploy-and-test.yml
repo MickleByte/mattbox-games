@@ -18,7 +18,7 @@ on:
       AWS_ROLE_ARN:
         required: true
       ADMIN_PASSWORD:
-        description: Never passed in. Prod's own is in the prod environment
+        description: Prod's own, from the prod environment
         required: false
 
 permissions: {}
@@ -73,6 +73,7 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
           if [ "$STAGE" != prod ]; then export ADMIN_PASSWORD=$MADE_UP_PASSWORD; fi
+          if [ -z "$ADMIN_PASSWORD" ]; then echo "::warning::No ADMIN_PASSWORD, so the admin panel is locked"; fi
           npm run deploy -w @mattbox/infra -- -c "stage=$STAGE" --outputs-file "$RUNNER_TEMP/outputs.json"
           url=$(jq -er '.[].SiteUrl' "$RUNNER_TEMP/outputs.json")
           echo "url=$url" >> "$GITHUB_OUTPUT"
