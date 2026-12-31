@@ -1,5 +1,4 @@
 import { added, type Chain, chainAt, choicesIn, starterOf, taskFor, turnsIn } from './chain';
-import { finishedIn } from './progress';
 import { activePlayers, type Room } from './room';
 import { RULES } from './rules';
 import type { BoardLink, ClocksView, PhaseView } from './view';
@@ -17,10 +16,11 @@ export function sketchView(
     case 'captioning': {
       const { chains, turn } = phase;
       const task = me === null ? null : taskFor(chains, turn, me);
+      const needed = activePlayers(room).filter(({ id }) => taskFor(chains, turn, id)).length;
       const place = {
         turn: turn + 1,
         of: turnsIn(chains),
-        finished: sitsOut(room, chains, turn) ? null : finishedIn(room, waiting),
+        finished: { in: needed - waiting.length, needed },
         ...clock,
       };
       const { line, sketch } = task?.from ?? {};
@@ -64,7 +64,3 @@ function board(phase: { chains: Chain[]; index: number }, shown?: number) {
 
 const anonymous = (link: BoardLink): BoardLink =>
   'sketch' in link ? { sketch: link.sketch } : { line: link.line };
-
-/** Whether anyone has nothing to work from this turn. */
-const sitsOut = (room: Room, chains: Chain[], turn: number) =>
-  activePlayers(room).some(({ id }) => !taskFor(chains, turn, id));
