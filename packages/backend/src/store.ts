@@ -31,7 +31,10 @@ export type Store = {
   /** Forgets a connection, and returns the room it was in. */
   removeConnection(connectionId: string): Promise<string | null>;
   loadRoom(code: string, now: number): Promise<StoredRoom | null>;
-  /** Saves only if nobody else has saved since `previousVersion` (0 for a new room). */
+  /**
+   * Saves only if nobody else has saved since `previousVersion` (0 for a new room), and the code
+   * has not passed to another TV's room since.
+   */
   saveRoom(next: StoredRoom, previousVersion: number, now: number): Promise<boolean>;
   /** The prompts in use. */
   loadPrompts(): Promise<PromptPack>;
@@ -233,16 +236,25 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
           new PutCommand({
             TableName,
             Item: { ...roomKey(room.code), room, version, ttl: expiry(now, ROOM_TTL_SECONDS) },
-            ExpressionAttributeNames: { '#version': 'version', '#ttl': 'ttl' },
             ...(previousVersion === 0
               ? {
                   ConditionExpression: 'attribute_not_exists(#version) OR #ttl <= :now',
+                  ExpressionAttributeNames: { '#version': 'version', '#ttl': 'ttl' },
                   ExpressionAttributeValues: { ':now': Math.floor(now / 1000) },
                 }
               : {
-                  ConditionExpression: '#version = :previous AND #ttl > :now',
+                  ConditionExpression:
+                    '#version = :previous AND #ttl > :now AND #room.#host.#token = :token',
+                  ExpressionAttributeNames: {
+                    '#version': 'version',
+                    '#ttl': 'ttl',
+                    '#room': 'room',
+                    '#host': 'host',
+                    '#token': 'token',
+                  },
                   ExpressionAttributeValues: {
                     ':previous': previousVersion,
+                    ':token': room.host.token,
                     ':now': Math.floor(now / 1000),
                   },
                 }),
