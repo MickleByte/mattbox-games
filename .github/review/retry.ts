@@ -5,6 +5,7 @@
 import { api, apiList, type Comment, env } from './github.ts';
 import { reportedBy } from './verdict.ts';
 
+/** Only for asking the reviewer. A verdict that is already there is reported however long it takes. */
 const MAX_ATTEMPTS = 12;
 /** More at once would hit the reviewer's rate limit, and then none of them would finish. */
 const MAX_AT_ONCE = 2;
@@ -35,7 +36,7 @@ async function retry({ number }: Pull, run: Run): Promise<boolean> {
   const outcome = reportedBy(comments, `${run.id}.${run.run_attempt}`);
   // A run also fails when the reviewer asks for changes. Then it is the author's turn.
   if (outcome === 'fail') return false;
-  if (run.run_attempt >= MAX_ATTEMPTS) {
+  if (outcome === 'unavailable' && run.run_attempt >= MAX_ATTEMPTS) {
     await api(`issues/${number}/labels`, 'POST', { labels: ['needs-human'] });
     return false;
   }

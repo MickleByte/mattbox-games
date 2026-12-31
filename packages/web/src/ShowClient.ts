@@ -54,7 +54,7 @@ export class ShowClient {
   private isSeated = false;
   /** Sent again until the backend answers it. Its token makes that safe. */
   private entry: Entry | null = seats.entry();
-  private entryTimer: ReturnType<typeof setTimeout> | undefined;
+  private askTimer: ReturnType<typeof setTimeout> | undefined;
   private pingId = '';
   private version = 0;
   private failures = 0;
@@ -117,24 +117,27 @@ export class ShowClient {
     this.askForSeat();
   }
 
+  /** Goes back to a seat, even if another tab has it. That takes a newer connection than its own. */
   takeSeat(seat: SavedSeat): void {
     this.seat = seat;
-    // Otherwise the seat is taken as soon as the connection opens.
-    this.post({ type: 'rejoin', code: seat.code, token: seat.token });
     this.update({ problem: null });
+    this.connect();
   }
 
   private setEntry(entry: Entry | null): void {
-    clearTimeout(this.entryTimer);
     this.entry = entry;
     seats.saveEntry(entry);
     this.update({ isEntering: entry !== null });
   }
 
+  /** Asks for a new seat, or for the old one back, until there is an answer. */
   private askForSeat(): void {
-    clearTimeout(this.entryTimer);
-    if (!this.entry || !this.post(this.entry)) return;
-    this.entryTimer = setTimeout(() => this.askForSeat(), ASK_AGAIN_AFTER_MS);
+    clearTimeout(this.askTimer);
+    const { entry, seat, isSeated } = this;
+    if (entry) this.post(entry);
+    else if (seat && !isSeated) this.post({ type: 'rejoin', code: seat.code, token: seat.token });
+    else return;
+    this.askTimer = setTimeout(() => this.askForSeat(), ASK_AGAIN_AFTER_MS);
   }
 
   /** Returns false if there is no open connection. */
@@ -173,11 +176,13 @@ export class ShowClient {
       return;
     }
     if (attempt !== this.attempt) return;
+    const previous = this.socket;
     const socket = new WebSocket(url);
     this.socket = socket;
     this.isSeated = false;
     // The view that comes with the seat starts the clock again.
     clearTimeout(this.timeUpTimer);
+    previous?.close();
     // Events from a socket we have already given up on are ignored.
     const current = (handle: (event: MessageEvent) => void) => (event: Event) => {
       if (this.socket === socket) handle(event as MessageEvent);
@@ -188,8 +193,7 @@ export class ShowClient {
         clearTimeout(this.connectTimer);
         this.failures = 0;
         this.update({ connection: 'online' });
-        if (this.entry) this.askForSeat();
-        else if (this.seat) this.takeSeat(this.seat);
+        this.askForSeat();
       }),
     );
     socket.addEventListener(
@@ -242,7 +246,6 @@ export class ShowClient {
         const { code, token, role } = message;
         this.isSeated = true;
         this.setEntry(null);
-        if (this.seat?.token !== token) this.version = 0;
         this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
         seats.save(this.seat);
         return;
@@ -271,7 +274,7 @@ export class ShowClient {
 
   private show(version: number, view: RoomView): void {
     // Views can arrive out of order when several things happen at once.
-    if (version < this.version) return;
+    if (view.code === this.state.view?.code && version < this.version) return;
     this.version = version;
     const { you } = view;
     const name = you.role === 'player' && view.players.find(({ id }) => id === you.id)?.name;
