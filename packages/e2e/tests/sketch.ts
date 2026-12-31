@@ -44,13 +44,16 @@ export async function playTurns(phones: Page[]) {
 
 /** The phone of the player whose chain is on the TV. */
 export async function starterAmong(phones: Page[]): Promise<Page> {
-  const isStarter = await Promise.all(
-    phones.map(async (phone) => {
-      const mine = phone.getByRole('heading', { name: 'Your chain, your show' });
-      await expect(mine.or(phone.getByRole('heading', { name: 'Eyes on' }))).toBeVisible();
-      return mine.isVisible();
-    }),
-  );
-  expect(isStarter.filter(Boolean)).toHaveLength(1);
-  return phones[isStarter.indexOf(true)] as Page;
+  let starters: Page[] = [];
+  // The TV can move on to a chain before its starter's phone does.
+  await expect(async () => {
+    const isStarter = await Promise.all(
+      phones.map((phone) =>
+        phone.getByRole('heading', { name: 'Your chain, your show' }).isVisible(),
+      ),
+    );
+    starters = phones.filter((_, i) => isStarter[i]);
+    expect(starters).toHaveLength(1);
+  }).toPass({ timeout: 12_000 });
+  return starters[0] as Page;
 }
