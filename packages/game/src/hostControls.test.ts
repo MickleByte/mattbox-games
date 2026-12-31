@@ -84,7 +84,7 @@ describe('removing a player', () => {
   test('frees their place in the lobby', () => {
     const room = removePlayer(lobbyOf(8), 'p2', context());
     expect(names(room)).not.toContain('p2');
-    const seat = { token: 'new', connectionId: 'new' };
+    const seat = { token: 'new', connectionId: 'new', connectedAt: 0 };
     expect(addPlayer(room, { ...seat, id: 'new', name: 'Player 2' }).players).toHaveLength(8);
   });
 

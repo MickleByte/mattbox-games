@@ -11,36 +11,40 @@ const ENTRY_KEY = 'mattbox-entry';
 
 /**
  * The tab's own copy brings a refreshed page straight back. The browser-wide copy is only
- * offered as a choice, so that opening a second tab does not steal the first one's seat.
+ * offered as a choice, so that opening a second tab does not steal the first one's seat. A browser
+ * that duplicates a tab copies both. Then the duplicate plays on, and the first offers to take over.
  */
 export const seats = {
-  forThisTab: () => read<SavedSeat>(sessionStorage, KEY),
-  forThisBrowser: () => read<SavedSeat>(localStorage, KEY),
+  forThisTab: () => read<SavedSeat>(() => sessionStorage, KEY),
+  forThisBrowser: () => read<SavedSeat>(() => localStorage, KEY),
   save(seat: SavedSeat) {
-    write(sessionStorage, KEY, seat);
-    write(localStorage, KEY, seat);
+    write(() => sessionStorage, KEY, seat);
+    write(() => localStorage, KEY, seat);
   },
   clear() {
-    write(sessionStorage, KEY, null);
-    write(localStorage, KEY, null);
+    write(() => sessionStorage, KEY, null);
+    write(() => localStorage, KEY, null);
   },
   /** What this tab has asked for and not had an answer to, so that a refresh can ask again. */
-  entry: () => read<Entry>(sessionStorage, ENTRY_KEY),
-  saveEntry: (entry: Entry | null) => write(sessionStorage, ENTRY_KEY, entry),
+  entry: () => read<Entry>(() => sessionStorage, ENTRY_KEY),
+  saveEntry: (entry: Entry | null) => write(() => sessionStorage, ENTRY_KEY, entry),
 };
 
-function read<T>(storage: Storage, key: string): T | null {
+/** Where a browser blocks storage, even naming it can throw. */
+type OpenStorage = () => Storage;
+
+function read<T>(open: OpenStorage, key: string): T | null {
   try {
-    return JSON.parse(storage.getItem(key) ?? 'null');
+    return JSON.parse(open().getItem(key) ?? 'null');
   } catch {
     return null;
   }
 }
 
-function write(storage: Storage, key: string, value: unknown) {
+function write(open: OpenStorage, key: string, value: unknown) {
   try {
-    if (value) storage.setItem(key, JSON.stringify(value));
-    else storage.removeItem(key);
+    if (value) open().setItem(key, JSON.stringify(value));
+    else open().removeItem(key);
   } catch {
     // Private browsing can refuse storage. The game still works until a refresh.
   }

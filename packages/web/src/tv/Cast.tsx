@@ -11,7 +11,7 @@ export function Cast({ players, art }: Props) {
       {players.map((player) => (
         <li key={player.id} className={player.connected ? '' : 'away'}>
           <Art name={art(player)} />
-          <Fit max={32} min={16} className="cast-name">
+          <Fit max={32} wrapAt={20} min={16} className="cast-name">
             {player.name}
           </Fit>
           {!player.connected && <span className="cast-away">Away</span>}
