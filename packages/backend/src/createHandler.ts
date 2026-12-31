@@ -2,12 +2,14 @@ import {
   addPlayer,
   type ClientMessage,
   type Connection,
+  type Context,
   createRoom,
   createRoomCode,
   type Member,
   memberByConnection,
   memberByToken,
   parseRoomCode,
+  playAgain,
   type RandomInt,
   Refusal,
   type Room,
@@ -15,6 +17,9 @@ import {
   seatOf,
   setConnection,
   startShow,
+  submitAnswer,
+  submitVote,
+  timeUp,
   viewFor,
 } from '@mattbox/game';
 import { numbersFrom } from './numbersFrom';
@@ -71,7 +76,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   async function sendView({ room, version }: StoredRoom, member: Member): Promise<string | null> {
     const { connectionId } = seatOf(room, member);
     if (!connectionId) return null;
-    const view = viewFor(room, member);
+    const view = viewFor(room, member, now());
     return (await send(connectionId, { type: 'view', version, view })) ? null : connectionId;
   }
 
@@ -212,15 +217,32 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     );
   }
 
+  /** Turns others away before doing any work for them. */
+  async function checkHost(connectionId: string): Promise<void> {
+    const code = await store.roomCodeFor(connectionId);
+    const stored = code && (await store.loadRoom(code, now()));
+    if (!stored) throw new Refusal('lost-seat');
+    requireHost(requireMember(stored.room, connectionId));
+  }
+
+  /** Applies something a seated screen did, and tells everyone if it made a difference. */
   async function play(
     connectionId: string,
-    change: (room: Room, member: Member) => Room,
+    change: (room: Room, member: Member, context: Context) => Room,
   ): Promise<void> {
+    // Read once, so that an answer which arrived in time is not late because saving took a retry.
+    const context = { now: now(), randomInt };
     const code = await store.roomCodeFor(connectionId);
     if (!code) throw new Refusal('lost-seat');
-    await broadcast(
-      await changeOwnRoom(code, (room) => change(room, requireMember(room, connectionId))),
-    );
+    let changed = false;
+    const stored = await changeOwnRoom(code, (room) => {
+      const next = change(room, requireMember(room, connectionId), context);
+      changed = next !== room;
+      return next;
+    });
+    if (changed) await broadcast(stored);
+    // The screen may have been out of step, so show it where things really are.
+    else await sendView(stored, requireMember(stored.room, connectionId));
   }
 
   async function receive(connection: Connection, body: string | undefined): Promise<void> {
@@ -238,11 +260,29 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
         return join(connection, message);
       case 'rejoin':
         return rejoin(connection, message);
-      case 'start':
-        return play(connectionId, (room, member) => {
-          if (member.role !== 'host') throw new Refusal('not-host');
-          return startShow(room);
+      case 'start': {
+        await checkHost(connectionId);
+        const pack = await store.loadPrompts();
+        return play(connectionId, (room, member, context) => {
+          requireHost(member);
+          return startShow(room, pack, context);
         });
+      }
+      case 'play-again':
+        return play(connectionId, (room, member) => {
+          requireHost(member);
+          return playAgain(room);
+        });
+      case 'answer':
+        return play(connectionId, (room, member, context) =>
+          submitAnswer(room, requirePlayer(member), message, context),
+        );
+      case 'vote':
+        return play(connectionId, (room, member, context) =>
+          submitVote(room, requirePlayer(member), message, context),
+        );
+      case 'time-up':
+        return play(connectionId, (room, _, context) => timeUp(room, message.step, context));
     }
   }
 
@@ -293,6 +333,15 @@ function requireMember(room: Room, connectionId: string): Member {
   const member = memberByConnection(room, connectionId);
   if (!member) throw new Refusal('lost-seat');
   return member;
+}
+
+function requireHost(member: Member): void {
+  if (member.role !== 'host') throw new Refusal('not-host');
+}
+
+function requirePlayer(member: Member): string {
+  if (member.role !== 'player') throw new Refusal('bad-message');
+  return member.id;
 }
 
 function refusal({ reason, message }: Refusal) {

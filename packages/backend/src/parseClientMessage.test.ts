@@ -22,6 +22,8 @@ test.each([
   ['a join without a token', '{"type":"join","code":"KVTR","name":"Jo"}'],
   ['a room with a token anyone could guess', '{"type":"create","token":"1234"}'],
   ['a list', '[]'],
+  ['an answer that is not text', '{"type":"answer","step":1,"prompt":0,"text":{}}'],
+  ['a vote for half an answer', '{"type":"vote","step":1,"choice":0.5}'],
   [
     'an overlong field',
     JSON.stringify({ type: 'join', token, code: 'KVTR', name: 'x'.repeat(501) }),

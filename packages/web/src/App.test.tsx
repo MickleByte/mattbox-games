@@ -19,6 +19,7 @@ const player = (name: string, change: Partial<PublicPlayer> = {}): PublicPlayer 
 const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
   code: 'KVTR',
   you,
+  step: 0,
   hostConnected: true,
   players,
   phase: { name: 'lobby' },
@@ -28,6 +29,8 @@ function show(state: Partial<ShowState>) {
   const full: ShowState = {
     connection: 'online',
     view: null,
+    endsAt: 0,
+    isUpToDate: true,
     isEntering: false,
     problem: null,
     ...state,
@@ -96,7 +99,19 @@ test('the TV starts with three, and shows who is away', () => {
 
 test('the TV still shows who is away once the show is on', () => {
   const players = [player('Jo'), player('Dan'), player('Priya', { connected: false })];
-  show({ view: { ...lobby({ role: 'host' }, players), phase: { name: 'playing' } } });
+  show({
+    view: {
+      ...lobby({ role: 'host' }, players),
+      phase: {
+        name: 'answering',
+        round: 1,
+        finished: [],
+        yours: [],
+        remainingMs: 1000,
+        movesOnInMs: 3000,
+      },
+    },
+  });
   expect(screen.getAllByText('Away')).toHaveLength(1);
 });
 

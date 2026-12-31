@@ -33,6 +33,7 @@ const seat = { code: 'KVTR', token: 'secret', role: 'player' } as const;
 const view = (name: string): RoomView => ({
   code: 'KVTR',
   you: { role: 'player', id: '1' },
+  step: 0,
   hostConnected: true,
   players: [{ id: '1', name, monster: 0, connected: true }],
   phase: { name: 'lobby' },
@@ -262,6 +263,92 @@ test('a tab that has been replaced does not fight for the seat', async () => {
   expect(FakeSocket.all).toHaveLength(1);
 });
 
+const timed: RoomView['phase'] = {
+  name: 'final-answering',
+  prompt: '',
+  finished: [],
+  remainingMs: 3000,
+  movesOnInMs: 5500,
+};
+
+test('reports that time is up just after the clock reaches zero, for the phase it was showing', async () => {
+  const { first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase: timed } });
+  vi.advanceTimersByTime(5_400);
+  expect(first.sent).toEqual([]);
+  vi.advanceTimersByTime(600);
+  expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
+});
+
+test('a fresh view of the same phase does not put off the report that time is up', async () => {
+  const { first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  let now = 0;
+  for (const next of [1000, 1900, 2000, 2100, 2199]) {
+    const phase = { ...timed, movesOnInMs: Math.max(0, 2000 - now) };
+    first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase } });
+    vi.advanceTimersByTime(next - now);
+    now = next;
+  }
+  expect(first.sent).toEqual([]);
+  // The first view set this moment: two seconds, plus half of the spread.
+  vi.advanceTimersByTime(1);
+  expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
+  vi.restoreAllMocks();
+});
+
+test('says nothing about time once the phase has moved on', async () => {
+  const { first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase: timed } });
+  first.receive({ type: 'view', version: 2, view: { ...view('Jo'), step: 8 } });
+  vi.advanceTimersByTime(10_000);
+  expect(first.sent).toEqual([]);
+});
+
+test('after a drop, says nothing about time until it has its seat back', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  const playing = { ...view('Jo'), step: 7, phase: timed };
+  first.receive({ type: 'view', version: 1, view: playing });
+  first.close();
+  await vi.advanceTimersByTimeAsync(400);
+  const second = await socket(2);
+  second.open();
+  expect(client.getState().isUpToDate).toBe(false);
+  // Well past the old clock, but the backend has not found the seat yet.
+  await vi.advanceTimersByTimeAsync(8_000);
+  second.receive({ type: 'pong', id: '1' });
+  client.send({ type: 'answer', step: 7, prompt: 0, text: 'Too keen' });
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'ping', 'rejoin']);
+  expect(client.getState().problem).toContain('reconnecting');
+
+  second.receive({ type: 'seated', ...seat });
+  expect(client.getState().isUpToDate).toBe(false);
+  second.receive({ type: 'view', version: 2, view: playing });
+  expect(client.getState().isUpToDate).toBe(true);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'ping', 'rejoin', 'time-up']);
+});
+
+test('after a drop, a view that overtakes the seat still counts', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 1, view: view('Jo') });
+  first.close();
+  await vi.advanceTimersByTimeAsync(400);
+  const second = await socket(2);
+  second.open();
+  second.receive({ type: 'view', version: 3, view: view('Jo') });
+  expect(client.getState().isUpToDate).toBe(false);
+  second.receive({ type: 'seated', ...seat });
+  expect(client.getState().isUpToDate).toBe(true);
+  second.receive({ type: 'view', version: 2, view: view('Older') });
+  expect(client.getState().view?.players[0]?.name).toBe('Jo');
+});
+
 test('joining before the connection opens happens as soon as it does', async () => {
   const client = new ShowClient(null);
   client.start();
@@ -405,4 +492,22 @@ test('taking an old seat before the connection opens asks for it once', async ()
   const first = await socket(1);
   first.open();
   expect(first.sent).toEqual([{ type: 'rejoin', code: 'KVTR', token: 'secret' }]);
+});
+
+test('the clock allows for a slow connection, there and back', async () => {
+  seats.save(seat);
+  const { client, first } = await start();
+  await vi.advanceTimersByTimeAsync(3_000);
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 1, view: { ...view('Jo'), phase: timed } });
+  const { remainingMs } = timed;
+  expect(client.getState().endsAt - performance.now()).toBeCloseTo(remainingMs - 3_000);
+
+  // The connection gets better, and the next ping notices.
+  while (first.sent.at(-1)?.type !== 'ping') await vi.advanceTimersByTimeAsync(10);
+  const ping = first.sent.at(-1);
+  await vi.advanceTimersByTimeAsync(200);
+  first.receive({ type: 'pong', id: ping?.id ?? '' });
+  first.receive({ type: 'view', version: 2, view: { ...view('Jo'), phase: timed } });
+  expect(client.getState().endsAt - performance.now()).toBeCloseTo(remainingMs - 200, -2);
 });

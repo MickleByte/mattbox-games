@@ -10,7 +10,14 @@ test('three players join and the TV starts the show', async ({ openRoom }) => {
   }
   await tv.getByRole('button', { name: 'Start the show' }).click();
   for (const screen of [tv, ...phones]) {
-    await expect(screen.getByRole('heading', { name: 'It’s showtime' })).toBeVisible();
+    await expect(screen.getByRole('timer')).toBeVisible();
+  }
+});
+
+test('titles on a phone are big', async ({ openRoom }) => {
+  const { phones } = await openRoom(['Jo']);
+  for (const phone of phones) {
+    await expect(phone.getByText('You’re in, Jo')).toHaveCSS('font-size', '40px');
   }
 });
 
@@ -76,11 +83,11 @@ test('a refreshed phone and TV both keep their place', async ({ openRoom }) => {
   await tv.getByRole('button', { name: 'Start the show' }).click();
   const [jo] = phones;
   if (!jo) throw new Error('No Jo');
-  await expect(jo.getByRole('heading', { name: 'It’s showtime' })).toBeVisible();
+  await expect(jo.getByRole('timer')).toBeVisible();
 
   for (const screen of [jo, tv]) {
     await screen.reload();
-    await expect(screen.getByRole('heading', { name: 'It’s showtime' })).toBeVisible();
+    await expect(screen.getByRole('timer')).toBeVisible();
   }
   await expect(jo.getByText('Jo', { exact: true })).toBeVisible();
 });

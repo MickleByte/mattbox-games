@@ -1,14 +1,13 @@
-import { parseRoomCode, type RoomView } from '@mattbox/game';
+import { type ClientMessage, parseRoomCode, type RoomView, type Timers } from '@mattbox/game';
 import { useSyncExternalStore } from 'react';
-import { Art, monsterArt } from './Art';
+import { Art } from './Art';
 import { JoinScreen } from './phone/JoinScreen';
 import { PhoneFrame } from './phone/PhoneFrame';
-import { PhoneLobby } from './phone/PhoneLobby';
+import { PhoneShow } from './phone/PhoneShow';
 import type { ShowClient } from './ShowClient';
 import { seats } from './seats';
-import { Cast } from './tv/Cast';
-import { TvFrame } from './tv/TvFrame';
-import { TvLobby } from './tv/TvLobby';
+import { playerById } from './show';
+import { TvShow } from './tv/TvShow';
 import { useWakeLock } from './useWakeLock';
 
 export function roomInLink(): string | null {
@@ -87,34 +86,17 @@ function Welcome({ client, isEntering }: { client: ShowClient; isEntering: boole
 }
 
 /** Lets tests, and impatient hosts, ask for a faster game: /?answer=10&vote=5 */
-function timersInLink() {
+function timersInLink(): Partial<Timers> {
   const query = new URLSearchParams(window.location.search);
-  const seconds = (name: string) => (query.has(name) ? { [name]: Number(query.get(name)) } : {});
-  const { answer: answerSeconds, vote: voteSeconds } = { ...seconds('answer'), ...seconds('vote') };
-  return {
-    ...(answerSeconds === undefined ? {} : { answerSeconds }),
-    ...(voteSeconds === undefined ? {} : { voteSeconds }),
-  };
+  const names = ['answer', 'vote', 'reveal', 'scoreboard'].filter((name) => query.has(name));
+  return Object.fromEntries(names.map((name) => [`${name}Seconds`, Number(query.get(name))]));
 }
 
 function Show({ view, client }: { view: RoomView; client: ShowClient }) {
-  const { you, players, code, phase } = view;
-  if (you.role === 'host') {
-    return phase.name === 'lobby' ? (
-      <TvLobby view={view} onStart={() => client.send({ type: 'start' })} />
-    ) : (
-      <TvFrame title="It’s showtime" corner={{ label: 'Round', value: '1 of 2' }} code={code}>
-        <Cast players={players} art={({ monster }) => monsterArt(monster, 'happy')} />
-      </TvFrame>
-    );
-  }
-  const me = players.find((player) => player.id === you.id);
-  if (!me) return null;
-  return phase.name === 'lobby' ? (
-    <PhoneLobby me={me} players={players} code={code} />
-  ) : (
-    <PhoneFrame title="It’s showtime" me={me} corner={code}>
-      <Art name="bag-calm" className="phone-picture" />
-    </PhoneFrame>
-  );
+  const { endsAt, isUpToDate } = client.getState();
+  const send = (message: ClientMessage) => client.send(message);
+  const { you, players } = view;
+  if (you.role === 'host') return <TvShow view={view} endsAt={endsAt} send={send} />;
+  const me = playerById(players, you.id);
+  return <PhoneShow view={view} me={me} endsAt={endsAt} isUpToDate={isUpToDate} send={send} />;
 }

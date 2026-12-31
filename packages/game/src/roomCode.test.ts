@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { createRoomCode, parseRoomCode, type RandomInt, ROOM_CODE_ALPHABET } from './roomCode';
+import type { RandomInt } from './random';
+import { createRoomCode, parseRoomCode, ROOM_CODE_ALPHABET } from './roomCode';
 
 /** Spells out the given letters, one per call. */
 const spelling = (letters: string): RandomInt => {

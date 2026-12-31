@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
+import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
+import type { ClientMessage, PromptPack, RoomView, ServerMessage } from '@mattbox/game';
 import { createHandler } from '../src/createHandler';
 import { dynamoStore } from '../src/store';
 import { startDatabase } from './database';
@@ -90,5 +90,9 @@ export async function startTestBackend() {
     return { tv, phones, code };
   }
 
-  return { connect, openRoom, clock, store, stop: database.stop };
+  /** Stands in for someone editing the prompts. */
+  const overwritePrompts = (pack: PromptPack) =>
+    db.send(new PutCommand({ TableName: 'test', Item: { pk: 'PROMPTS', sk: 'META', ...pack } }));
+
+  return { connect, openRoom, clock, store, overwritePrompts, stop: database.stop };
 }

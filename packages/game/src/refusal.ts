@@ -8,6 +8,9 @@ const MESSAGES = {
   'lost-seat': 'We couldn’t find your seat. Join again.',
   'not-host': 'Only the big screen can do that.',
   'too-few': 'You need at least three players to start.',
+  'too-late': 'Too late! Time ran out on that one.',
+  'answer-invalid': 'Write something first, in 45 characters or fewer.',
+  'cannot-vote': 'You can’t vote for that one.',
   'bad-message': 'That didn’t work. Refresh and try again.',
 } as const;
 

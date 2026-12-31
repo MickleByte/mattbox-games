@@ -5,7 +5,8 @@ import {
   PutCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import type { Room } from '@mattbox/game';
+import type { PromptPack, Room } from '@mattbox/game';
+import { STARTER_PACK } from './starterPack';
 
 /** Longer than API Gateway's two-hour limit on a connection. */
 const CONNECTION_TTL_SECONDS = 3 * 60 * 60;
@@ -32,10 +33,15 @@ export type Store = {
    * has not passed to another TV's room since.
    */
   saveRoom(next: StoredRoom, previousVersion: number, now: number): Promise<boolean>;
+  /** The first call fills an empty database with the starter pack. Later ones never overwrite. */
+  loadPrompts(): Promise<PromptPack>;
 };
 
 const connectionKey = (connectionId: string) => ({ pk: `CONNECTION#${connectionId}`, sk: 'META' });
+const PROMPTS_KEY = { pk: 'PROMPTS', sk: 'META' };
 const roomKey = (code: string) => ({ pk: `ROOM#${code}`, sk: 'META' });
+const isRefusedWrite = (error: unknown) =>
+  (error as Error).name === 'ConditionalCheckFailedException';
 const expiry = (now: number, seconds: number) => Math.floor(now / 1000) + seconds;
 
 export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName: string): Store {
@@ -62,12 +68,37 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
       return true;
     } catch (error) {
       // A socket can close while its last message is still being handled.
-      if ((error as Error).name !== 'ConditionalCheckFailedException') throw error;
+      if (!isRefusedWrite(error)) throw error;
       return false;
     }
   };
 
+  const readPrompts = async (): Promise<PromptPack | null> => {
+    const { Item } = await db.send(
+      new GetCommand({ TableName, Key: PROMPTS_KEY, ConsistentRead: true }),
+    );
+    return Item ? { normal: Item.normal, final: Item.final } : null;
+  };
+
   return {
+    async loadPrompts() {
+      const saved = await readPrompts();
+      if (saved) return saved;
+      try {
+        await db.send(
+          new PutCommand({
+            TableName,
+            Item: { ...PROMPTS_KEY, ...STARTER_PACK },
+            ConditionExpression: 'attribute_not_exists(pk)',
+          }),
+        );
+      } catch (error) {
+        // Someone else filled it first.
+        if (!isRefusedWrite(error)) throw error;
+      }
+      return (await readPrompts()) ?? STARTER_PACK;
+    },
+
     async addConnection(connectionId, now) {
       const ttl = expiry(now, CONNECTION_TTL_SECONDS);
       await db.send(new PutCommand({ TableName, Item: { ...connectionKey(connectionId), ttl } }));
@@ -143,7 +174,7 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
         );
         return true;
       } catch (error) {
-        if ((error as Error).name === 'ConditionalCheckFailedException') return false;
+        if (isRefusedWrite(error)) return false;
         throw error;
       }
     },

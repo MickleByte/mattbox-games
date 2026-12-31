@@ -5,6 +5,10 @@ export type ShowState = {
   connection: 'connecting' | 'online' | 'offline' | 'replaced';
   /** What this screen should show, or null when it has no seat. */
   view: RoomView | null;
+  /** When the clock on screen reaches zero, on `performance.now()`'s scale. */
+  endsAt: number;
+  /** False from losing the connection until the backend has shown us where things are now. */
+  isUpToDate: boolean;
   /** True from asking for a seat until there is an answer. */
   isEntering: boolean;
   /** The last thing the backend refused, in words for the player. */
@@ -13,6 +17,9 @@ export type ShowState = {
 
 const PING_EVERY_MS = 60_000;
 const PONG_WITHIN_MS = 5_000;
+const PROBLEM_SHOWN_FOR_MS = 5_000;
+/** Spreads out the reports that time is up, which every screen sends. */
+const REPORT_SPREAD_MS = 400;
 export const ASK_AGAIN_AFTER_MS = 5_000;
 /** On a bad network, a browser can sit on a dead attempt for minutes. Trying again is quicker. */
 export const CONNECT_WITHIN_MS = 8_000;
@@ -38,6 +45,8 @@ export class ShowClient {
   private state: ShowState = {
     connection: 'connecting',
     view: null,
+    endsAt: 0,
+    isUpToDate: false,
     isEntering: false,
     problem: null,
   };
@@ -46,16 +55,24 @@ export class ShowClient {
   private seat: SavedSeat | null = seats.forThisTab();
   /** False until the backend has given this connection its seat. Playing before that is refused. */
   private isSeated = false;
+  /** False until this connection has been sent a view. That can happen before we hear of the seat. */
+  private hasView = false;
   /** Sent again until the backend answers it. Its token makes that safe. */
   private entry: Entry | null = seats.entry();
   private askTimer: ReturnType<typeof setTimeout> | undefined;
   private pingId = '';
+  private pingedAt = 0;
+  private askedAt = 0;
+  /** How long the last message took to get there and be answered. */
+  private roundTripMs = 0;
   private version = 0;
   private failures = 0;
   private attempt = 0;
   private connectTimer: ReturnType<typeof setTimeout> | undefined;
   private pongTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private timeUp: { step: number; at: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  private problemTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(roomInLink: string | null) {
     // A link to another room wins over the seat this tab had before.
@@ -89,7 +106,13 @@ export class ShowClient {
   /** Sends something that only a seated screen can do. */
   send(message: ClientMessage): void {
     if (this.isSeated && this.post(message)) this.update({ problem: null });
-    else this.update({ problem: 'Hang on, we’re reconnecting. Try again in a moment.' });
+    else this.showProblem('Hang on, we’re reconnecting. Try again in a moment.');
+  }
+
+  private showProblem(problem: string): void {
+    this.update({ problem });
+    clearTimeout(this.problemTimer);
+    this.problemTimer = setTimeout(() => this.update({ problem: null }), PROBLEM_SHOWN_FOR_MS);
   }
 
   /**
@@ -124,6 +147,7 @@ export class ShowClient {
     if (entry) this.post(entry);
     else if (seat && !isSeated) this.post({ type: 'rejoin', code: seat.code, token: seat.token });
     else return;
+    this.askedAt = performance.now();
     this.askTimer = setTimeout(() => {
       // No answer yet. A ping finds out whether the connection is any good.
       if (this.socket?.readyState === WebSocket.OPEN) this.checkAlive();
@@ -171,7 +195,11 @@ export class ShowClient {
     const socket = new WebSocket(url);
     this.socket = socket;
     this.isSeated = false;
+    // The view that comes with the seat starts the clock again.
+    this.cancelTimeUp();
     previous?.close();
+    this.hasView = false;
+    this.update({ isUpToDate: false });
     // Events from a socket we have already given up on are ignored.
     const current = (handle: (event: MessageEvent) => void) => (event: Event) => {
       if (this.socket === socket) handle(event as MessageEvent);
@@ -197,11 +225,14 @@ export class ShowClient {
 
   private retry(): void {
     this.socket = null;
+    this.isSeated = false;
+    this.isSeated = false;
+    this.cancelTimeUp();
     clearTimeout(this.connectTimer);
     clearTimeout(this.pongTimer);
     clearTimeout(this.retryTimer);
     if (this.state.connection === 'replaced') return;
-    this.update({ connection: 'offline' });
+    this.update({ connection: 'offline', isUpToDate: false });
     const delay = RETRY_DELAYS_MS[Math.min(this.failures++, RETRY_DELAYS_MS.length - 1)];
     this.retryTimer = setTimeout(() => this.connect(), delay);
   }
@@ -215,6 +246,7 @@ export class ShowClient {
       return;
     }
     this.pingId = String(Number(this.pingId) + 1);
+    this.pingedAt = performance.now();
     this.post({ type: 'ping', id: this.pingId, isSeated: this.isSeated });
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
@@ -227,12 +259,16 @@ export class ShowClient {
     switch (message.type) {
       case 'pong':
         // A late answer to an earlier ping says nothing about how things are now.
-        if (message.id === this.pingId) clearTimeout(this.pongTimer);
+        if (message.id !== this.pingId) return;
+        clearTimeout(this.pongTimer);
+        this.roundTripMs = performance.now() - this.pingedAt;
         return;
       case 'seated': {
         const { code, token, role } = message;
         clearTimeout(this.askTimer);
+        this.roundTripMs = performance.now() - this.askedAt;
         this.isSeated = true;
+        this.update({ isUpToDate: this.hasView });
         this.setEntry(null);
         this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
         seats.save(this.seat);
@@ -247,7 +283,7 @@ export class ShowClient {
         // A new connection for the next try, so that late answers to this one cannot reach it.
         if (isLost || this.entry) this.startAfresh();
         this.setEntry(null);
-        this.update({ problem: message.message });
+        this.showProblem(message.message);
         return;
       }
       case 'replaced':
@@ -262,6 +298,7 @@ export class ShowClient {
     if (this.seat) seats.clear(this.seat);
     this.seat = null;
     this.isSeated = false;
+    this.cancelTimeUp();
     this.update({ view: null });
   }
 
@@ -282,6 +319,34 @@ export class ShowClient {
       this.seat = { ...this.seat, name };
       if (this.isSeated) seats.save(this.seat);
     }
-    this.update({ view });
+    const remainingMs = 'remainingMs' in view.phase ? view.phase.remainingMs : null;
+    // The view was a while on its way here, and an answer will be a while on its way back.
+    const endsAt = performance.now() + (remainingMs ?? 0) - this.roundTripMs;
+    this.hasView = true;
+    this.update({ view, endsAt, isUpToDate: this.isSeated });
+
+    this.scheduleTimeUp(view);
+  }
+
+  /** Reports that time is up as soon as the show can move on. */
+  private scheduleTimeUp({ step, phase }: RoomView): void {
+    const wait =
+      'movesOnInMs' in phase ? phase.movesOnInMs + Math.random() * REPORT_SPREAD_MS : null;
+    const at = performance.now() + (wait ?? 0);
+    // Views can come at any moment, for example when someone reconnects. They must not put this off.
+    if (wait !== null && this.timeUp?.step === step && this.timeUp.at <= at) return;
+    this.cancelTimeUp();
+    if (wait === null) return;
+    // If this turns out to be early, the backend sends the view again and we try once more.
+    const timer = setTimeout(() => {
+      this.timeUp = null;
+      if (this.isSeated) this.post({ type: 'time-up', step });
+    }, wait);
+    this.timeUp = { step, at, timer };
+  }
+
+  private cancelTimeUp(): void {
+    clearTimeout(this.timeUp?.timer);
+    this.timeUp = null;
   }
 }

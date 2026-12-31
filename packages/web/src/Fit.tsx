@@ -34,11 +34,15 @@ export function Fit({ max, min = 14, wrapAt, style, children, ...rest }: Props) 
       element.style.overflowWrap = 'anywhere';
     };
     fit();
+    // Opening a keyboard can change the space without anything rendering.
+    const observer = 'ResizeObserver' in window ? new ResizeObserver(fit) : null;
+    if (box.current) observer?.observe(box.current);
     let mounted = true;
     // The first measurement may have used a fallback font.
     document.fonts?.ready.then(() => mounted && fit());
     return () => {
       mounted = false;
+      observer?.disconnect();
     };
   });
 
