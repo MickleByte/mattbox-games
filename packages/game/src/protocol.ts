@@ -33,8 +33,17 @@ export type ClientMessage =
 export type AdminMessage =
   | { type: 'admin-login'; password: string }
   | { type: 'admin-prompts'; token: string }
-  /** `replaces` is the text of the prompt being changed, or null to add a new one. */
-  | { type: 'admin-save'; token: string; replaces: string | null; prompt: Prompt };
+  /**
+   * `replaces` is the text of the prompt being changed, or null to add a new one. `change` holds only
+   * what is different, so that it cannot undo what someone else did to the rest.
+   */
+  | {
+      type: 'admin-save';
+      token: string;
+      id: string;
+      replaces: string | null;
+      change: Partial<Prompt>;
+    };
 
 /** Messages the backend sends to a screen or phone. */
 export type ServerMessage =
@@ -46,6 +55,18 @@ export type ServerMessage =
   | { type: 'refused'; reason: RefusalReason; message: string }
   /** Private: proves who this is on every later request from the admin panel. */
   | { type: 'admin'; token: string }
-  | { type: 'prompts'; prompts: Prompt[] }
+  /**
+   * One page of the prompts, because the whole list can be more than a message may hold. `from` is
+   * how many came in earlier pages, and `version` rises with every change. `saved` is the ID of the
+   * `admin-save` that this answers.
+   */
+  | {
+      type: 'prompts';
+      version: number;
+      from: number;
+      total: number;
+      prompts: Prompt[];
+      saved: string | null;
+    }
   /** Another tab or device has taken this seat. */
   | { type: 'replaced' };

@@ -13,14 +13,21 @@ const MIN_ENABLED: Record<PromptKind, number> = {
   final: 1,
 };
 
+const NEW: Prompt = { text: '', kind: 'normal', enabled: true };
+
 const plain = (text: string) => text.toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]/gu, '');
 
-/** Adds a prompt, or replaces the one whose text is `replaces`. */
-export function savePrompt(prompts: Prompt[], replaces: string | null, prompt: Prompt): Prompt[] {
-  const text = cleanText(prompt.text, RULES.maxPromptLength);
-  if (!text) throw new Refusal('prompt-invalid');
+/** Adds a prompt, or changes the one whose text is `replaces`. */
+export function savePrompt(
+  prompts: Prompt[],
+  replaces: string | null,
+  change: Partial<Prompt>,
+): Prompt[] {
   const index = prompts.findIndex((each) => each.text === replaces);
   if (replaces !== null && index === -1) throw new Refusal('prompt-gone');
+  const prompt: Prompt = { ...(prompts[index] ?? NEW), ...change };
+  const text = cleanText(prompt.text, RULES.maxPromptLength);
+  if (!text) throw new Refusal('prompt-invalid');
   if (prompts.some((each, i) => i !== index && plain(each.text) === plain(text))) {
     throw new Refusal('prompt-taken');
   }

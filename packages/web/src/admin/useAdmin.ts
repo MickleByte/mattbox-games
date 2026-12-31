@@ -5,7 +5,7 @@ import { loadBackendUrl } from '../backendUrl';
 const TOKEN_KEY = 'mattbox-admin';
 const RETRY_MS = 1000;
 
-type State = { online: boolean; prompts: Prompt[] | null; problem: string | null; saves: number };
+type State = { online: boolean; prompts: Prompt[] | null; problem: string | null; saved: string[] };
 
 /** Talks to the backend for the admin panel, and stays logged in until the tab closes. */
 export function useAdmin() {
@@ -13,13 +13,15 @@ export function useAdmin() {
     online: false,
     prompts: null,
     problem: null,
-    saves: 0,
+    saved: [],
   });
   const socket = useRef<WebSocket | null>(null);
+  const lastId = useRef(0);
 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
+    let list = { version: 0, prompts: [] as Prompt[] };
     const update = (change: Partial<State>) => {
       if (!stopped) setState((old) => ({ ...old, ...change }));
     };
@@ -27,10 +29,15 @@ export function useAdmin() {
     const receive = (message: ServerMessage) => {
       if (message.type === 'admin') sessionStorage.setItem(TOKEN_KEY, message.token);
       else if (message.type === 'prompts') {
-        const { prompts } = message;
-        if (!stopped) {
-          setState((old) => ({ ...old, prompts, problem: null, saves: old.saves + 1 }));
-        }
+        const { version, from, total, saved } = message;
+        // Two lists can arrive at once. Only the newest matters.
+        if (from === 0 && version >= list.version) list = { version, prompts: [] };
+        if (version !== list.version || from !== list.prompts.length) return;
+        list.prompts.push(...message.prompts);
+        const { prompts } = list;
+        if (prompts.length < total || stopped) return;
+        setState((old) => ({ ...old, prompts, problem: null }));
+        if (saved) setState((old) => ({ ...old, saved: [...old.saved, saved] }));
       } else if (message.type === 'refused') {
         if (message.reason === 'admin-expired') {
           sessionStorage.removeItem(TOKEN_KEY);
@@ -78,12 +85,11 @@ export function useAdmin() {
   return {
     ...state,
     logIn: (password: string) => send({ type: 'admin-login', password }),
-    save: (replaces: string | null, prompt: Prompt) =>
-      send({
-        type: 'admin-save',
-        token: sessionStorage.getItem(TOKEN_KEY) ?? '',
-        replaces,
-        prompt,
-      }),
+    save: (replaces: string | null, change: Partial<Prompt>): string => {
+      const id = String(++lastId.current);
+      const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
+      send({ type: 'admin-save', token, id, replaces, change });
+      return id;
+    },
   };
 }

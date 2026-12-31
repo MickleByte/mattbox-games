@@ -55,11 +55,12 @@ In Settings > Secrets and variables > Actions:
 | ---------------- | --------------------------------------------- |
 | `AWS_ROLE_ARN`   | The last line the script printed              |
 | `OPENAI_API_KEY` | A key with a spending limit, for the reviewer |
-| `ADMIN_PASSWORD` | The password for the prompt admin panel       |
 
 ## 3. Limit who can deploy to prod
 
 In Settings > Environments, open `prod` (or create it) and allow deployments from the `main` branch only. Without this, a workflow changed in a PR could deploy to prod.
+
+Add the password for the prompt admin panel there too, as an environment secret called `ADMIN_PASSWORD`. As a repository secret, any workflow changed in a PR could read it.
 
 This only limits GitHub. PR stacks sign in to AWS with the same role as prod, so code in a PR could still change prod on AWS if it set out to. Only people and agents who can push to this repository can do that, because PRs from forks never deploy. Separate roles are issue 32.
 
