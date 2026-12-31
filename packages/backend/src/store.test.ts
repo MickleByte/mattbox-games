@@ -27,6 +27,17 @@ test('connections expire three hours after they were last heard from, in whole s
   expect(await ttl()).toBe(2000 + 3 * 60 * 60);
 });
 
+test('a connection belongs to one room for good', async () => {
+  const store = dynamoStore(db, 'test');
+  await store.addConnection('c3', 0);
+  const bound = await Promise.all(
+    ['KVTR', 'BCDF'].map((code) => store.bindConnection('c3', code, 0)),
+  );
+  expect(bound.sort()).toEqual([false, true]);
+  const code = (await store.roomCodeFor('c3')) ?? '';
+  expect(await store.bindConnection('c3', code, 0)).toBe(true);
+});
+
 test('a late message cannot bring back a connection that has closed', async () => {
   const store = dynamoStore(db, 'test');
   await store.addConnection('c2', 0);

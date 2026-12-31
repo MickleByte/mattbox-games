@@ -163,8 +163,10 @@ test('a new room starts counting versions again', async () => {
   first.receive({ type: 'view', version: 50, view: view('Old room') });
   first.receive({ type: 'refused', reason: 'lost-seat', message: 'Join again.' });
   client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
-  first.receive({ type: 'seated', ...seat, token: 'another' });
-  first.receive({ type: 'view', version: 2, view: view('New room') });
+  const second = await socket(2);
+  second.open();
+  second.receive({ type: 'seated', ...seat, token: 'another' });
+  second.receive({ type: 'view', version: 2, view: view('New room') });
   expect(client.getState().view?.players[0]?.name).toBe('New room');
 });
 
@@ -221,6 +223,7 @@ const timed: RoomView['phase'] = {
   prompt: '',
   finished: [],
   remainingMs: 3000,
+  movesOnInMs: 5500,
 };
 
 test('reports that time is up just after the clock reaches zero, for the phase it was showing', async () => {
@@ -230,6 +233,17 @@ test('reports that time is up just after the clock reaches zero, for the phase i
   vi.advanceTimersByTime(5_400);
   expect(first.sent).toEqual([]);
   vi.advanceTimersByTime(600);
+  expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
+});
+
+test('a fresh view of the same phase does not put off the report that time is up', async () => {
+  const { first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  for (const movesOnInMs of [2000, 1000, 100, 0, 0, 0, 0]) {
+    const phase = { ...timed, movesOnInMs };
+    first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase } });
+    vi.advanceTimersByTime(Math.max(movesOnInMs / 2, 100));
+  }
   expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
 });
 
@@ -320,7 +334,7 @@ test('a late refusal of an earlier request leaves the corrected one alone', asyn
   expect(client.getState()).toMatchObject({ isEntering: false, problem: 'Taken' });
 });
 
-test('a late refusal to start a show that has gone leaves a new request alone', async () => {
+test('late answers about a lost seat cannot touch the next one', async () => {
   const { client, first } = await start();
   const lost = { type: 'refused', reason: 'lost-seat', message: 'Join again.' } as const;
   first.receive({ type: 'seated', ...seat });
@@ -328,7 +342,14 @@ test('a late refusal to start a show that has gone leaves a new request alone', 
   client.enter({ type: 'join', code: 'BCDF', name: 'Jo' });
   first.receive(lost);
   expect(client.getState().isEntering).toBe(true);
-  expect(seats.entry()).toMatchObject({ code: 'BCDF' });
+  const second = await socket(2);
+  second.open();
+  expect(second.sent).toMatchObject([{ type: 'join', code: 'BCDF' }]);
+  second.receive({ type: 'seated', ...seat, code: 'BCDF', token: 'next' });
+  second.receive({ type: 'view', version: 1, view: view('Jo') });
+  first.receive(lost);
+  expect(client.getState().view).not.toBeNull();
+  expect(seats.forThisTab()?.token).toBe('next');
 });
 
 test('works in a browser that blocks storage', async () => {

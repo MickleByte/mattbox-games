@@ -102,7 +102,14 @@ test('the TV still shows who is away once the show is on', () => {
   show({
     view: {
       ...lobby({ role: 'host' }, players),
-      phase: { name: 'answering', round: 1, finished: [], yours: [], remainingMs: 1000 },
+      phase: {
+        name: 'answering',
+        round: 1,
+        finished: [],
+        yours: [],
+        remainingMs: 1000,
+        movesOnInMs: 3000,
+      },
     },
   });
   expect(screen.getAllByText('Away')).toHaveLength(1);
