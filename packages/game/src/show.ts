@@ -1,7 +1,7 @@
 import { cleanText } from './cleanText';
 import { dealDeck, type PromptPack } from './deck';
 import { type Matchup, pairUp, scoreMatchup, sideOf } from './matchup';
-import { type Phase, type PhaseNamed, settleMsFor } from './phase';
+import { movesOnAt, type Phase, type PhaseNamed } from './phase';
 import { type RandomInt, shuffle } from './random';
 import { Refusal } from './refusal';
 import type { Room } from './room';
@@ -135,7 +135,7 @@ export function matchupAt({ matchups, index }: { matchups: Matchup[]; index: num
 export function timeUp(room: Room, step: number, context: Context): Room {
   const { phase } = room;
   if (step !== room.step || !('deadline' in phase)) return room;
-  if (context.now < phase.deadline + settleMsFor(phase)) return room;
+  if (context.now < movesOnAt(phase.name, phase.deadline)) return room;
   return moveOn(room, context);
 }
 

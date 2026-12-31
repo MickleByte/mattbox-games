@@ -221,6 +221,7 @@ const timed: RoomView['phase'] = {
   prompt: '',
   finished: [],
   remainingMs: 3000,
+  movesOnInMs: 5500,
 };
 
 test('reports that time is up just after the clock reaches zero, for the phase it was showing', async () => {
@@ -230,6 +231,17 @@ test('reports that time is up just after the clock reaches zero, for the phase i
   vi.advanceTimersByTime(5_400);
   expect(first.sent).toEqual([]);
   vi.advanceTimersByTime(600);
+  expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
+});
+
+test('a fresh view of the same phase does not put off the report that time is up', async () => {
+  const { first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  for (const movesOnInMs of [2000, 1000, 100, 0, 0, 0, 0]) {
+    const phase = { ...timed, movesOnInMs };
+    first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase } });
+    vi.advanceTimersByTime(Math.max(movesOnInMs / 2, 100));
+  }
   expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
 });
 

@@ -1,4 +1,4 @@
-import { createRoomCode, RULES } from '@mattbox/game';
+import { createRoomCode } from '@mattbox/game';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { startTestBackend, type TestBackend, type TestScreen } from '../local/testBackend';
 import { numbersFrom } from './numbersFrom';
@@ -379,7 +379,7 @@ describe('playing', () => {
     const { saveRoom } = backend.store;
     const save = vi.spyOn(backend.store, 'saveRoom').mockImplementationOnce(async (...saving) => {
       // The TV reports the deadline as late as it can without moving the show on.
-      backend.clock.now += phase.remainingMs + RULES.graceMs + RULES.settleMs - 1;
+      backend.clock.now += phase.movesOnInMs - 1;
       await tv.send({ type: 'time-up', step });
       return saveRoom(...saving);
     });
