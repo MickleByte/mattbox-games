@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { text } from 'node:stream/consumers';
-import { type WebSocket, WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import type { SocketEvent } from '../src/createHandler';
 
 type Handler = (event: SocketEvent) => Promise<{ statusCode: number }>;
@@ -20,12 +20,15 @@ export function startGateway(port: number, handler: Handler) {
       response.writeHead(request.url === '/health' ? 200 : 404).end();
       return;
     }
-    const socket = sockets.get(decodeURIComponent(connectionId));
-    if (!socket) {
+    const id = decodeURIComponent(connectionId);
+    const data = await text(request);
+    // Looked up last, because the socket can close while the message is still arriving.
+    const socket = sockets.get(id);
+    if (socket?.readyState !== WebSocket.OPEN) {
       response.writeHead(410, { 'x-amzn-errortype': 'GoneException' }).end('{}');
       return;
     }
-    socket.send(await text(request));
+    socket.send(data);
     response.writeHead(200).end();
   };
   // A request that cannot be read, such as a malformed ID, must not stop the server.
