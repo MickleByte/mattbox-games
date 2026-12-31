@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Member, Room } from './room';
 import { setConnection } from './room';
-import { submitAnswer, submitVote, timeUp } from './show';
+import { markShown, submitAnswer, submitVote, timeUp } from './show';
 import { authorsOnStage, context, expire, lobbyOf, phaseOf, startedWith } from './testing';
 import { viewFor } from './view';
 
@@ -116,4 +116,24 @@ test('the clock stops a second early, and the show moves on once answers are in'
   expect(timeUp(room, room.step, context(91_499))).toBe(room);
   expect(clock(91_500)).toEqual([0, 0]);
   expect(timeUp(room, room.step, context(91_500))).not.toBe(room);
+});
+
+test('phones are not told a result until the TV has shown it', () => {
+  const jo = { role: 'player', id: 'p0' } as const;
+  const seen: string[] = [];
+  for (let room = expire(voting(4)); ; room = expire(room)) {
+    const { name } = room.phase;
+    if (name === 'reveal' || name === 'final-reveal' || name === 'winner') {
+      seen.push(name);
+      const { phase } = viewFor(room, jo, 0);
+      expect(phase.name).toBe('suspense');
+      expect(JSON.stringify(phase)).not.toMatch(/"p\d"|points|score|voters/);
+      expect(viewFor(room, { role: 'host' }, 0).phase.name).toBe(name);
+      // A message about an earlier step does not count.
+      expect(markShown(room, room.step - 1)).toBe(room);
+      expect(viewFor(markShown(room, room.step), jo, 0).phase.name).toBe(name);
+    }
+    if (name === 'winner') break;
+  }
+  expect(new Set(seen)).toEqual(new Set(['reveal', 'final-reveal', 'winner']));
 });

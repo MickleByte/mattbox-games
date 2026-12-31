@@ -34,7 +34,14 @@ export function App({ client }: { client: ShowClient }) {
     return (
       <PhoneFrame title="You’re on another screen">
         <Art name="bag-flat" className="phone-picture" />
-        <button type="button" className="button-gold" onClick={() => client.resume()}>
+        <button
+          type="button"
+          className="button-gold"
+          onClick={() => {
+            if (view?.you.role === 'host') sounds.unlock();
+            client.resume();
+          }}
+        >
           Play here instead
         </button>
       </PhoneFrame>
@@ -103,7 +110,7 @@ function Show({ view, client }: { view: RoomView; client: ShowClient }) {
   const { endsAt, isUpToDate } = client.getState();
   const send = (message: ClientMessage) => client.send(message);
   const { you, players } = view;
-  if (you.role === 'host') return <TvShow view={view} endsAt={endsAt} send={send} />;
+  if (you.role === 'host') return <TvShow {...{ view, endsAt, isUpToDate, send }} />;
   const me = playerById(players, you.id);
   return <PhoneShow view={view} me={me} endsAt={endsAt} isUpToDate={isUpToDate} send={send} />;
 }

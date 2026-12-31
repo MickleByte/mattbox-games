@@ -53,14 +53,17 @@ export function TvFinalVoting({ view, endsAt }: { view: ViewOf<'final-voting'>; 
   );
 }
 
-type RevealProps = { view: ViewOf<'final-reveal'>; endsAt: number };
+type RevealProps = { view: ViewOf<'final-reveal'>; endsAt: number; onShown: () => void };
 
-export function TvFinalReveal({ view, endsAt }: RevealProps) {
+export function TvFinalReveal({ view, endsAt, onShown }: RevealProps) {
   const { phase, players, code } = view;
   const [lengthMs] = useState(() => msUntil(endsAt));
   const beat = useBeats(FINAL_REVEAL_BEATS, lengthMs);
   const showsAuthors = beat >= 1;
   const showsPoints = beat >= FINAL_REVEAL_BEATS.length;
+  useEffect(() => {
+    if (showsPoints) onShown();
+  }, [showsPoints, onShown]);
   useEffect(() => {
     // Returned so that the sound stops if the host skips ahead.
     if (showsPoints) return sounds.play('sweep');

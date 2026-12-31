@@ -1,16 +1,6 @@
 import type { ClientMessage, PublicPlayer, RevealedAnswer, RoomView } from '@mattbox/game';
-import type { ReactNode } from 'react';
 import { monsterArt } from '../Art';
 import { isIn, namesOf, place, playerById, points, type ViewOf } from '../show';
-import {
-  FINAL_REVEAL_BEATS,
-  msUntil,
-  PHONES_WAIT_MS,
-  REVEAL_BEATS,
-  useBeats,
-  WINNER_BEATS,
-  WINNER_MS,
-} from '../useBeats';
 import { PhoneLobby } from './PhoneLobby';
 import { PhoneMessage } from './PhoneMessage';
 import { PhoneVoting } from './PhoneVoting';
@@ -107,58 +97,33 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
     );
   }
 
+  if (isIn(view, 'suspense')) return <Suspense {...common} />;
   if (isIn(view, 'reveal')) {
-    return (
-      <Suspense key={step} {...common} beats={REVEAL_BEATS} lengthMs={msUntil(endsAt)}>
-        <MatchupResult {...common} view={view} />
-      </Suspense>
-    );
+    return <MatchupResult {...common} view={view} />;
   }
 
   if (isIn(view, 'final-reveal')) {
     const mine = view.phase.answers.find(({ author }) => author === me.id);
     return (
-      <Suspense key={step} {...common} beats={FINAL_REVEAL_BEATS} lengthMs={msUntil(endsAt)}>
-        <PhoneMessage
-          {...common}
-          title={mine ? 'Your final answer' : 'You sat that one out'}
-          big={mine && `+${points(mine.points)}`}
-          art={monsterArt(me.monster, mine && mine.points > 0 ? 'happy' : 'sad')}
-          note={mine ? votesNote(mine, players) : 'The results are on the big screen.'}
-        />
-      </Suspense>
+      <PhoneMessage
+        {...common}
+        title={mine ? 'Your final answer' : 'You sat that one out'}
+        big={mine && `+${points(mine.points)}`}
+        art={monsterArt(me.monster, mine && mine.points > 0 ? 'happy' : 'sad')}
+        note={mine ? votesNote(mine, players) : 'The results are on the big screen.'}
+      />
     );
   }
 
-  if (isIn(view, 'scoreboard')) return <Place {...common} view={view} />;
-  if (isIn(view, 'winner')) {
-    return (
-      <Suspense key={step} {...common} beats={WINNER_BEATS} lengthMs={WINNER_MS}>
-        <Place {...common} view={view} />
-      </Suspense>
-    );
-  }
+  if (isIn(view, 'scoreboard') || isIn(view, 'winner')) return <Place {...common} view={view} />;
   return null;
 }
 
 type Common = { me: PublicPlayer; corner: string };
 
-type SuspenseProps = Common & { beats: number[]; lengthMs: number; children: ReactNode };
-
-/** Keeps a result back until the TV has shown it. */
-function Suspense({ me, corner, beats, lengthMs, children }: SuspenseProps) {
-  const beat = useBeats(beats, lengthMs, PHONES_WAIT_MS);
-  if (beat >= beats.length) return children;
-  return (
-    <PhoneMessage
-      me={me}
-      corner={corner}
-      title="Drum roll…"
-      art="bag-flat"
-      note="Eyes on the big screen."
-    />
-  );
-}
+const Suspense = (common: Common) => (
+  <PhoneMessage {...common} title="Drum roll…" art="bag-flat" note="Eyes on the big screen." />
+);
 
 const Done = (common: Common) => (
   <PhoneMessage

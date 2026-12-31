@@ -1,5 +1,5 @@
 import type { ClientMessage, RoomView } from '@mattbox/game';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { isIn } from '../show';
 import { sounds } from '../sound/sounds';
 import type { TuneName } from '../sound/tunes';
@@ -11,7 +11,12 @@ import { TvScoreboard } from './TvScoreboard';
 import { TvWinner } from './TvWinner';
 import { TvWriting } from './TvWriting';
 
-type Props = { view: RoomView; endsAt: number; send: (message: ClientMessage) => void };
+type Props = {
+  view: RoomView;
+  endsAt: number;
+  isUpToDate: boolean;
+  send: (message: ClientMessage) => void;
+};
 
 const MUSIC: Partial<Record<RoomView['phase']['name'], TuneName>> = {
   lobby: 'lobby',
@@ -36,29 +41,39 @@ function useShowSound(view: RoomView) {
   }, []);
 }
 
-export function TvShow(props: Props) {
-  useShowSound(props.view);
+export function TvShow({ view, endsAt, isUpToDate, send }: Props) {
+  useShowSound(view);
+  const { step } = view;
+  const [shownStep, setShownStep] = useState<number | null>(null);
+  const onShown = useCallback(() => setShownStep(step), [step]);
+  // Said again after a drop, in case it got lost. Until it arrives, phones do not show the result.
+  useEffect(() => {
+    if (isUpToDate && shownStep === step) send({ type: 'shown', step });
+  }, [isUpToDate, shownStep, step]);
   return (
     <>
       {/* A new key per step, so that every scene starts from its first beat. */}
-      <Scene key={props.view.step} {...props} />
-      <HostMenu view={props.view} send={props.send} />
+      <Scene key={step} view={view} endsAt={endsAt} send={send} onShown={onShown} />
+      <HostMenu view={view} send={send} />
     </>
   );
 }
 
-function Scene({ view, endsAt, send }: Props) {
+type SceneProps = Omit<Props, 'isUpToDate'> & { onShown: () => void };
+
+function Scene({ view, endsAt, send, onShown }: SceneProps) {
   if (isIn(view, 'lobby')) return <TvLobby view={view} onStart={() => send({ type: 'start' })} />;
   if (isIn(view, 'answering') || isIn(view, 'final-answering')) {
     return <TvWriting view={view} endsAt={endsAt} />;
   }
   if (isIn(view, 'voting')) return <TvVoting view={view} endsAt={endsAt} />;
-  if (isIn(view, 'reveal')) return <TvReveal view={view} endsAt={endsAt} />;
+  if (isIn(view, 'reveal')) return <TvReveal {...{ view, endsAt, onShown }} />;
   if (isIn(view, 'scoreboard')) return <TvScoreboard view={view} />;
   if (isIn(view, 'final-voting')) return <TvFinalVoting view={view} endsAt={endsAt} />;
-  if (isIn(view, 'final-reveal')) return <TvFinalReveal view={view} endsAt={endsAt} />;
+  if (isIn(view, 'final-reveal')) return <TvFinalReveal {...{ view, endsAt, onShown }} />;
   if (isIn(view, 'winner')) {
-    return <TvWinner view={view} onPlayAgain={() => send({ type: 'play-again' })} />;
+    const onPlayAgain = () => send({ type: 'play-again' });
+    return <TvWinner {...{ view, onShown, onPlayAgain }} />;
   }
   return null;
 }

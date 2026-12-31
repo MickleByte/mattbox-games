@@ -64,7 +64,9 @@ export type PhaseView =
       yourVote: number | null;
     })
   | (Clock & { name: 'final-reveal'; prompt: string; answers: RevealedAnswer[] })
-  | { name: 'winner'; standings: Standing[] };
+  | { name: 'winner'; standings: Standing[] }
+  /** What phones get instead of a result that the TV is still building up to. */
+  | (Partial<Clock> & { name: 'suspense' });
 
 export type RoomView = {
   code: string;
@@ -100,6 +102,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
     movesOnInMs: Math.max(0, movesOnAt(phase.name, deadline) - now),
   });
   const finalPrompt = room.deck?.final ?? '';
+  const isSecret = me !== null && room.shownStep !== room.step;
 
   switch (phase.name) {
     case 'lobby':
@@ -140,6 +143,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
           yourVote: me ? (votes[me] ?? null) : null,
         };
       }
+      if (isSecret) return { name: 'suspense', ...clock(deadline) };
       const revealed = (side: Side): RevealedAnswer => ({
         text: answers[side],
         author: authors[side],
@@ -180,6 +184,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
     }
 
     case 'final-reveal':
+      if (isSecret) return { name: 'suspense', ...clock(phase.deadline) };
       return {
         name: 'final-reveal',
         prompt: finalPrompt,
@@ -194,6 +199,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
       };
 
     case 'winner':
+      if (isSecret) return { name: 'suspense' };
       return { name: 'winner', standings: standings(activePlayers(room)) };
   }
 }

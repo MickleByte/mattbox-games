@@ -61,7 +61,9 @@ export function TvVoting({ view, endsAt }: { view: ViewOf<'voting'>; endsAt: num
   );
 }
 
-export function TvReveal({ view, endsAt }: { view: ViewOf<'reveal'>; endsAt: number }) {
+type RevealProps = { view: ViewOf<'reveal'>; endsAt: number; onShown: () => void };
+
+export function TvReveal({ view, endsAt, onShown }: RevealProps) {
   const { phase, players, code } = view;
   const [a, b] = phase.answers;
   const best = Math.max(a.points, b.points);
@@ -70,6 +72,9 @@ export function TvReveal({ view, endsAt }: { view: ViewOf<'reveal'>; endsAt: num
   const showsVotes = beat >= 1;
   const showsAuthors = beat >= REVEAL_BEATS.length;
   const isSweep = a.sweep || b.sweep;
+  useEffect(() => {
+    if (showsAuthors) onShown();
+  }, [showsAuthors, onShown]);
   useEffect(() => {
     // Returned so that the sound stops if the host skips ahead.
     if (showsAuthors) return sounds.play(isSweep ? 'sweep' : 'reveal');
