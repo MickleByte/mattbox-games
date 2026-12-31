@@ -24,7 +24,13 @@ export function TvUnrolling({ view }: { view: ViewOf<'unrolling'> }) {
       corner={cornerFor(phase)}
       code={code}
     >
-      <Board prompt={prompt} links={links} left={left} ringed={links.length - 1} />
+      <Board
+        prompt={prompt}
+        links={links}
+        left={left}
+        ringed={links.length - 1}
+        newest={links.length - 1}
+      />
     </TvFrame>
   );
 }
@@ -35,6 +41,7 @@ export function TvPicking({ view, endsAt }: { view: ViewOf<'picking'>; endsAt: n
   const { starter, prompt, links, choices } = phase;
   const { name } = playerById(players, starter);
   const numberOf = (link: number) => choices.indexOf(link) + 1;
+  useEffect(() => sounds.play('choose'), []);
   return (
     <TvFrame title={`${name}, which one’s your favourite?`} corner={cornerFor(phase)} code={code}>
       <Board
@@ -43,7 +50,12 @@ export function TvPicking({ view, endsAt }: { view: ViewOf<'picking'>; endsAt: n
         faded={[...links.keys()].filter((link) => !choices.includes(link))}
         pin={(link) =>
           choices.includes(link) ? (
-            <span className="badge badge-small board-number">{numberOf(link)}</span>
+            <span
+              className="badge badge-small board-number arrives"
+              style={{ animationDelay: `${numberOf(link) * 90}ms` }}
+            >
+              {numberOf(link)}
+            </span>
           ) : (
             <Credit>{name}’s own</Credit>
           )
@@ -102,7 +114,7 @@ export function TvFavourite({ view, endsAt, onShown }: FavouriteProps) {
 /** Under a space on the board. The box stays the same size, and the words shrink to fit it. */
 const Credit = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
   <Fit max={24} className="board-credit">
-    <p className={className}>{children}</p>
+    <p className={`arrives ${className}`}>{children}</p>
   </Fit>
 );
 

@@ -24,8 +24,10 @@ const MUSIC: Partial<Record<RoomView['phase']['name'], TuneName>> = {
   lobby: 'lobby',
   answering: 'writing',
   'final-answering': 'writing',
-  sketching: 'writing',
-  captioning: 'writing',
+  sketching: 'sketching',
+  captioning: 'sketching',
+  unrolling: 'gallery',
+  picking: 'gallery',
 };
 
 /** Sound comes from the TV only. */

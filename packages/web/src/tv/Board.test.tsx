@@ -57,8 +57,14 @@ test.each([2, 3, 4, 5, 6])('%i spaces fit on the stage without touching', (count
 });
 
 test('an arrow leads to everything that is shown, and to nothing else', () => {
-  const { container } = render(<Board prompt={PROMPT} links={linksOf(4)} left={1} />);
-  const path = container.querySelector('.board-arrows')?.getAttribute('d') ?? '';
+  const { container } = render(
+    <Drawings value={ALL}>
+      <Board prompt={PROMPT} links={linksOf(4)} left={1} />
+    </Drawings>,
+  );
+  const path = [...container.querySelectorAll('.board-arrow')]
+    .map((arrow) => arrow.getAttribute('d'))
+    .join('');
   // Each arrow is a line and a head.
   expect(path.match(/M/g)).toHaveLength(4 * 2);
 });
@@ -75,9 +81,13 @@ test('a sketch is drawn once it gets here', () => {
       <Board prompt={PROMPT} links={linksOf(3)} />
     </Drawings>,
   );
-  const [first, second] = screen.getAllByRole('img');
+  const [first, ...others] = screen.getAllByRole('img');
   expect(first?.querySelectorAll('path')).toHaveLength(1);
-  expect(first?.textContent).toBe('');
-  expect(second?.querySelectorAll('path')).toHaveLength(0);
-  expect(second?.textContent).toBe('Loading…');
+  expect(others).toHaveLength(0);
+  expect(spaces().map(({ textContent }) => textContent)).toEqual([
+    PROMPT,
+    '',
+    'Line 1',
+    'Loading…',
+  ]);
 });

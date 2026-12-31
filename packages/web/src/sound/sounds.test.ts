@@ -60,3 +60,67 @@ test('is silent until the browser allows it', async () => {
   sounds.play('join');
   expect(createOscillator).not.toHaveBeenCalled();
 });
+
+test('every effect and tune can be played, and mute silences them all', async () => {
+  const gains: { gain: { value: number } }[] = [];
+  const param = () => ({
+    value: 1,
+    setValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+  });
+  const node = () => ({
+    ...fakeNode(),
+    gain: param(),
+    frequency: param(),
+    start: vi.fn(),
+    stop: vi.fn(),
+    disconnect: vi.fn(),
+  });
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      state = 'running';
+      currentTime = 0;
+      sampleRate = 10;
+      destination = {};
+      createGain = () => {
+        const made = node();
+        gains.push(made);
+        return made;
+      };
+      createDynamicsCompressor = node;
+      createOscillator = node;
+      createBiquadFilter = node;
+      createBufferSource = node;
+      createBuffer = () => ({ getChannelData: () => new Float32Array(10) });
+      resume = async () => {};
+    },
+  );
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const sounds = await load();
+  const { effects } = await import('./effects');
+  const { tunes } = await import('./tunes');
+  sounds.unlock();
+  await vi.waitFor(() => expect(sounds.getState().ready).toBe(true));
+  // Everything goes through the first one that is made.
+  const [master] = gains;
+  expect(master?.gain.value).toBeGreaterThan(0);
+
+  for (const name of Object.keys(effects) as (keyof typeof effects)[]) {
+    const before = gains.length;
+    sounds.play(name, 2)();
+    expect(gains.length).toBeGreaterThan(before + 1);
+  }
+  for (const name of Object.keys(tunes) as (keyof typeof tunes)[]) {
+    const before = gains.length;
+    sounds.music(name);
+    expect(gains.length).toBeGreaterThan(before + 1);
+  }
+  sounds.music(null);
+  expect(warn).not.toHaveBeenCalled();
+
+  sounds.change({ muted: true });
+  expect(master?.gain.value).toBe(0);
+  warn.mockRestore();
+});

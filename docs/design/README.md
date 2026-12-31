@@ -50,6 +50,7 @@ The [prompt admin page](screens/sketchy-lines/6-admin-prompts.png) has a tab for
 
 - Results wait for a beat: a drum roll, then the votes, then the bags come off. The beats are in `useBeats.ts`. The TV says when it is done, and only then are phones sent the result, so no phone gives it away.
 - Movement is in the last part of `tv.css`. It is switched off by `prefers-reduced-motion`.
+- In Sketchy Lines, an arrow draws itself to the next space, and then the sketch there draws itself line by line. What was rubbed out never shows. The times are in `movement.ts`.
 - Sound plays on the TV only. Every effect and tune is made in code in `packages/web/src/sound`, written for this game, so there are no audio files and nothing to license.
 
 ## Style
