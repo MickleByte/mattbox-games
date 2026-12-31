@@ -18,21 +18,26 @@ type Run = {
   display_title: string;
 };
 
-const { workflow_runs: runs } = await api<{ workflow_runs: Run[] }>(
-  'actions/workflows/review.yml/runs?per_page=100',
-);
+/** Newest first. Two pull requests can share a commit, so the commit alone is not enough. */
+async function latestReview({ number, head }: Pull): Promise<Run | undefined> {
+  const { workflow_runs: runs } = await api<{ workflow_runs: Run[] }>(
+    `actions/workflows/review.yml/runs?head_sha=${head.sha}&per_page=100`,
+  );
+  return runs.find(({ display_title }) => display_title === `Review #${number}`);
+}
+
 let started = 0;
-// One that is stacked on another pull request is reviewed again anyway once it is aimed at main.
-for (const { number, head } of await apiList<Pull>('pulls?state=open&base=main&direction=asc')) {
+for (const pull of await apiList<Pull>('pulls?state=open&direction=asc')) {
+  const { number, head } = pull;
   if (started === MAX_AT_ONCE) break;
   if (head.repo?.full_name !== env('REPO')) continue;
-  // Newest first. One that somebody cancelled is left alone.
-  const run = runs.find(({ display_title }) => display_title === `Review #${number}`);
+  const run = await latestReview(pull);
+  // One that somebody cancelled is left alone.
   if (run?.status !== 'completed' || run.conclusion === 'cancelled') continue;
   const comments = (await apiList<Comment>(`issues/${number}/comments`))
     .filter(({ user }) => user.login === 'github-actions[bot]')
     .map(({ body }) => body);
-  if (hasVerdict(comments, head.sha)) continue;
+  if (hasVerdict(comments, `${run.id}.${run.run_attempt}`)) continue;
   if (run.run_attempt >= MAX_ATTEMPTS) {
     await api(`issues/${number}/labels`, 'POST', { labels: ['needs-human'] });
     continue;
