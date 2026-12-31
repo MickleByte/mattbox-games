@@ -47,7 +47,7 @@ export function useAdmin() {
     let socket: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout>;
     let replyTimer: ReturnType<typeof setTimeout>;
-    let isSaving = false;
+    let saving: 'one' | 'many' | null = null;
     const lists: Record<GameId, { version: number; prompts: Prompt[] }> = {
       bagheads: { version: 0, prompts: [] },
       sketch: { version: 0, prompts: [] },
@@ -58,13 +58,13 @@ export function useAdmin() {
 
     const answered = () => {
       clearTimeout(replyTimer);
-      isSaving = false;
+      saving = null;
       update({ busy: false });
     };
 
     /** Gives up on this connection, whether it was closed or has only gone quiet. */
     const drop = () => {
-      if (isSaving) update({ problem: 'The connection dropped. Check whether that was saved.' });
+      if (saving) update({ problem: 'The connection dropped. Check whether that was saved.' });
       answered();
       update({ online: false });
       const old = socket;
@@ -80,7 +80,8 @@ export function useAdmin() {
     };
 
     const post = (message: ClientMessage) => {
-      isSaving = message.type === 'admin-save' || message.type === 'admin-switch';
+      if (message.type === 'admin-save') saving = 'one';
+      else saving = message.type === 'admin-switch' ? 'many' : null;
       update({ busy: true });
       awaitReply();
       socket?.send(JSON.stringify(message));
@@ -101,7 +102,8 @@ export function useAdmin() {
         const { game, version, from, total, saved } = message;
         // True whichever list this is, so it must not wait for the rest of it.
         if (saved && from === 0 && !stopped) {
-          isSaving = false;
+          // Ticks are kept until the whole list is here, so that still needs a warning if it stops.
+          if (saving === 'one') saving = null;
           setState((old) => ({ ...old, saved: [...old.saved, saved] }));
         }
         // An older list than the one we have can still be on its way.

@@ -352,6 +352,32 @@ describe('ticking several', () => {
     expect(texts()[0]).toContain('Off');
   });
 
+  test('an answer that stops half-way keeps the ticks, and says to check', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two');
+    vi.useFakeTimers();
+    click('Switch off');
+    const after = [off('One'), off('Two'), prompt('Three')];
+    await receive({
+      type: 'prompts',
+      game: 'bagheads',
+      version: 2,
+      from: 0,
+      total: 3,
+      prompts: after.slice(0, 2),
+      saved: lastSwitch().id,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(REPLY_WITHIN_MS + 2000));
+    expect(bar()).toContain('2 ticked');
+    await act(async () => {
+      FakeSocket.latest.dispatchEvent(new Event('open'));
+    });
+    await list(2, after);
+    expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+    expect(bar()).toContain('2 ticked');
+    expect(texts()[0]).toContain('Off');
+  });
+
   test('a tick follows its prompt through a change of wording here', async () => {
     await list(1, BOOK);
     tick('Two');
