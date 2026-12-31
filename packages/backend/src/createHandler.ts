@@ -118,13 +118,21 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
    * Runs on every ping. API Gateway does not promise to say when a screen goes away, but sending to
    * everyone finds out.
    */
-  async function noticeWhoIsAway(connectionId: string): Promise<void> {
+  async function checkRoom(connectionId: string, isSeated: boolean): Promise<void> {
     const code = await store.roomCodeFor(connectionId);
     const stored = code ? await store.loadRoom(code, now()) : null;
     if (!stored) return;
     if (memberByConnection(stored.room, connectionId)) await broadcast(stored);
     // It was told when it lost its seat, but the message may not have arrived.
-    else await send(connectionId, { type: 'replaced' });
+    else if (isSeated) await send(connectionId, { type: 'replaced' });
+  }
+
+  /**
+   * Ties a connection to a room before it gets a seat there, so that it can never have seats in two.
+   * Our own screens open a new connection to try another room.
+   */
+  async function chooseRoom({ connectionId }: Connection, code: string): Promise<void> {
+    if (!(await store.bindConnection(connectionId, code, now()))) throw new Refusal('bad-message');
   }
 
   /**
@@ -150,11 +158,6 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     const member = memberByConnection(stored.room, connectionId);
     if (!member) return void (await send(connectionId, { type: 'replaced' }));
     const { code } = stored.room;
-    if (!(await store.bindConnection(connectionId, code, now()))) {
-      // It has a seat in another room. Our own screens open a new connection to change rooms.
-      await leave(connectionId, code);
-      throw new Refusal('bad-message');
-    }
     const { token } = seatOf(stored.room, member);
     await send(connectionId, { type: 'seated', code, token, role: member.role });
     await broadcast(stored);
@@ -173,6 +176,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
       host: { token, ...connection },
     });
     const stored = { room, version: 1 };
+    await chooseRoom(connection, code);
     if (await store.saveRoom(stored, 0, now())) return confirmSeat(connection, stored);
     await takeSeat(connection, (sit) =>
       changeRoom(code, (existing) => {
@@ -188,6 +192,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   ): Promise<void> {
     const parsed = parseRoomCode(code);
     if (!parsed) throw new Refusal('no-room');
+    await chooseRoom(connection, parsed);
     const id = newId();
     await takeSeat(connection, (sit) =>
       changeRoom(parsed, (room) => {
@@ -206,6 +211,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   ): Promise<void> {
     const parsed = parseRoomCode(code);
     if (!parsed) throw new Refusal('lost-seat');
+    await chooseRoom(connection, parsed);
     await takeSeat(connection, (sit) =>
       changeOwnRoom(parsed, (room) => {
         const member = memberByToken(room, token);
@@ -253,14 +259,15 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     if (removed) await send(removed, refusal(new Refusal('removed')));
   }
 
-  async function receive(connection: Connection, message: ClientMessage | null): Promise<void> {
+  async function receive(connection: Connection, body: string | undefined): Promise<void> {
     const { connectionId } = connection;
+    const message = parseClientMessage(body);
     if (!message) throw new Refusal('bad-message');
     switch (message.type) {
       case 'ping':
         await store.touchConnection(connectionId, now());
         await send(connectionId, { type: 'pong', id: message.id });
-        return noticeWhoIsAway(connectionId);
+        return checkRoom(connectionId, message.isSeated);
       case 'create':
         return create(connection, message);
       case 'join':
@@ -307,10 +314,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
 
   async function disconnect(connectionId: string): Promise<void> {
     const code = await store.removeConnection(connectionId);
-    if (code) await leave(connectionId, code);
-  }
-
-  async function leave(connectionId: string, code: string): Promise<void> {
+    if (!code) return;
     try {
       await emptySeats(code, [connectionId]);
     } catch (error) {
@@ -326,13 +330,11 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     } else if (eventType === 'DISCONNECT') {
       await disconnect(connectionId);
     } else {
-      const message = parseClientMessage(body);
       try {
-        await receive({ connectionId, connectedAt }, message);
+        await receive({ connectionId, connectedAt }, body);
       } catch (error) {
         if (!(error instanceof Refusal)) throw error;
-        const token = message && 'token' in message ? { token: message.token } : {};
-        await send(connectionId, { ...refusal(error), ...token });
+        await send(connectionId, refusal(error));
       }
     }
     return { statusCode: 200 };
