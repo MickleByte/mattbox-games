@@ -3,12 +3,13 @@ import { once } from 'node:events';
 import { connect } from 'node:net';
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { createRoom, resolveTimers } from '@mattbox/game';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createHandler } from '../src/createHandler';
 import { apiGatewaySender, type Send } from '../src/sender';
+import { STARTER_PACK } from '../src/starterPack';
 import { dynamoStore } from '../src/store';
 import { startDatabase } from './database';
 import { startGateway } from './gateway';
@@ -62,13 +63,34 @@ test('a save based on an old version is refused', async () => {
   const room = createRoom({
     code: 'KVTR',
     timers: resolveTimers(),
-    host: { token: 't', connectionId: null },
+    host: { token: 't', connectionId: null, connectedAt: 0 },
   });
   expect(await store.saveRoom({ room, version: 1 }, 0, 1000)).toBe(true);
   expect(await store.saveRoom({ room, version: 1 }, 0, 1000)).toBe(false);
   expect(await store.saveRoom({ room, version: 2 }, 1, 1000)).toBe(true);
   expect(await store.saveRoom({ room, version: 2 }, 1, 1000)).toBe(false);
   expect(await store.loadRoom('KVTR', 1000)).toEqual({ room, version: 2 });
+});
+
+test('a deployment fills an empty table with prompts, and leaves edited ones alone', async () => {
+  const { endpoint, region, credentials } = database.config;
+  vi.stubEnv('TABLE_NAME', TABLE);
+  vi.stubEnv('AWS_ENDPOINT_URL_DYNAMODB', endpoint);
+  vi.stubEnv('AWS_REGION', region);
+  vi.stubEnv('AWS_ACCESS_KEY_ID', credentials.accessKeyId);
+  vi.stubEnv('AWS_SECRET_ACCESS_KEY', credentials.secretAccessKey);
+  const { handler: fillPrompts } = await import('../src/fillPrompts');
+  const Key = { pk: 'PROMPTS', sk: 'META' };
+  const saved = async () => (await db.send(new GetCommand({ TableName: TABLE, Key }))).Item;
+
+  expect(await saved()).toBeUndefined();
+  await fillPrompts();
+  expect(await saved()).toEqual({ ...Key, ...STARTER_PACK });
+  const edited = { ...Key, normal: ['Only this'], final: ['And this'] };
+  await db.send(new PutCommand({ TableName: TABLE, Item: edited }));
+  await fillPrompts();
+  expect(await saved()).toEqual(edited);
+  vi.unstubAllEnvs();
 });
 
 test('a malformed connection ID is refused, and the server carries on', async () => {
@@ -166,12 +188,13 @@ test('a connection that closes during a message is only forgotten once that is d
   other.stop();
 });
 
-test('the local server never uses the AWS settings of whoever runs it', async () => {
-  const server = spawn(process.execPath, ['--import', 'tsx', 'local/server.ts'], {
+test('the local server never uses the AWS settings of whoever runs it', async ({
+  onTestFinished,
+}) => {
+  const server = spawn(process.execPath, ['--import', 'tsx', 'local/server.ts', '0'], {
     cwd: new URL('..', import.meta.url),
     env: {
       ...process.env,
-      BACKEND_PORT: '0',
       AWS_PROFILE: 'work',
       AWS_ENDPOINT_URL: 'http://localhost:1',
       AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true',
@@ -180,23 +203,27 @@ test('the local server never uses the AWS settings of whoever runs it', async ()
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  try {
-    const stopped = once(server, 'exit').then(([code]) => {
-      throw new Error(`The server stopped with ${code}`);
-    });
-    const [output] = await Promise.race([once(server.stdout, 'data'), stopped]);
-    const url = String(output).match(/ws:\S+/)?.[0] ?? '';
-    const socket = new WebSocket(url);
-    await once(socket, 'open');
-    socket.send('{"type":"ping","id":"1"}');
-    const [reply] = await once(socket, 'message');
-    expect(JSON.parse(String(reply))).toEqual({ type: 'pong', id: '1' });
-    socket.close();
-    stopped.catch(() => {});
-  } finally {
-    server.kill();
-  }
+  // Runs even if the test is stopped for taking too long.
+  onTestFinished(() => void server.kill());
+  const stopped = once(server, 'exit').then(([code]) => {
+    throw new Error(`The server stopped with ${code}`);
+  });
+  const [output] = await Promise.race([once(server.stdout, 'data'), stopped]);
+  const url = String(output).match(/ws:\S+/)?.[0] ?? '';
+  const socket = new WebSocket(url);
+  await once(socket, 'open');
+  socket.send('{"type":"ping","id":"1"}');
+  const [reply] = await once(socket, 'message');
+  expect(JSON.parse(String(reply))).toEqual({ type: 'pong', id: '1' });
+  socket.close();
 }, 20_000);
+
+test('AWS settings are forgotten however they are written, since Windows ignores case', async () => {
+  process.env.aws_use_fips_endpoint = 'true';
+  const { stop } = await startDatabase('other');
+  stop();
+  expect(process.env.aws_use_fips_endpoint).toBeUndefined();
+});
 
 test('only this computer can reach the gateway', () => {
   expect(['127.0.0.1', '::1']).toContain(gateway.address);

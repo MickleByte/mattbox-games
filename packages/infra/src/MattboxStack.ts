@@ -19,16 +19,21 @@ import {
 } from 'aws-cdk-lib/aws-cloudfront';
 import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { AttributeType, Billing, TableV2 } from 'aws-cdk-lib/aws-dynamodb';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
 import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
+import { Trigger } from 'aws-cdk-lib/triggers';
 import type { Construct } from 'constructs';
 
 const LOG_RETENTION = RetentionDays.THREE_DAYS;
 const WS_STAGE = 'live';
-const BUCKET_EMPTIER = 'Custom::S3AutoDeleteObjectsCustomResourceProvider';
+const HELPER_LOGS = {
+  'Custom::S3AutoDeleteObjectsCustomResourceProvider': 'EmptierLogs',
+  'AWSCDK.TriggerCustomResourceProviderCustomResourceProvider': 'TriggerLogs',
+};
 
 export type MattboxStackProps = StackProps & {
   webDist: string;
@@ -56,26 +61,24 @@ export class MattboxStack extends Stack {
       removalPolicy: keepData ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
 
-    const backend = new NodejsFunction(this, 'Backend', {
-      entry: join(import.meta.dirname, '../../backend/src/handler.ts'),
-      runtime: Runtime.NODEJS_24_X,
-      architecture: Architecture.ARM_64,
-      memorySize: 512,
-      timeout: Duration.seconds(10),
-      logGroup: this.logGroup('BackendLogs'),
-      bundling: { format: OutputFormat.CJS, minify: true, sourceMap: true, externalModules: [] },
-      environment: {
-        TABLE_NAME: table.tableName,
-        ADMIN_PASSWORD_HASH: adminPasswordHash,
-        NODE_OPTIONS: '--enable-source-maps',
-      },
-    });
+    const backend = this.lambda('Backend', 'handler.ts', table);
+    backend.addEnvironment('ADMIN_PASSWORD_HASH', adminPasswordHash);
     table.grant(
       backend,
       'dynamodb:GetItem',
       'dynamodb:PutItem',
       'dynamodb:UpdateItem',
       'dynamodb:DeleteItem',
+    );
+
+    const filler = this.lambda('PromptFiller', 'fillPrompts.ts', table);
+    filler.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['dynamodb:GetItem', 'dynamodb:PutItem'],
+        resources: [table.tableArn],
+        // The prompts, and nothing else in the table.
+        conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['PROMPTS'] } },
+      }),
     );
 
     const route = (name: string) => ({
@@ -113,6 +116,9 @@ export class MattboxStack extends Stack {
         responseHeadersPolicy: this.securityHeaders(live.url),
       },
     });
+    // New permissions can take a few seconds to work. A new distribution takes minutes, so wait for it.
+    new Trigger(this, 'FillPrompts', { handler: filler, executeAfter: [filler, distribution] });
+
     new BucketDeployment(this, 'SiteFiles', {
       destinationBucket: site,
       sources: [
@@ -127,15 +133,27 @@ export class MattboxStack extends Stack {
       logGroup: this.logGroup('SiteFilesLogs'),
     });
 
-    // CDK's bucket-emptying helper would otherwise leave its logs behind.
-    const emptier = this.node.findChild(BUCKET_EMPTIER).node.findChild('Handler') as CfnResource;
-    emptier.addPropertyOverride(
-      'LoggingConfig.LogGroup',
-      this.logGroup('EmptierLogs').logGroupName,
-    );
+    // CDK's own helpers would otherwise leave their logs behind.
+    for (const [helper, logs] of Object.entries(HELPER_LOGS)) {
+      const handler = this.node.findChild(helper).node.findChild('Handler') as CfnResource;
+      handler.addPropertyOverride('LoggingConfig.LogGroup', this.logGroup(logs).logGroupName);
+    }
 
     new CfnOutput(this, 'SiteUrl', { value: `https://${distribution.distributionDomainName}` });
     new CfnOutput(this, 'BackendUrl', { value: live.url });
+  }
+
+  private lambda(id: string, file: string, table: TableV2): NodejsFunction {
+    return new NodejsFunction(this, id, {
+      entry: join(import.meta.dirname, '../../backend/src', file),
+      runtime: Runtime.NODEJS_24_X,
+      architecture: Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.seconds(10),
+      logGroup: this.logGroup(`${id}Logs`),
+      bundling: { format: OutputFormat.CJS, minify: true, sourceMap: true, externalModules: [] },
+      environment: { TABLE_NAME: table.tableName, NODE_OPTIONS: '--enable-source-maps' },
+    });
   }
 
   private logGroup(id: string): LogGroup {

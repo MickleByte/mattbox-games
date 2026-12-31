@@ -6,7 +6,14 @@ import { RULES } from './rules';
 import type { Timers } from './timers';
 
 /** A screen that belongs to the room. The token proves who it is when it comes back. */
-type Seat = { token: string; connectionId: string | null };
+type Seat = {
+  token: string;
+  connectionId: string | null;
+  /** When the latest connection was made. A message from an older one must not take the seat back. */
+  connectedAt: number;
+};
+
+export type Connection = { connectionId: string; connectedAt: number };
 
 export type Player = Seat & {
   id: string;
@@ -76,15 +83,23 @@ export function addPlayer(
 
 /** Two names with the same result cannot be told apart on screen. */
 const looks = (name: string) =>
-  name.normalize('NFKC').replace(INVISIBLE, '').toLocaleLowerCase('en');
+  name
+    .normalize('NFKC')
+    .replace(INVISIBLE, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLocaleLowerCase('en')
+    // Again, because an invisible character can keep a letter and its accent apart.
+    .normalize('NFKC');
 
 /** Points a seat at a new connection, or at none when its screen has gone. */
-export function setConnection(room: Room, member: Member, connectionId: string | null): Room {
-  if (member.role === 'host') return { ...room, host: { ...room.host, connectionId } };
+export function setConnection(room: Room, member: Member, connection: Connection | null): Room {
+  const change = connection ?? { connectionId: null };
+  if (member.role === 'host') return { ...room, host: { ...room.host, ...change } };
   return {
     ...room,
     players: room.players.map((player) =>
-      player.id === member.id ? { ...player, connectionId } : player,
+      player.id === member.id ? { ...player, ...change } : player,
     ),
   };
 }

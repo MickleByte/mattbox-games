@@ -1,4 +1,5 @@
 import type { Matchup, SideResult } from './matchup';
+import { RULES } from './rules';
 
 export type FinalEntry = { author: string; text: string };
 
@@ -34,3 +35,7 @@ export type Phase =
   | { name: 'winner' };
 
 export type PhaseNamed<N extends Phase['name']> = Extract<Phase, { name: N }>;
+
+/** How long after its deadline a phase ends. Those that wait for nobody end at once. */
+export const settleMsFor = ({ name }: { name: Phase['name'] }): number =>
+  /answering|voting/.test(name) ? RULES.settleMs : 0;
