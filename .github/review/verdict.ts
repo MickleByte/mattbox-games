@@ -76,7 +76,7 @@ export function formatComment(
   report = 'none',
 ): string {
   const isAnswer = review.outcome !== 'unavailable';
-  const about = `outcome=${review.outcome} sha=${sha}${isAnswer ? ` round=${round} report=${report}` : ''}`;
+  const about = `outcome=${review.outcome} sha=${sha}${isAnswer ? ` round=${round}` : ''} report=${report}`;
   const head = `${MARKER} ${about} -->\n`;
   if (review.outcome === 'unavailable') {
     return `${head}## Review unavailable\n\nThe reviewer gave no usable verdict for ${sha.slice(0, 7)}. This PR waits, and the review is retried automatically.`;
@@ -98,16 +98,20 @@ export function formatComment(
 
 const parseMarker = (comment: string) => {
   const match = comment.match(
-    /^<!-- mattbox-review outcome=(\w+) sha=\w+(?: round=([\w.]+))?(?: report=([\w.]+))? -->/,
+    /^<!-- mattbox-review outcome=(\w+) sha=(\w+)(?: round=([\w.]+))?(?: report=([\w.]+))? -->/,
   );
-  return match && { outcome: match[1], round: match[2], report: match[3] };
+  return match && { outcome: match[1], sha: match[2], round: match[3], report: match[4] };
 };
 
-/** Whether this attempt at a run posted that changes are needed. Older comments have no `report`. */
-export const askedForChanges = (comments: string[], report: string): boolean =>
-  comments
-    .map(parseMarker)
-    .some((mark) => mark?.outcome === 'fail' && (mark.report ?? mark.round) === report);
+/** What this attempt at a run posted, or undefined if it posted nothing. */
+export const reportedBy = (comments: string[], report: string): string | undefined =>
+  comments.map(parseMarker).find((mark) => mark?.report === report)?.outcome;
+
+/** Whether a comment says that the review of this commit was unavailable. */
+export function isUnavailable(comment: string, sha: string): boolean {
+  const mark = parseMarker(comment);
+  return mark?.outcome === 'unavailable' && mark.sha === sha;
+}
 
 /** Counts failed rounds since the last pass. Takes comments oldest first. */
 export function failedRounds(comments: string[]): number {

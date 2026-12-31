@@ -3,9 +3,8 @@
  * is missing on each pull request, so an outage cannot make it forget one.
  */
 import { api, apiList, type Comment, env } from './github.ts';
-import { askedForChanges } from './verdict.ts';
+import { reportedBy } from './verdict.ts';
 
-const MAX_ATTEMPTS = 12;
 /** More at once would hit the reviewer's rate limit, and then none of them would finish. */
 const MAX_AT_ONCE = 2;
 
@@ -16,6 +15,7 @@ type Run = {
   conclusion: string | null;
   run_attempt: number;
   display_title: string;
+  updated_at: string;
 };
 
 /** Newest first. Two pull requests can share a commit, so the commit alone is not enough. */
@@ -26,24 +26,20 @@ async function latestReview({ number, head }: Pull): Promise<Run | undefined> {
   return runs.find(({ display_title }) => display_title === `Review #${number}`);
 }
 
-async function needsRetry({ number }: Pull, run: Run): Promise<boolean> {
+async function retry({ number }: Pull, run: Run): Promise<boolean> {
   // One that somebody cancelled is left alone.
   if (run.conclusion === 'success' || run.conclusion === 'cancelled') return false;
   const comments = (await apiList<Comment>(`issues/${number}/comments`))
     .filter(({ user }) => user.login === 'github-actions[bot]')
     .map(({ body }) => body);
+  const outcome = reportedBy(comments, `${run.id}.${run.run_attempt}`);
   // A run also fails when the reviewer asks for changes. Then it is the author's turn.
-  return !askedForChanges(comments, `${run.id}.${run.run_attempt}`);
-}
-
-async function retry(pull: Pull, run: Run): Promise<boolean> {
-  if (!(await needsRetry(pull, run))) return false;
-  if (run.run_attempt >= MAX_ATTEMPTS) {
-    await api(`issues/${pull.number}/labels`, 'POST', { labels: ['needs-human'] });
-    return false;
-  }
-  console.log(`Running the review of #${pull.number} again`);
-  await api(`actions/runs/${run.id}/rerun`, 'POST');
+  if (outcome === 'fail') return false;
+  // With nothing posted, there may still be a verdict. Then only the jobs that failed run again, so
+  // that it is reported rather than replaced.
+  const how = outcome === 'unavailable' ? 'rerun' : 'rerun-failed-jobs';
+  console.log(`Review of #${number}: ${how}`);
+  await api(`actions/runs/${run.id}/${how}`, 'POST');
   return true;
 }
 
@@ -55,12 +51,14 @@ for (const pull of await apiList<Pull>('pulls?state=open&direction=asc')) {
   if (run?.status === 'completed') waiting.push({ pull, run });
   else if (run) running++;
 }
+// Whoever has waited longest goes first, so that one that keeps failing cannot hold up the rest.
+waiting.sort((a, b) => a.run.updated_at.localeCompare(b.run.updated_at));
 for (const { pull, run } of waiting) {
   if (running >= MAX_AT_ONCE) break;
   try {
     if (await retry(pull, run)) running++;
   } catch (error) {
-    // GitHub refuses to repeat a run that is over 30 days old. The others must still get their turn.
+    // GitHub refuses to repeat a run more than 50 times, or after 30 days.
     console.log(`::warning::Could not retry the review of #${pull.number}: ${error}`);
   }
 }
