@@ -35,6 +35,8 @@ const click = (name: string) => fireEvent.click(button(name));
 const texts = () => screen.queryAllByRole('listitem').map(({ textContent }) => textContent);
 const addBox = () => screen.getAllByLabelText<HTMLInputElement>('Prompt')[0] as HTMLInputElement;
 
+const editBox = () => screen.getAllByLabelText<HTMLInputElement>('Prompt')[1];
+
 function lastSave() {
   const message = FakeSocket.latest.sent.at(-1);
   if (message?.type !== 'admin-save') throw new Error('Nothing saved');
@@ -86,7 +88,6 @@ test('a draft is only cleared once it has been added', async () => {
 test('an edit sends only what changed, and stays open until that is saved', async () => {
   await list(1, BOOK);
   click('Edit “Two”');
-  const editBox = () => screen.getAllByLabelText<HTMLInputElement>('Prompt')[1];
   const box = editBox();
   if (box) fireEvent.change(box, { target: { value: 'Second' } });
   click('Save');
@@ -136,4 +137,21 @@ test('a save counts even if a newer list overtakes the one that says so', async 
   await list(3, BOOK);
   await receive({ ...answer, version: 2, from: 2, prompts: BOOK.slice(2) });
   expect(addBox().value).toBe('');
+});
+
+test('an edit stays open when its prompt changes, and when the login runs out', async () => {
+  await list(1, BOOK);
+  click('Edit “Two”');
+  const box = editBox();
+  if (box) fireEvent.change(box, { target: { value: 'Half a thought' } });
+  await list(2, [prompt('Renamed elsewhere')]);
+  expect(editBox()?.value).toBe('Half a thought');
+
+  await receive({ type: 'refused', reason: 'admin-expired', message: 'Please log in again.' });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  click('Log in');
+  await receive({ type: 'admin', token: 'new' });
+  await list(2, BOOK);
+  expect(screen.queryByLabelText('Password')).toBeNull();
+  expect(editBox()?.value).toBe('Half a thought');
 });

@@ -19,14 +19,15 @@ function matches({ text, kind, enabled }: Prompt, filter: Filter, search: string
 }
 
 export function AdminPage() {
-  const { online, busy, prompts, problem, saved, logIn, save } = useAdmin();
+  const { online, busy, expired, prompts, problem, saved, logIn, save } = useAdmin();
   return (
     <main className="admin">
       <h1>Mattbox prompts</h1>
-      {prompts ? (
-        <PromptList key="list" busy={busy} prompts={prompts} saved={saved} onSave={save} />
-      ) : (
-        <LogIn busy={busy} onLogIn={logIn} />
+      {(expired || !prompts) && <LogIn busy={busy} onLogIn={logIn} />}
+      {prompts && (
+        <div hidden={expired}>
+          <PromptList busy={busy} prompts={prompts} saved={saved} onSave={save} />
+        </div>
       )}
       {!online && (
         <p className="toast" role="status">
@@ -80,7 +81,7 @@ type ListProps = {
 function PromptList({ busy, prompts, saved, onSave }: ListProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Prompt | null>(null);
   const [added, setAdded] = useState(0);
   const shown = prompts.filter((prompt) => matches(prompt, filter, search));
 
@@ -121,43 +122,44 @@ function PromptList({ busy, prompts, saved, onSave }: ListProps) {
       <p className="admin-count">
         {shown.length} of {prompts.length} prompts. Changes apply from the next game.
       </p>
+      {/* Kept apart from the list, which can change at any time and would take this with it. */}
+      {editing && (
+        <section className="admin-card admin-editing" aria-label="Edit a prompt">
+          <PromptForm
+            start={editing}
+            button="Save"
+            busy={busy}
+            onSave={(next) => onSave(editing.text, next)}
+            saved={saved}
+            onSaved={() => setEditing(null)}
+            onCancel={() => setEditing(null)}
+          />
+        </section>
+      )}
       <ul className="admin-list">
         {shown.map((prompt) => (
           <li key={prompt.text} className={prompt.enabled ? '' : 'admin-off'}>
-            {editing === prompt.text ? (
-              <PromptForm
-                start={prompt}
-                button="Save"
-                busy={busy}
-                onSave={(next) => onSave(prompt.text, next)}
-                saved={saved}
-                onSaved={() => setEditing(null)}
-                onCancel={() => setEditing(null)}
-              />
-            ) : (
-              <>
-                <span className="admin-text">
-                  {prompt.text}
-                  {prompt.kind === 'final' && <small>Final</small>}
-                  {!prompt.enabled && <small>Off</small>}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Edit “${prompt.text}”`}
-                  onClick={() => setEditing(prompt.text)}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={`Switch ${prompt.enabled ? 'off' : 'on'} “${prompt.text}”`}
-                  onClick={() => onSave(prompt.text, { enabled: !prompt.enabled })}
-                >
-                  {prompt.enabled ? 'Switch off' : 'Switch on'}
-                </button>
-              </>
-            )}
+            <span className="admin-text">
+              {prompt.text}
+              {prompt.kind === 'final' && <small>Final</small>}
+              {!prompt.enabled && <small>Off</small>}
+            </span>
+            <button
+              type="button"
+              disabled={editing !== null}
+              aria-label={`Edit “${prompt.text}”`}
+              onClick={() => setEditing(prompt)}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={`Switch ${prompt.enabled ? 'off' : 'on'} “${prompt.text}”`}
+              onClick={() => onSave(prompt.text, { enabled: !prompt.enabled })}
+            >
+              {prompt.enabled ? 'Switch off' : 'Switch on'}
+            </button>
           </li>
         ))}
       </ul>

@@ -28,9 +28,10 @@ test('log in, then add, edit and switch off a prompt', async ({ page }) => {
   await expect(row).toHaveCount(1);
 
   await row.getByRole('button', { name: 'Edit' }).click();
-  await row.getByLabel('Prompt').fill(`${text} edited`);
-  await row.getByLabel('Used in').selectOption('final');
-  await row.getByRole('button', { name: 'Save' }).click();
+  const form = page.getByRole('region', { name: 'Edit a prompt' });
+  await form.getByLabel('Prompt').fill(`${text} edited`);
+  await form.getByLabel('Used in').selectOption('final');
+  await form.getByRole('button', { name: 'Save' }).click();
   await expect(row).toContainText(`${text} edited`);
   await expect(row).toContainText('Final');
 
