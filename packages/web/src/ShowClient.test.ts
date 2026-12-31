@@ -252,6 +252,22 @@ test.each([
   expect(again.sent.at(-1)?.token).not.toBe(asked[0]?.token);
 });
 
+test('a late refusal of an earlier request leaves the corrected one alone', async () => {
+  const { client, first } = await start();
+  const refuse = (token = '') =>
+    first.receive({ type: 'refused', reason: 'name-taken', message: 'Taken', token });
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
+  const wrong = first.sent[0]?.token;
+  refuse(wrong);
+  client.enter({ type: 'join', code: 'KVTR', name: 'Joanna' });
+  refuse(wrong);
+  expect(client.getState()).toMatchObject({ isEntering: true, problem: null });
+  expect(seats.entry()).toMatchObject({ name: 'Joanna' });
+  refuse(first.sent.at(-1)?.token);
+  expect(client.getState()).toMatchObject({ isEntering: false, problem: 'Taken' });
+});
+
 test('a second request waits for the first, so one phone cannot be in two rooms', async () => {
   const { client, first } = await start();
   client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });

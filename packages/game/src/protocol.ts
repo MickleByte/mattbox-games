@@ -21,7 +21,8 @@ export type ServerMessage =
   | { type: 'seated'; code: string; token: string; role: Member['role'] }
   /** `version` rises with every change, so a late, older view can be ignored. */
   | { type: 'view'; version: number; view: RoomView }
-  | { type: 'refused'; reason: RefusalReason; message: string }
+  /** `token` is the one in the request, so that a late answer to an earlier request can be ignored. */
+  | { type: 'refused'; reason: RefusalReason; message: string; token?: string }
   /** Another tab or device has taken this seat. */
   | { type: 'replaced' };
 

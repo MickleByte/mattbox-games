@@ -236,6 +236,8 @@ export class ShowClient {
         this.show(message.version, message.view);
         return;
       case 'refused':
+        // Requests are repeated, so this may be the answer to one that has been corrected since.
+        if (message.token && message.token !== (this.entry ?? this.seat)?.token) return;
         this.setEntry(null);
         if (message.reason === 'lost-seat') {
           this.seat = null;

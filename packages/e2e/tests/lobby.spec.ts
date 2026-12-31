@@ -42,6 +42,31 @@ test('a wrong code and a taken name each get a clear message', async ({ openRoom
   await expect(phone.getByRole('alert')).toContainText('already has that name');
 });
 
+test('a phone that corrects the code from an old link keeps its place after a refresh', async ({
+  openRoom,
+  openPhone,
+}) => {
+  const { code } = await openRoom([]);
+  const phone = await openPhone(`/?room=${code === 'BBBB' ? 'CCCC' : 'BBBB'}`);
+  await phone.getByLabel('Room code').fill(code);
+  await phone.getByLabel('Your name').fill('Jo');
+  await phone.getByRole('button', { name: 'Join the show' }).click();
+  await expect(phone.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
+  await phone.reload();
+  await expect(phone.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
+});
+
+test('the longest names fit on the TV with eight players', async ({ openRoom }) => {
+  const names = Array.from({ length: 7 }, (_, i) => `${i}`.padEnd(12, 'W'));
+  const { tv } = await openRoom([...names, '一二三四五六七八九十甲乙']);
+  const labels = tv.getByRole('list', { name: 'Players' }).locator('.cast-name');
+  await expect(labels).toHaveCount(8);
+  const clipped = await labels.evaluateAll((all) =>
+    all.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+  );
+  expect(clipped).toEqual([]);
+});
+
 test('a refreshed phone and TV both keep their place', async ({ openRoom }) => {
   const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
   await tv.getByRole('button', { name: 'Start the show' }).click();

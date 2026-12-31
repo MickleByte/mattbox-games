@@ -11,7 +11,8 @@ const ENTRY_KEY = 'mattbox-entry';
 
 /**
  * The tab's own copy brings a refreshed page straight back. The browser-wide copy is only
- * offered as a choice, so that opening a second tab does not steal the first one's seat.
+ * offered as a choice, so that opening a second tab does not steal the first one's seat. A browser
+ * that duplicates a tab copies both. Then the duplicate plays on, and the first offers to take over.
  */
 export const seats = {
   forThisTab: () => read<SavedSeat>(sessionStorage, KEY),

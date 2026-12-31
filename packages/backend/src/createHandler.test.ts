@@ -123,6 +123,31 @@ describe('asking again because the answer got lost', () => {
     expect(jo.view().hostConnected).toBe(false);
   });
 
+  test('an older connection hears that a newer one has the seat, and gets it once that has gone', async () => {
+    const { phones, code } = await backend.openRoom(['Jo']);
+    const token = phones[0]?.seat().token ?? '';
+    await phones[0]?.disconnect();
+    const older = await backend.connect();
+    const newer = await backend.connect();
+    await newer.send({ type: 'rejoin', code, token });
+    await older.send({ type: 'rejoin', code, token });
+    expect(older.last('replaced')).toBeDefined();
+    expect(older.last('seated')).toBeUndefined();
+
+    await newer.disconnect();
+    await older.send({ type: 'rejoin', code, token });
+    expect(older.seat().token).toBe(token);
+  });
+
+  test('a refusal says which request it answers', async () => {
+    const { phones, code } = await backend.openRoom(['Jo']);
+    const other = await backend.connect();
+    await other.send({ type: 'join', code, name: 'Jo', token });
+    expect(other.last('refused')).toMatchObject({ reason: 'name-taken', token });
+    await phones[0]?.send({ type: 'start' });
+    expect(phones[0]?.last('refused')).not.toHaveProperty('token');
+  });
+
   test('a TV gets the room it already has, with everyone still in it', async () => {
     const tv = await backend.connect();
     const create = { type: 'create', timers: {}, token } as const;
