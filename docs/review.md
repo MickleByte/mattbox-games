@@ -34,7 +34,7 @@ Only something that would really matter: it spoils a game, leaks something priva
 
 - **No usable verdict** (an outage or a spending limit): the check fails, the PR is labelled `review-retry`, and the review runs again every 15 minutes or so. After 12 attempts it is labelled `needs-human`. It is never skipped.
 - **A PR that adds or changes the retry itself:** scheduled workflows run from `main`, so re-run the Review workflow by hand.
-- **Three failed rounds in a row**, on one commit or several: the PR is labelled `needs-human` and the author stops.
+- **Ten failed rounds in a row**, on one commit or several: the PR is labelled `needs-human` and the author stops.
 - **PRs from forks** are never reviewed, so they cannot merge automatically.
 
 ## Branch protection for `main`
