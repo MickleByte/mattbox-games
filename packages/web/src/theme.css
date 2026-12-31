@@ -78,6 +78,13 @@ button:disabled {
   text-underline-offset: 0.25em;
 }
 
+.sketch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  background: #fff;
+}
+
 .marquee {
   padding: 16px 16px 14px;
   border: 9px solid var(--gold);
