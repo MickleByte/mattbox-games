@@ -169,35 +169,29 @@ test('the TV still shows who is away once the show is on', () => {
 
 describe('a turn of Sketchy Lines', () => {
   const players = [player('Jo'), player('Dan'), player('Priya')];
-  const describing = (you: RoomView['you'], finished: string[] | null): RoomView => ({
+  const describing = (you: RoomView['you'], done: number): RoomView => ({
     ...lobby(you, players),
     game: 'sketch',
     phase: {
       name: 'captioning',
       turn: 2,
       of: 3,
-      finished,
+      finished: { in: done, needed: 2 },
       yours: null,
       remainingMs: 1000,
       movesOnInMs: 3000,
     },
   });
 
-  test('the TV shows who is done', () => {
-    show({ view: describing({ role: 'host' }, ['Dan']) });
-    expect(screen.getAllByText('Done')).toHaveLength(1);
-    expect(screen.getByText('Finished: 1 of 3')).toBeDefined();
-  });
-
-  test('the TV names nobody while someone sits it out', () => {
-    show({ view: describing({ role: 'host' }, null) });
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.queryByText('Done')).toBeNull();
-    expect(screen.queryByText(/Finished/)).toBeNull();
+  test('the TV shows how many are done, and everyone who is playing', () => {
+    show({ view: describing({ role: 'host' }, 1) });
+    expect(screen.getByText('Finished: 1 of 2')).toBeDefined();
+    const names = screen.getAllByRole('listitem').map(({ textContent }) => textContent);
+    expect(names).toEqual(['Jo', 'Dan', 'Priya']);
   });
 
   test('a phone with nothing to describe says so', () => {
-    show({ view: describing({ role: 'player', id: 'Jo' }, null) });
+    show({ view: describing({ role: 'player', id: 'Jo' }, 0) });
     expect(screen.getByRole('heading', { name: 'Sit this one out' })).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
   });

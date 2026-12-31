@@ -11,10 +11,7 @@ type Props = { view: ViewOf<'sketching'> | ViewOf<'captioning'>; endsAt: number 
 export function TvMaking({ view, endsAt }: Props) {
   const { phase, code } = view;
   const { finished, turn, of } = phase;
-  // Nobody is marked as done while someone sits the turn out. The show does not say who that is.
-  const isDone = (id: string) => finished?.includes(id) ?? false;
-  const players = stillIn(view.players);
-  useSoundOnRise('vote', finished?.length ?? 0);
+  useSoundOnRise('vote', finished.in);
   return (
     <TvFrame
       title={phase.name === 'sketching' ? 'Draw what your phone says' : 'Say what you see'}
@@ -27,13 +24,9 @@ export function TvMaking({ view, endsAt }: Props) {
         <strong>
           {turn < of ? 'Then it gets passed on. No peeking!' : 'Last step. Then we find out…'}
         </strong>
-        {finished && `Finished: ${finished.length} of ${players.length}`}
+        Finished: {finished.in} of {finished.needed}
       </p>
-      <Cast
-        players={players}
-        art={({ id, monster }) => monsterArt(monster, isDone(id) ? 'happy' : 'calm')}
-        tag={({ id }) => (isDone(id) ? 'Done' : null)}
-      />
+      <Cast players={stillIn(view.players)} art={({ monster }) => monsterArt(monster, 'calm')} />
     </TvFrame>
   );
 }

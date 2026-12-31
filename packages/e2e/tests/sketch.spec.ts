@@ -24,7 +24,6 @@ test('three players sketch, write and sketch again, and one refreshes part-way',
   await expect(lines(pad(jo))).toHaveCount(2);
   await sendDrawing(jo, 0.6);
   await expect(jo.getByRole('heading', { name: 'Lovely. Passing it on' })).toBeVisible();
-  await expect(tv.getByText('Done')).toHaveCount(1);
   await expect(tv.getByText('Finished: 1 of 3')).toBeVisible();
   await jo.reload();
   await expect(jo.getByRole('heading', { name: 'Lovely. Passing it on' })).toBeVisible();

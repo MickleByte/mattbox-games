@@ -298,16 +298,6 @@
   opacity: 0.35;
 }
 
-.cast-tag {
-  position: absolute;
-  bottom: 60px;
-  padding: 7px 16px 3px;
-  border-radius: 10px;
-  background: var(--gold);
-  font-size: 24px;
-  font-weight: 900;
-}
-
 .cast-away {
   position: absolute;
   bottom: 150px;

@@ -534,7 +534,7 @@ describe('drawings', () => {
         name: 'captioning',
         turn: 2,
         of: 3,
-        finished: [],
+        finished: { in: 0, needed: 3 },
         yours: sketch === null ? null : { sketch, sent: false },
         remainingMs: 1000,
         movesOnInMs: 3000,
