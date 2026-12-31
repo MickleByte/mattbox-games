@@ -6,6 +6,7 @@ import {
   type ServerMessage,
 } from '@mattbox/game';
 import { loadBackendUrl } from './backendUrl';
+import { dropLink } from './link';
 import { type Entry, type SavedSeat, seats } from './seats';
 
 export type ShowState = {
@@ -65,6 +66,8 @@ export class ShowClient {
   /** Drawings that this connection has asked for. */
   private readonly asked = new Set<string>();
   private askTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Set from asking to leave until this screen has left. */
+  private leaveTimer: ReturnType<typeof setTimeout> | undefined;
   private pingId = '';
   private pingedAt = 0;
   private askedAt = 0;
@@ -127,8 +130,45 @@ export class ShowClient {
   enter(entry: WithoutToken<Entry>): void {
     if (this.entry) return;
     this.update({ problem: null });
-    this.setEntry({ ...entry, token: createToken() });
+    const left = entry.type === 'join' ? seats.takeLeft(entry.code) : null;
+    this.setEntry({ ...entry, token: left?.token ?? createToken() });
     this.askForSeat();
+  }
+
+  /** Gives up a player's seat. It always works on this phone, even if the backend cannot be told. */
+  leave(): void {
+    const { entry } = this;
+    // Someone who has just joined can be shown the room before we hear of their seat.
+    const joining: SavedSeat | null = entry?.type === 'join' ? { ...entry, role: 'player' } : null;
+    const seat = this.seat ?? joining;
+    if (!seat || this.leaveTimer) return;
+    const { code, token, role } = seat;
+    seats.saveLeft({ code, token, role });
+    // Before the answer, so that a refresh in between does not ask for the seat back.
+    seats.clear(seat);
+    this.setEntry(null);
+    dropLink();
+    clearTimeout(this.askTimer);
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.finishLeaving();
+      return;
+    }
+    this.leaveTimer = setTimeout(() => this.finishLeaving(), ASK_AGAIN_AFTER_MS);
+    // A view can come before we hear of the seat. With neither yet, this waits for the seat.
+    if (this.isSeated || this.hasView) this.post({ type: 'leave' });
+  }
+
+  /** For a screen whose seat another one has taken. That one keeps it. */
+  startOver(): void {
+    seats.clearForThisTab();
+    this.seat = null;
+    this.finishLeaving();
+  }
+
+  /** A connection belongs to one room, so the next room needs another one. */
+  private finishLeaving(): void {
+    this.forgetSeat();
+    this.startAfresh();
   }
 
   /** Goes back to a seat, even if another tab has it. That takes a newer connection than its own. */
@@ -178,6 +218,8 @@ export class ShowClient {
   }
 
   private async connect(): Promise<void> {
+    // The connection dropped before the answer came. Asking for the seat back would undo it.
+    if (this.leaveTimer) this.forgetSeat();
     clearTimeout(this.retryTimer);
     const attempt = ++this.attempt;
     if (this.state.connection !== 'offline') this.update({ connection: 'connecting' });
@@ -232,7 +274,6 @@ export class ShowClient {
   private retry(): void {
     this.socket = null;
     this.isSeated = false;
-    this.isSeated = false;
     this.cancelTimeUp();
     clearTimeout(this.connectTimer);
     clearTimeout(this.pongTimer);
@@ -263,6 +304,13 @@ export class ShowClient {
   }
 
   private receive(message: ServerMessage): void {
+    if (this.leaveTimer) {
+      // Late news of the seat must not save it again.
+      if (message.type === 'seated') this.post({ type: 'leave' });
+      const isOut = message.type === 'refused' && message.reason === 'lost-seat';
+      if (isOut) this.finishLeaving();
+      if (['seated', 'view', 'refused'].includes(message.type)) return;
+    }
     switch (message.type) {
       case 'pong':
         // A late answer to an earlier ping says nothing about how things are now.
@@ -300,6 +348,9 @@ export class ShowClient {
         this.showProblem(message.message);
         return;
       }
+      case 'left':
+        this.finishLeaving();
+        return;
       case 'replaced':
         this.update({ connection: 'replaced' });
         this.socket?.close();
@@ -309,6 +360,9 @@ export class ShowClient {
   }
 
   private forgetSeat(): void {
+    clearTimeout(this.leaveTimer);
+    this.leaveTimer = undefined;
+    dropLink();
     if (this.seat) seats.clear(this.seat);
     this.seat = null;
     this.isSeated = false;

@@ -11,7 +11,7 @@ export type PublicPlayer = {
   name: string;
   monster: number;
   connected: boolean;
-  /** Removed by the host. Still listed, because an answer of theirs may be on screen. */
+  /** Left, or was removed by the host. Still listed, because an answer of theirs may be on screen. */
   gone: boolean;
 };
 

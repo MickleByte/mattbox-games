@@ -22,8 +22,15 @@ export type Player = Seat & {
   name: string;
   monster: number;
   score: number;
-  /** Removed by the host mid-show. Kept until it ends, because their answers may still be shown. */
+  /** Out of the show, but kept until it ends, because their answers may still be shown. */
   gone?: boolean;
+  /**
+   * Went by choice, so they may come back while the show is on. Someone who goes once there is a
+   * winner is not `gone`, because the result stands.
+   */
+  left?: boolean;
+  /** Left and came back. Bagheads forgets it at the start of a round. */
+  returned?: boolean;
 };
 
 export type Room = {
@@ -67,7 +74,17 @@ export function memberByConnection(room: Room, connectionId: string): Member | n
 
 export function memberByToken(room: Room, token: string): Member | null {
   if (room.host.token === token) return { role: 'host' };
-  const player = activePlayers(room).find((p) => p.token === token);
+  const player = activePlayers(room).find((p) => p.token === token && !p.left);
+  return player ? { role: 'player', id: player.id } : null;
+}
+
+/**
+ * Someone who left, and may come back. Someone who was removed has no token to find, and once there is
+ * a winner, the score of someone who was not there for it could change who that is.
+ */
+export function leaverByToken(room: Room, token: string): Member | null {
+  const candidates = room.phase.name === 'winner' ? activePlayers(room) : room.players;
+  const player = candidates.find((p) => p.token === token && p.left);
   return player ? { role: 'player', id: player.id } : null;
 }
 
@@ -107,14 +124,20 @@ const looks = (name: string) =>
     // Again, because an invisible character can keep a letter and its accent apart.
     .normalize('NFKC');
 
-/** Points a seat at a new connection, or at none when its screen has gone. */
+/**
+ * Points a seat at a new connection, or at none when its screen has gone. A player who had left is
+ * back in the show.
+ */
 export function setConnection(room: Room, member: Member, connection: Connection | null): Room {
   const change = connection ?? { connectionId: null };
   if (member.role === 'host') return { ...room, host: { ...room.host, ...change } };
   return {
     ...room,
     players: room.players.map((player) =>
-      player.id === member.id ? { ...player, ...change } : player,
+      player.id === member.id ? { ...(connection ? isBack(player) : player), ...change } : player,
     ),
   };
 }
+
+const isBack = ({ gone, left, ...player }: Player): Player =>
+  left ? { ...player, returned: true } : player;

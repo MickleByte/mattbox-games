@@ -113,13 +113,14 @@ function waitingFor(room: Room): string[] {
 }
 
 /**
- * Whether somebody was removed who was dealt into this round. Then the votes stay hidden and always
- * run their full time. Who the show waits for would give away what the removed player wrote.
+ * Whether somebody has gone who was dealt into this round, even if they have come back. Then the votes
+ * stay hidden and always run their full time. Who the show waits for, or how many votes came in while
+ * they were away, would give away what they wrote.
  */
 function hidesVotes({ players, phase }: Room): boolean {
   if (phase.name !== 'voting') return false;
   const dealtIn = new Set(phase.matchups.flatMap(({ authors }) => authors));
-  return players.some(({ id, gone }) => gone && dealtIn.has(id));
+  return players.some(({ id, gone, returned }) => (gone || returned) && dealtIn.has(id));
 }
 
 function moveOn(room: Room, context: Context): Room {
@@ -154,12 +155,16 @@ function startRound(room: Room, round: number, { now, randomInt }: Context): Roo
   const prompts = room.deck?.rounds[round - 1];
   if (!prompts) throw new Error(`No prompts for round ${round}`);
   const playerIds = activePlayers(room).map((player) => player.id);
-  return enter(room, {
-    name: 'answering',
-    round,
-    matchups: pairUp(prompts.slice(0, playerIds.length), playerIds, randomInt),
-    deadline: after(now, room.timers.answerSeconds),
-  });
+  const players = room.players.map(({ returned, ...player }) => player);
+  return enter(
+    { ...room, players },
+    {
+      name: 'answering',
+      round,
+      matchups: pairUp(prompts.slice(0, playerIds.length), playerIds, randomInt),
+      deadline: after(now, room.timers.answerSeconds),
+    },
+  );
 }
 
 type RoundSoFar = { round: number; matchups: Matchup[] };

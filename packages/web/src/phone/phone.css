@@ -34,10 +34,49 @@
 
 .phone-name {
   flex: 1;
+  font-size: 1.25rem;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.phone .phone-leave {
+  flex: none;
+  align-self: center;
+  width: auto;
+  border-radius: 12px;
+  padding: 4px 12px 0;
+  background: rgb(255 255 255 / 15%);
+  color: #fff;
+  font-size: 1.125rem;
+}
+
+.phone-dialog {
+  width: min(420px, calc(100vw - 32px));
+  border: 8px solid var(--gold);
+  border-radius: 20px;
+  padding: 24px 20px;
+  background: var(--cream);
+  color: var(--ink);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.phone-dialog::backdrop {
+  background: rgb(28 11 43 / 70%);
+}
+
+.phone-dialog h2 {
+  margin: 0 0 12px;
+  color: var(--marquee-ink);
+  font: 400 2rem / 1.1 var(--display);
+}
+
+.phone-dialog button {
+  width: 100%;
+  min-height: 64px;
+  margin-top: 16px;
 }
 
 .phone-picture {

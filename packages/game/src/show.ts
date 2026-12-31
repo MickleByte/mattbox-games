@@ -3,7 +3,7 @@ import { type Answer, type GameId, gameOf, type Sketch, type Vote } from './game
 import { movesOnAt } from './phase';
 import { type Context, enter } from './progress';
 import { Refusal } from './refusal';
-import { activePlayers, type Room } from './room';
+import { activePlayers, type Player, type Room } from './room';
 import { canStart } from './rules';
 
 // The running of a show, whichever game it is.
@@ -30,7 +30,10 @@ export const playAgain = (room: Room): Room =>
   room.phase.name === 'winner' ? backToLobby(room) : room;
 
 const backToLobby = (room: Room): Room =>
-  enter({ ...room, deck: null, players: activePlayers(room) }, { name: 'lobby' });
+  enter(
+    { ...room, deck: null, players: activePlayers(room).filter(({ left }) => !left) },
+    { name: 'lobby' },
+  );
 
 /** Moves on without waiting for the clock. */
 export function skip(room: Room, step: number, context: Context): Room {
@@ -63,17 +66,29 @@ const isPlaying = ({ phase }: Room) => phase.name !== 'lobby' && phase.name !== 
 export function removePlayer(room: Room, playerId: string, context: Context): Room {
   // Once there is a winner, the result stands. They can be removed back in the lobby.
   if (room.phase.name === 'winner') return room;
+  return takeOut(room, playerId, { gone: true, connectionId: null, token: null }, context);
+}
+
+/** The show goes on as if they had been removed, but their token still works, so they can come back. */
+export function leaveShow(room: Room, playerId: string, context: Context): Room {
+  const left = { left: true, connectionId: null };
+  if (room.phase.name === 'winner') return changePlayer(room, playerId, left);
+  return takeOut(room, playerId, { ...left, gone: true }, context);
+}
+
+const changePlayer = (room: Room, playerId: string, change: Partial<Player>): Room => ({
+  ...room,
+  players: room.players.map((player) =>
+    player.id === playerId ? { ...player, ...change } : player,
+  ),
+});
+
+function takeOut(room: Room, playerId: string, change: Partial<Player>, context: Context): Room {
   if (!activePlayers(room).some(({ id }) => id === playerId)) return room;
   if (room.phase.name === 'lobby') {
     return { ...room, players: room.players.filter(({ id }) => id !== playerId) };
   }
-  const removed = { gone: true, connectionId: null, token: null };
-  const next: Room = {
-    ...room,
-    players: room.players.map((player) =>
-      player.id === playerId ? { ...player, ...removed } : player,
-    ),
-  };
+  const next = changePlayer(room, playerId, change);
   if (!canStart(activePlayers(next).length)) return endGame(next);
   const wasWaiting = waitingFor(room).length > 0;
   return wasWaiting ? moveOnIfReady(next, context) : next;

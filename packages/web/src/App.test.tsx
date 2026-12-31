@@ -1,6 +1,6 @@
 import type { ClientMessage, PublicPlayer, RoomView } from '@mattbox/game';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from './App';
 import type { ShowClient, ShowState } from './ShowClient';
 
@@ -27,7 +27,7 @@ const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
   phase: { name: 'lobby' },
 });
 
-function show(state: Partial<ShowState>) {
+function show(state: Partial<ShowState>, { isReturning = false } = {}) {
   let full: ShowState = {
     connection: 'online',
     view: null,
@@ -46,10 +46,11 @@ function show(state: Partial<ShowState>) {
       return () => {};
     },
     getState: () => full,
-    isReturning: false,
+    isReturning,
     send,
     enter: vi.fn(),
     takeSeat: vi.fn(),
+    leave: vi.fn(),
   };
   render(<App client={client as unknown as ShowClient} />);
   const update = (change: Partial<ShowState>) =>
@@ -240,4 +241,75 @@ test('a name is shown as text, never as HTML', () => {
 test('problems are announced', () => {
   show({ problem: 'Someone already has that name.' });
   expect(screen.getByRole('alert').textContent).toBe('Someone already has that name.');
+});
+
+describe('the way out', () => {
+  // jsdom has no dialogs.
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+  });
+  const four = ['Jo', 'Dan', 'Priya', 'Theo'].map((name) => player(name));
+  const jo = { role: 'player', id: 'Jo' } as const;
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  test('a phone asks before it leaves', () => {
+    const { client } = show({ view: lobby(jo, four) });
+    press('Leave');
+    expect(screen.getByText(/can join again/)).toBeTruthy();
+    press('Stay');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(client.leave).not.toHaveBeenCalled();
+    press('Leave');
+    press('Leave the room');
+    expect(client.leave).toHaveBeenCalledOnce();
+  });
+
+  const writing = (players: PublicPlayer[]): RoomView => ({
+    ...lobby(jo, players),
+    phase: {
+      name: 'final-answering',
+      prompt: 'A prompt',
+      finished: [],
+      remainingMs: 9000,
+      movesOnInMs: 9000,
+    },
+  });
+
+  test('says that a player can come back to a show, and keeps asking as it moves on', () => {
+    const { update } = show({ view: writing(four) });
+    press('Leave');
+    expect(screen.getByText(/keep your score/)).toBeTruthy();
+    update({ view: { ...writing(four), step: 1, phase: { name: 'suspense' } } });
+    expect(screen.getByText(/keep your score/)).toBeTruthy();
+  });
+
+  test('a phone that is still looking for its seat can leave too', () => {
+    sessionStorage.setItem(
+      'mattbox-seat',
+      JSON.stringify({ code: 'KVTR', token: 'secret', role: 'player', name: 'Jo' }),
+    );
+    const { client } = show({ connection: 'offline' }, { isReturning: true });
+    sessionStorage.clear();
+    press('Leave');
+    expect(screen.getByText('Off already, Jo?')).toBeTruthy();
+    press('Leave the room');
+    expect(client.leave).toHaveBeenCalledOnce();
+  });
+
+  test('says when leaving would end the show', () => {
+    show({ view: writing(four.slice(1).with(0, player('Jo'))) });
+    press('Leave');
+    expect(screen.getByText(/end the show for everyone/)).toBeTruthy();
+  });
+
+  test('the TV asks before it closes the room', () => {
+    const { send } = show({ view: lobby({ role: 'host' }, four) });
+    press('Host menu');
+    press('Close the room');
+    expect(send).not.toHaveBeenCalled();
+    press('Close the room');
+    expect(send).toHaveBeenCalledWith({ type: 'close-room' });
+  });
 });

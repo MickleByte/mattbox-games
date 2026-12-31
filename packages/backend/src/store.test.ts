@@ -70,6 +70,22 @@ test('a slow save cannot overwrite a newer room that got the same code', async (
   expect(await store.saveRoom({ room: roomOf('new'), version: 2 }, 1, 7 * HOURS)).toBe(true);
 });
 
+test('closing a room cannot remove a newer one that got the same code', async () => {
+  const store = dynamoStore(db, 'test');
+  const roomOf = (token: string) =>
+    createRoom({
+      code: 'CLSD',
+      timers: resolveTimers(),
+      host: { token, connectionId: null, connectedAt: 0 },
+    });
+  await store.saveRoom({ room: roomOf('new'), version: 1 }, 0, 0);
+  expect(await store.removeRoom(roomOf('old'))).toBeNull();
+  expect(await store.loadRoom('CLSD', 0)).not.toBeNull();
+  expect(await store.removeRoom(roomOf('new'))).toEqual(roomOf('new'));
+  expect(await store.loadRoom('CLSD', 0)).toBeNull();
+  expect(await store.removeRoom(roomOf('new'))).toBeNull();
+});
+
 test('a drawing has its own item, which outlasts a long break in the show', async () => {
   const store = dynamoStore(db, 'test');
   const drawing = [[0, 1, 'AAAA']] as const;

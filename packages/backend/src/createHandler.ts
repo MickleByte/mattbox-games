@@ -11,6 +11,8 @@ import {
   endGame,
   gameIdOf,
   leadOn,
+  leaverByToken,
+  leaveShow,
   type Member,
   markShown,
   memberByConnection,
@@ -54,7 +56,10 @@ export type SocketEvent = {
 
 const MAX_ATTEMPTS = 25;
 
-/** Says the seat is lost, because even a phone still running an older version understands that. */
+const CLOSED = 'This room has closed.';
+
+// These say the seat is lost, because even a phone still running an older version understands that.
+const ROOM_CLOSED = { type: 'refused', reason: 'lost-seat', message: CLOSED } as const;
 const REMOVED = {
   type: 'refused',
   reason: 'lost-seat',
@@ -87,7 +92,9 @@ export function createHandler(dependencies: Dependencies) {
     try {
       return await changeRoom(code, change);
     } catch (error) {
-      if (error instanceof Refusal && error.reason === 'no-room') throw new Refusal('lost-seat');
+      if (error instanceof Refusal && error.reason === 'no-room') {
+        throw new Refusal('lost-seat', CLOSED);
+      }
       throw error;
     }
   }
@@ -136,8 +143,10 @@ export function createHandler(dependencies: Dependencies) {
    */
   async function checkRoom(connectionId: string, seat: string | null): Promise<void> {
     const code = await store.roomCodeFor(connectionId);
-    const stored = code ? await store.loadRoom(code, now()) : null;
-    if (!stored) return;
+    if (!code) return;
+    const stored = await store.loadRoom(code, now());
+    // Everyone was told when it closed, but the message may not have arrived.
+    if (!stored) return void (seat && (await send(connectionId, ROOM_CLOSED)));
     if (memberByConnection(stored.room, connectionId)) return broadcast(stored);
     if (!seat) return;
     // It was told when it lost its seat, but the message may not have arrived.
@@ -217,6 +226,13 @@ export function createHandler(dependencies: Dependencies) {
         // A double tap, or a phone that never heard that it was in, must not take a second seat.
         const known = memberByToken(room, token);
         if (known) return sit(room, known);
+        const leaver = leaverByToken(room, token);
+        if (leaver) {
+          // Sent before they left, and late to arrive.
+          const isOld = connection.connectedAt <= seatOf(room, leaver).connectedAt;
+          if (isOld) throw new Refusal('lost-seat');
+          return sit(room, leaver);
+        }
         if (memberByConnection(room, connection.connectionId)) return room;
         return addPlayer(room, { id, token, name, ...connection });
       }),
@@ -249,8 +265,9 @@ export function createHandler(dependencies: Dependencies) {
   /** The room as it is now, and whose seat this is in it. */
   async function seatedAt(connectionId: string): Promise<{ room: Room; member: Member }> {
     const code = await store.roomCodeFor(connectionId);
-    const stored = code && (await store.loadRoom(code, now()));
-    if (!stored) throw new Refusal('lost-seat');
+    if (!code) throw new Refusal('lost-seat');
+    const stored = await store.loadRoom(code, now());
+    if (!stored) throw new Refusal('lost-seat', CLOSED);
     return { room: stored.room, member: requireMember(stored.room, connectionId) };
   }
 
@@ -306,6 +323,25 @@ export function createHandler(dependencies: Dependencies) {
       return next;
     });
     if (removed) await send(removed, REMOVED);
+  }
+
+  async function leave(connectionId: string): Promise<void> {
+    await play(connectionId, (room, member, context) =>
+      leaveShow(room, requirePlayer(member), context),
+    );
+    await send(connectionId, { type: 'left' });
+  }
+
+  async function closeRoom(connectionId: string): Promise<void> {
+    const room = await store.removeRoom(await checkHost(connectionId));
+    const phones = (room?.players ?? []).flatMap((player) => player.connectionId ?? []);
+    const results = await Promise.allSettled([
+      send(connectionId, { type: 'left' }),
+      ...phones.map((phone) => send(phone, ROOM_CLOSED)),
+    ]);
+    for (const result of results) {
+      if (result.status === 'rejected') console.error('Could not close a screen', result.reason);
+    }
   }
 
   async function receive(
@@ -365,6 +401,10 @@ export function createHandler(dependencies: Dependencies) {
         });
       case 'remove':
         return remove(connectionId, message.player);
+      case 'leave':
+        return leave(connectionId);
+      case 'close-room':
+        return closeRoom(connectionId);
       case 'answer':
         return play(connectionId, (room, member, context) =>
           submitAnswer(room, requirePlayer(member), message, context),

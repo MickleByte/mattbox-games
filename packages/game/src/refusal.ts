@@ -28,7 +28,10 @@ export type RefusalReason = keyof typeof MESSAGES;
 
 /** Something the rules do not allow. The message is safe and friendly enough to show a player. */
 export class Refusal extends Error {
-  constructor(readonly reason: RefusalReason) {
-    super(MESSAGES[reason]);
+  constructor(
+    readonly reason: RefusalReason,
+    message: string = MESSAGES[reason],
+  ) {
+    super(message);
   }
 }

@@ -2,6 +2,7 @@ import type { PublicPlayer } from '@mattbox/game';
 import type { ReactNode } from 'react';
 import { Art, monsterArt } from '../Art';
 import { Fit } from '../Fit';
+import { LeaveButton } from './LeaveRoom';
 
 type Props = {
   title?: string;
@@ -21,6 +22,7 @@ export function PhoneFrame({ title, me, corner, children }: Props) {
             <Art name={monsterArt(me.monster, 'calm')} />
             <span className="phone-name">{me.name}</span>
             <span>{corner}</span>
+            <LeaveButton />
           </header>
         )}
         {title && (

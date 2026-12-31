@@ -18,6 +18,14 @@ async function answerRound(phones: Page[], round: number) {
   );
 }
 
+async function voteForA(phone: Page | undefined) {
+  if (!phone) throw new Error('No voter');
+  await phone
+    .getByRole('button', { name: /R\d P\d/ })
+    .first()
+    .click();
+}
+
 /** With three players there is one voter per matchup. They pick A, so A gets every point. */
 async function playMatchup(
   tv: Page,
@@ -36,7 +44,7 @@ async function playMatchup(
     }),
   );
   expect(isVoting.filter(Boolean)).toHaveLength(1);
-  await phones[isVoting.indexOf(true)]?.getByRole('button').first().click();
+  await voteForA(phones[isVoting.indexOf(true)]);
 
   const pills = tv.getByTestId('points');
   await expect(pills).toHaveCount(2);
@@ -85,7 +93,7 @@ test('a complete game with three players, then another with a latecomer', async 
     phones.map(async (phone, i) => {
       await expect(phone.getByText('Pick your favourite')).toBeVisible();
       await expect(phone.getByRole('button', { name: `Final from ${i} (yours)` })).toBeDisabled();
-      await phone.getByRole('button', { disabled: false }).first().click();
+      await phone.getByRole('button', { name: 'Final from', disabled: false }).first().click();
     }),
   );
   await expect(tv.getByText('Adding up the scores…')).toBeVisible();
@@ -219,7 +227,7 @@ test('a result waits for a TV that dropped out just before it', async ({ openRoo
       return question.isVisible();
     }),
   );
-  await phones[isVoting.indexOf(true)]?.getByRole('button').first().click();
+  await voteForA(phones[isVoting.indexOf(true)]);
   for (const phone of phones) {
     await expect(phone.getByText('The big screen has dropped out')).toBeVisible();
   }

@@ -27,6 +27,10 @@ export type ClientMessage =
   | { type: 'skip'; step: number }
   | { type: 'end-game' }
   | { type: 'remove'; player: string }
+  /** From a player, to give up their seat. */
+  | { type: 'leave' }
+  /** From the TV, to send everyone away and forget the room. */
+  | { type: 'close-room' }
   /** `prompt` is the index from the view. It is ignored in the final, which has only one. */
   | { type: 'answer'; step: number; prompt: number; text: string }
   | { type: 'draw'; step: number; drawing: Drawing }
@@ -84,5 +88,7 @@ export type ServerMessage =
       prompts: Prompt[];
       saved: string | null;
     }
+  /** This screen has left the room, or closed it, as it asked to. */
+  | { type: 'left' }
   /** Another tab or device has taken this seat. */
   | { type: 'replaced' };

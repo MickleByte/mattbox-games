@@ -1,7 +1,9 @@
-import { type ClientMessage, parseRoomCode, type RoomView, type Timers } from '@mattbox/game';
-import { useSyncExternalStore } from 'react';
+import type { ClientMessage, RoomView, Timers } from '@mattbox/game';
+import { type ReactNode, useSyncExternalStore } from 'react';
 import { Art } from './Art';
+import { followLink, roomInLink } from './link';
 import { JoinScreen } from './phone/JoinScreen';
+import { CAN_JOIN_AGAIN, LeaveButton, LeaveRoom, whatLeavingMeans } from './phone/LeaveRoom';
 import { PhoneFrame } from './phone/PhoneFrame';
 import { PhoneShow } from './phone/PhoneShow';
 import type { ShowClient } from './ShowClient';
@@ -11,18 +13,6 @@ import { playerById } from './show';
 import { sounds } from './sound/sounds';
 import { TvShow } from './tv/TvShow';
 import { useWakeLock } from './useWakeLock';
-
-export function roomInLink(): string | null {
-  return parseRoomCode(new URLSearchParams(window.location.search).get('room') ?? '');
-}
-
-/** Someone who corrects the code from a link must still be in the right room after a refresh. */
-function followLink(code: string): void {
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has('room')) return;
-  url.searchParams.set('room', code);
-  window.history.replaceState(null, '', url);
-}
 
 export function App({ client }: { client: ShowClient }) {
   const { connection, view, drawings, isEntering, problem } = useSyncExternalStore(
@@ -44,6 +34,9 @@ export function App({ client }: { client: ShowClient }) {
           }}
         >
           Play here instead
+        </button>
+        <button type="button" className="button-link" onClick={() => client.startOver()}>
+          Join or host another room
         </button>
       </PhoneFrame>
     );
@@ -74,11 +67,21 @@ export function App({ client }: { client: ShowClient }) {
 
 function Welcome({ client, isEntering }: { client: ShowClient; isEntering: boolean }) {
   if (client.isReturning) {
-    return (
+    const seat = seats.forThisTab();
+    const finding = (button: ReactNode) => (
       <PhoneFrame title="Mattbox">
+        {/* At the top, because “Reconnecting…” covers the bottom. */}
+        {button}
         <Art name="bag-calm" className="phone-picture" />
         <p className="phone-note">Finding your seat…</p>
       </PhoneFrame>
+    );
+    if (seat?.role !== 'player') return finding(null);
+    // With no signal, this can stay up for a long time.
+    return (
+      <LeaveRoom name={seat.name ?? 'you'} detail={CAN_JOIN_AGAIN} onLeave={() => client.leave()}>
+        {finding(<LeaveButton />)}
+      </LeaveRoom>
     );
   }
   return (
@@ -117,5 +120,9 @@ function Show({ view, client }: { view: RoomView; client: ShowClient }) {
   const { you, players } = view;
   if (you.role === 'host') return <TvShow {...{ view, endsAt, isUpToDate, send }} />;
   const me = playerById(players, you.id);
-  return <PhoneShow view={view} me={me} endsAt={endsAt} isUpToDate={isUpToDate} send={send} />;
+  return (
+    <LeaveRoom name={me.name} detail={whatLeavingMeans(view)} onLeave={() => client.leave()}>
+      <PhoneShow view={view} me={me} endsAt={endsAt} isUpToDate={isUpToDate} send={send} />
+    </LeaveRoom>
+  );
 }

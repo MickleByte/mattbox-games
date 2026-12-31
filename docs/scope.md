@@ -19,6 +19,8 @@ Party games for 3-8 people in one room. A TV or laptop shows the host screen, an
 - **Rooms:** each room is one DynamoDB item with a version number. Every change is saved only if the version has not moved, and retried if it has, so simultaneous taps are never lost.
 - **Views:** after each change, every screen is sent its own view of the room, holding only what it may see.
 - **Seats:** a private token in the browser lets a phone or TV take its place again after a refresh or a lost connection.
+- **Leaving:** a player can leave at any time. The show goes on as if the host had removed them, but while the show is on, the same phone can join with the same code and get its place and score back. Once there is a winner, it can join the next show. Someone the host removed cannot come back until then.
+- **Closing:** the host can close the room at any time. The room is deleted, and every phone is told and goes back to the join screen.
 - **One UI build** serves every environment. The backend URL comes from a runtime config file.
 
 ## Bagheads rules
@@ -30,7 +32,7 @@ Party games for 3-8 people in one room. A TV or laptop shows the host screen, an
 - Clocks on screen reach zero two seconds early, and anything still in a phone's answer box is sent then, so last-gasp answers count.
 - A missing answer loses to a submitted one. If both are missing, the matchup is skipped.
 - **Final:** everyone answers the same prompt, then votes for one answer that is not their own. Points are tripled. Ties are joint wins.
-- The host can skip ahead, end the show, or remove a player. Answers a removed player already sent still count, and nobody waits for them. For the rest of that round the vote count is hidden and each vote runs its full time, because either could give away who wrote what. With fewer than three players left, the show goes to the winner.
+- The host can skip ahead, end the show, or remove a player. Answers a removed player already sent still count, and nobody waits for them. For the rest of that round the vote count is hidden and each vote runs its full time, because either could give away who wrote what. The same goes for a player who leaves, even if they come back. With fewer than three players left, the show goes to the winner.
 - Default timers are 90 seconds to answer and 20 to vote. All timers are configurable so tests run quickly.
 
 ## Sketchy Lines rules
