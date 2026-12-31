@@ -3,7 +3,7 @@ import { sideOf } from './matchup';
 import { movesOnAt } from './phase';
 import { activePlayers, type Member, type Room } from './room';
 import { RULES } from './rules';
-import { hidesVotes, isPlayed, matchupAt, waitingFor } from './show';
+import { awaitsTv, hidesVotes, isPlayed, matchupAt, revealMs, waitingFor } from './show';
 import { type Standing, standings } from './standings';
 
 export type PublicPlayer = {
@@ -31,6 +31,9 @@ type Clock = {
   movesOnInMs: number;
 };
 
+/** Without `movesOnInMs`, the show waits for the TV. */
+type RevealClock = Pick<Clock, 'remainingMs'> & Partial<Clock>;
+
 type Matchup = { round: number; number: number; of: number; prompt: string };
 
 export type PhaseView =
@@ -51,7 +54,7 @@ export type PhaseView =
         youWroteOne: boolean;
         yourVote: Side | null;
       })
-  | (Clock & Matchup & { name: 'reveal'; answers: [RevealedAnswer, RevealedAnswer] })
+  | (RevealClock & Matchup & { name: 'reveal'; answers: [RevealedAnswer, RevealedAnswer] })
   | (Clock & { name: 'scoreboard'; round: number; standings: Standing[] })
   | (Clock & { name: 'final-answering'; prompt: string; finished: string[] })
   | (Clock & {
@@ -62,8 +65,10 @@ export type PhaseView =
       yourAnswer: number | null;
       yourVote: number | null;
     })
-  | (Clock & { name: 'final-reveal'; prompt: string; answers: RevealedAnswer[] })
-  | { name: 'winner'; standings: Standing[] };
+  | (RevealClock & { name: 'final-reveal'; prompt: string; answers: RevealedAnswer[] })
+  | { name: 'winner'; standings: Standing[] }
+  /** What phones get instead of a result that the TV is still building up to. */
+  | { name: 'suspense' };
 
 export type RoomView = {
   code: string;
@@ -103,7 +108,13 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
     remainingMs: Math.max(0, deadline - now - RULES.graceMs),
     movesOnInMs: Math.max(0, movesOnAt(phase.name, deadline) - now),
   });
+  /** Until the TV has shown a result, it has the full time for it, however late it is. */
+  const revealClock = (deadline: number): RevealClock =>
+    awaitsTv(room)
+      ? { remainingMs: Math.max(0, (revealMs(room) ?? 0) - RULES.graceMs) }
+      : clock(deadline);
   const finalPrompt = room.deck?.final ?? '';
+  const isSecret = me !== null && room.shownStep !== room.step;
 
   switch (phase.name) {
     case 'lobby':
@@ -131,25 +142,31 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
         number: played.indexOf(matchupAt(phase)) + 1,
         of: played.length,
         prompt,
-        ...clock(deadline),
       };
       if (phase.name === 'voting') {
         return {
           name: 'voting',
           ...place,
+          ...clock(deadline),
           answers: answers as [string, string],
           votes: hidesVotes(room) ? null : tally(room, votes),
           youWroteOne: me !== null && sideOf(matchups[index] ?? matchupAt(phase), me) !== null,
           yourVote: me ? (votes[me] ?? null) : null,
         };
       }
+      if (isSecret) return { name: 'suspense' };
       const revealed = (side: Side): RevealedAnswer => ({
         text: answers[side],
         author: authors[side],
         voters: whoVotedFor(votes, side),
         ...phase.results[side],
       });
-      return { name: 'reveal', ...place, answers: [revealed(0), revealed(1)] };
+      return {
+        name: 'reveal',
+        ...place,
+        ...revealClock(deadline),
+        answers: [revealed(0), revealed(1)],
+      };
     }
 
     case 'scoreboard':
@@ -182,6 +199,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
     }
 
     case 'final-reveal':
+      if (isSecret) return { name: 'suspense' };
       return {
         name: 'final-reveal',
         prompt: finalPrompt,
@@ -192,10 +210,11 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
           points: phase.points[i] ?? 0,
           sweep: false,
         })),
-        ...clock(phase.deadline),
+        ...revealClock(phase.deadline),
       };
 
     case 'winner':
+      if (isSecret) return { name: 'suspense' };
       return { name: 'winner', standings: standings(activePlayers(room)) };
   }
 }

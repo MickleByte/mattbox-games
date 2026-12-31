@@ -99,7 +99,10 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
     );
   }
 
-  if (isIn(view, 'reveal')) return <MatchupResult {...common} view={view} />;
+  if (isIn(view, 'suspense')) return <Suspense {...common} hasTv={view.hostConnected} />;
+  if (isIn(view, 'reveal')) {
+    return <MatchupResult {...common} view={view} />;
+  }
 
   if (isIn(view, 'final-reveal')) {
     const mine = view.phase.answers.find(({ author }) => author === me.id);
@@ -119,6 +122,15 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
 }
 
 type Common = { me: PublicPlayer; corner: string };
+
+const Suspense = ({ hasTv, ...common }: Common & { hasTv: boolean }) => (
+  <PhoneMessage
+    {...common}
+    title={hasTv ? 'Drum roll…' : 'Hold that thought…'}
+    art="bag-flat"
+    note={hasTv ? 'Eyes on the big screen.' : 'The big screen has dropped out. Waiting for it.'}
+  />
+);
 
 const Done = (common: Common) => (
   <PhoneMessage

@@ -27,6 +27,8 @@ export type ClientMessage =
   | { type: 'answer'; step: number; prompt: number; text: string }
   | { type: 'vote'; step: number; choice: number }
   | { type: 'time-up'; step: number }
+  /** The TV has finished revealing the result, so phones may know it too. */
+  | { type: 'shown'; step: number }
   | AdminMessage;
 
 /** Messages from the prompt admin panel. */

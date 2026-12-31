@@ -1,6 +1,7 @@
 import { type RoomView, RULES } from '@mattbox/game';
 import { QRCodeSVG } from 'qrcode.react';
 import { monsterArt } from '../Art';
+import { useSoundOnRise } from '../sound/useSound';
 import { Cast } from './Cast';
 import { TvFrame } from './TvFrame';
 
@@ -13,6 +14,7 @@ function hint(count: number): string {
 
 export function TvLobby({ view, onStart }: { view: RoomView; onStart: () => void }) {
   const { code, players } = view;
+  useSoundOnRise('join', players.length);
   return (
     <TvFrame
       title="Welcome to Mattbox"

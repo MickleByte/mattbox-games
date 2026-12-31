@@ -67,6 +67,7 @@ function toMessage(fields: Fields): ClientMessage | null {
       return isCount(step) && isCount(choice) ? { type, step, choice } : null;
     case 'skip':
     case 'time-up':
+    case 'shown':
       return isCount(step) ? { type, step } : null;
     case 'admin-login':
       return isText(password) ? { type, password } : null;

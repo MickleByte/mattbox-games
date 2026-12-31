@@ -7,6 +7,7 @@ import { PhoneShow } from './phone/PhoneShow';
 import type { ShowClient } from './ShowClient';
 import { seats } from './seats';
 import { playerById } from './show';
+import { sounds } from './sound/sounds';
 import { TvShow } from './tv/TvShow';
 import { useWakeLock } from './useWakeLock';
 
@@ -33,7 +34,14 @@ export function App({ client }: { client: ShowClient }) {
     return (
       <PhoneFrame title="You’re on another screen">
         <Art name="bag-flat" className="phone-picture" />
-        <button type="button" className="button-gold" onClick={() => client.resume()}>
+        <button
+          type="button"
+          className="button-gold"
+          onClick={() => {
+            if (view?.you.role === 'host') sounds.unlock();
+            client.resume();
+          }}
+        >
           Play here instead
         </button>
       </PhoneFrame>
@@ -79,8 +87,14 @@ function Welcome({ client, isEntering }: { client: ShowClient; isEntering: boole
         followLink(code);
         client.enter({ type: 'join', code, name });
       }}
-      onRejoin={(seat) => client.takeSeat(seat)}
-      onHost={() => client.enter({ type: 'create', timers: timersInLink() })}
+      onRejoin={(seat) => {
+        if (seat.role === 'host') sounds.unlock();
+        client.takeSeat(seat);
+      }}
+      onHost={() => {
+        sounds.unlock();
+        client.enter({ type: 'create', timers: timersInLink() });
+      }}
     />
   );
 }
@@ -96,7 +110,7 @@ function Show({ view, client }: { view: RoomView; client: ShowClient }) {
   const { endsAt, isUpToDate } = client.getState();
   const send = (message: ClientMessage) => client.send(message);
   const { you, players } = view;
-  if (you.role === 'host') return <TvShow view={view} endsAt={endsAt} send={send} />;
+  if (you.role === 'host') return <TvShow {...{ view, endsAt, isUpToDate, send }} />;
   const me = playerById(players, you.id);
   return <PhoneShow view={view} me={me} endsAt={endsAt} isUpToDate={isUpToDate} send={send} />;
 }

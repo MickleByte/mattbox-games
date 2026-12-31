@@ -1,7 +1,9 @@
 import { RULES } from '@mattbox/game';
+import { useEffect } from 'react';
 import { Art, monsterArt } from '../Art';
 import { Fit } from '../Fit';
 import { playerById, points, type ViewOf } from '../show';
+import { sounds } from '../sound/sounds';
 import { TvFrame } from './TvFrame';
 
 /** One per monster, matching its drawing. */
@@ -18,6 +20,7 @@ const COLOURS = [
 
 export function TvScoreboard({ view }: { view: ViewOf<'scoreboard'> }) {
   const { phase, players, code } = view;
+  useEffect(() => sounds.play('scores'), []);
   const best = Math.max(1, ...phase.standings.map(({ score }) => score));
   const isLastRound = phase.round === RULES.normalRounds;
   return (

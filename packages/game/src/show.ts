@@ -53,6 +53,27 @@ export function skip(room: Room, step: number, context: Context): Room {
   return step === room.step ? moveOn(room, context) : room;
 }
 
+/** How long a result gets on screen, or null when there is none on it. */
+export function revealMs({ phase, timers }: Room): number | null {
+  if (phase.name === 'reveal') return timers.revealSeconds * 1000;
+  // There is a lot more to read than in a normal one.
+  return phase.name === 'final-reveal' ? timers.revealSeconds * 2000 : null;
+}
+
+/** A result stays up until the TV has shown it, or nobody would see it if the TV dropped out. */
+export const awaitsTv = (room: Room) => revealMs(room) !== null && room.shownStep !== room.step;
+
+/** Lets phones have the result that the TV has just revealed. */
+export function markShown(room: Room, step: number, { now }: Context): Room {
+  if (step !== room.step || room.shownStep === step) return room;
+  const { phase } = room;
+  const shown = { ...room, shownStep: step };
+  if (phase.name !== 'reveal' && phase.name !== 'final-reveal') return shown;
+  // If the TV was late with it, there still has to be time to take it in.
+  const deadline = Math.max(phase.deadline, now + (revealMs(room) ?? 0) / 2);
+  return { ...shown, phase: { ...phase, deadline } };
+}
+
 /** Goes straight to the winner, on the scores so far. */
 export function endGame(room: Room): Room {
   const isPlaying = room.phase.name !== 'lobby' && room.phase.name !== 'winner';
@@ -195,7 +216,7 @@ export function matchupAt({ matchups, index }: { matchups: Matchup[]; index: num
 /** Any screen may report that time is up. Early, repeated and outdated reports change nothing. */
 export function timeUp(room: Room, step: number, context: Context): Room {
   const { phase } = room;
-  if (step !== room.step || !('deadline' in phase)) return room;
+  if (step !== room.step || !('deadline' in phase) || awaitsTv(room)) return room;
   if (context.now < movesOnAt(phase.name, phase.deadline)) return room;
   return moveOn(room, context);
 }
