@@ -130,10 +130,33 @@ test('phones are not told a result until the TV has shown it', () => {
       expect(JSON.stringify(phase)).not.toMatch(/"p\d"|points|score|voters/);
       expect(viewFor(room, { role: 'host' }, 0).phase.name).toBe(name);
       // A message about an earlier step does not count.
-      expect(markShown(room, room.step - 1)).toBe(room);
-      expect(viewFor(markShown(room, room.step), jo, 0).phase.name).toBe(name);
+      expect(markShown(room, room.step - 1, context())).toBe(room);
+      expect(viewFor(markShown(room, room.step, context()), jo, 0).phase.name).toBe(name);
     }
     if (name === 'winner') break;
   }
   expect(new Set(seen)).toEqual(new Set(['reveal', 'final-reveal', 'winner']));
+});
+
+test('a reveal waits for a TV that has dropped out, and then gets its full time', () => {
+  const seen: string[] = [];
+  for (let room = voting(4); room.phase.name !== 'winner'; room = expire(room)) {
+    const { name } = room.phase;
+    if (name !== 'reveal' && name !== 'final-reveal') continue;
+    seen.push(name);
+    const length = name === 'reveal' ? 9000 : 18_000;
+    const late = 1_000_000;
+    expect(timeUp(room, room.step, context(late))).toBe(room);
+    const tv = viewFor(room, { role: 'host' }, late).phase;
+    expect(tv).toMatchObject({ name, remainingMs: length - 2000 });
+    expect(tv).not.toHaveProperty('movesOnInMs');
+
+    const shown = markShown(room, room.step, context(late));
+    expect(viewFor(shown, { role: 'host' }, late).phase).toMatchObject({ movesOnInMs: length / 2 });
+    expect(timeUp(shown, room.step, context(late + length / 2)).step).toBe(room.step + 1);
+    // A TV that is on time does not make it any longer.
+    const onTime = markShown(room, room.step, context());
+    expect(onTime.phase).toEqual(room.phase);
+  }
+  expect(new Set(seen)).toEqual(new Set(['reveal', 'final-reveal']));
 });
