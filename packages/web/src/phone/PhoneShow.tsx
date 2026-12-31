@@ -34,7 +34,7 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
         corner={`${yours.indexOf(next) + 1} of ${yours.length}`}
         endsAt={endsAt}
         isUpToDate={isUpToDate}
-        onAnswer={(text) => send({ type: 'answer', step, prompt: next.index, text })}
+        onAnswer={(text) => send({ type: 'answer', step, prompt: yours.indexOf(next), text })}
       />
     );
   }
