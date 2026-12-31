@@ -1,6 +1,13 @@
 import { RULES } from './rules';
 
-const TIMER_NAMES = ['answerSeconds', 'voteSeconds', 'revealSeconds', 'scoreboardSeconds'] as const;
+const TIMER_NAMES = [
+  'answerSeconds',
+  'voteSeconds',
+  'revealSeconds',
+  'scoreboardSeconds',
+  'sketchSeconds',
+  'captionSeconds',
+] as const;
 
 export type Timers = Record<(typeof TIMER_NAMES)[number], number>;
 

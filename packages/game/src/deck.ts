@@ -7,13 +7,24 @@ export type PromptPack = { normal: string[]; final: string[] };
 export type Deck = { rounds: string[][]; final: string };
 
 /** Picks prompts this room has not seen. Only when those run out does it repeat any. */
-function pick(pool: string[], count: number, used: Set<string>, randomInt: RandomInt): string[] {
+export function pick(
+  pool: string[],
+  count: number,
+  used: Set<string>,
+  randomInt: RandomInt,
+): string[] {
   const distinct = [...new Set(pool)];
   if (distinct.length < count) throw new Error(`Need ${count} prompts, have ${distinct.length}`);
   const fresh = distinct.filter((prompt) => !used.has(prompt));
   const seen = distinct.filter((prompt) => used.has(prompt));
   return [...shuffle(fresh, randomInt), ...shuffle(seen, randomInt)].slice(0, count);
 }
+
+/** Remembers prompts as the latest ones dealt, in case they have to come round again. */
+export const usedAfter = (used: string[], dealt: string[]) => [
+  ...used.filter((prompt) => !dealt.includes(prompt)),
+  ...dealt,
+];
 
 export function dealDeck(
   pack: PromptPack,

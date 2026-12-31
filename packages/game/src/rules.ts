@@ -9,10 +9,15 @@ export const RULES = {
   /** Keeps the whole list within one message to the admin panel. */
   maxPrompts: 600,
 
+  /** The most people who work on one chain in Sketchy Lines. */
+  maxTurns: 5,
+
   answerSeconds: 90,
   voteSeconds: 20,
   revealSeconds: 9,
   scoreboardSeconds: 9,
+  sketchSeconds: 75,
+  captionSeconds: 40,
   /**
    * Clocks on screen reach zero this long before time is really up, so that last-gasp answers count.
    * Phones allow for the delay they have measured, so this only has to cover a sudden slowdown.

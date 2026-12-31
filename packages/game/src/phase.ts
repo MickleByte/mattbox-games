@@ -1,3 +1,4 @@
+import type { Chain } from './chain';
 import type { Matchup, SideResult } from './matchup';
 import { RULES } from './rules';
 
@@ -32,6 +33,9 @@ export type Phase =
       points: number[];
       deadline: number;
     }
+  /** `turn` counts from 0. */
+  | { name: 'sketching'; turn: number; chains: Chain[]; deadline: number }
+  | { name: 'captioning'; turn: number; chains: Chain[]; deadline: number }
   | { name: 'winner' };
 
 export type PhaseNamed<N extends Phase['name']> = Extract<Phase, { name: N }>;
@@ -49,6 +53,8 @@ const TAKES_INPUT: Record<Phase['name'], boolean> = {
   'final-answering': true,
   'final-voting': true,
   'final-reveal': false,
+  sketching: true,
+  captioning: true,
   winner: false,
 };
 

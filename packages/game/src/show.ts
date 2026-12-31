@@ -1,5 +1,5 @@
 import type { PromptPack } from './deck';
-import { type Answer, gameOf, type Vote } from './game';
+import { type Answer, gameOf, type Sketch, type Vote } from './game';
 import { movesOnAt } from './phase';
 import { type Context, enter } from './progress';
 import { Refusal } from './refusal';
@@ -76,6 +76,12 @@ export function removePlayer(room: Room, playerId: string, context: Context): Ro
 
 export function submitAnswer(room: Room, playerId: string, answer: Answer, context: Context): Room {
   const next = gameOf(room).submitAnswer(room, playerId, answer, context);
+  return next === room ? room : moveOnIfReady(next, context);
+}
+
+export function submitSketch(room: Room, playerId: string, sketch: Sketch, context: Context): Room {
+  const next = gameOf(room).submitSketch?.(room, playerId, sketch, context);
+  if (!next) throw new Refusal('bad-message');
   return next === room ? room : moveOnIfReady(next, context);
 }
 

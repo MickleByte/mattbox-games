@@ -1,7 +1,7 @@
 import type { Phase, PhaseNamed } from './phase';
 import type { RandomInt } from './random';
 import { Refusal } from './refusal';
-import type { Room } from './room';
+import { activePlayers, type Room } from './room';
 
 /** Everything the show needs from the outside world. */
 export type Context = { now: number; randomInt: RandomInt };
@@ -36,3 +36,9 @@ export function current<N extends Phase['name']>(
   }
   return phase as PhaseNamed<N>;
 }
+
+/** Everyone still playing whom the show is not waiting for. */
+export const finishedIn = (room: Room, waiting: string[]): string[] =>
+  activePlayers(room)
+    .map(({ id }) => id)
+    .filter((id) => !waiting.includes(id));

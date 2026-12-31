@@ -3,7 +3,15 @@ import { movesOnAt, type Phase, type PhaseNamed } from './phase';
 import type { Context } from './progress';
 import type { RandomInt } from './random';
 import { addPlayer, createRoom, type Room } from './room';
-import { awaitsTv, markShown, startShow, timeUp } from './show';
+import {
+  awaitsTv,
+  markShown,
+  startShow,
+  submitAnswer,
+  submitSketch,
+  timeUp,
+  waitingFor,
+} from './show';
 import { resolveTimers } from './timers';
 
 /** Repeatable "randomness", so a failing test fails the same way every time. */
@@ -52,4 +60,28 @@ export function expire(room: Room): Room {
   if (awaitsTv(room)) return expire(markShown(room, room.step, context()));
   if (!('deadline' in room.phase)) throw new Error(`Stuck in ${room.phase.name}`);
   return timeUp(room, room.step, context(movesOnAt(room.phase.name, room.phase.deadline)));
+}
+
+/** Sketchy Lines, with everyone at work on their starting prompt. */
+export const sketchingWith = (count: number, seed = 1) =>
+  startShow({ ...lobbyOf(count), game: 'sketch' }, PACK, context(0, seed));
+
+/** Sends something for one player, whichever kind of turn it is. It says who made it, and when. */
+export function takeTurn(room: Room, id: string): Room {
+  const { phase, step } = room;
+  return phase.name === 'sketching'
+    ? submitSketch(room, id, { step, drawing: `sketch-${id}-${phase.turn}` }, context())
+    : submitAnswer(
+        room,
+        id,
+        { step, prompt: 0, text: `Line ${id} ${phaseOf(room, 'captioning').turn}` },
+        context(),
+      );
+}
+
+/** Everyone who still has something to do does it, except for some. */
+export function takeTurns(room: Room, { except = [] }: { except?: string[] } = {}): Room {
+  const busy = waitingFor(room).filter((id) => !except.includes(id));
+  const next = busy.reduce(takeTurn, room);
+  return next.step === room.step ? expire(next) : next;
 }
