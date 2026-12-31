@@ -16,7 +16,7 @@ Mattbox is for 3 to 8 friends at a party, on ordinary phones and one TV. Block o
 
 - **It spoils a game:** a bug that people would run into in normal use, including a refresh, a dropped connection, a locked phone or a slow network
 - **It leaks something private:** a secret, a token, or an answer's author or votes before the reveal, sent to anyone who should not have it
-- **It is unsafe:** missing input checks, player text rendered as HTML, or access that lets a stranger change prod, its data or this repository
+- **It is unsafe:** missing input checks, player text rendered as HTML, or access that is wider than needed
 - **It breaks the tests:** a check that fails, or a test that was skipped, weakened or cannot fail
 - **It misses a requirement:** an acceptance criterion in the issue that is not met, unless the author gives a good reason
 - **It costs money while idle**
