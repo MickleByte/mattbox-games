@@ -4,7 +4,7 @@ import { drawLine, lines, pad, sendDrawing, sendLine, startSketch } from './sket
 test('three players sketch, write and sketch again, and one refreshes part-way', async ({
   openRoom,
 }) => {
-  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya'], { query: '?try=sketch' });
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
   const [jo, dan, priya] = phones;
   if (!jo || !dan || !priya) throw new Error('Missing players');
   await startSketch(tv);
@@ -55,7 +55,7 @@ test('three players sketch, write and sketch again, and one refreshes part-way',
 
 test('what is on a phone when time runs out goes in', async ({ openRoom }) => {
   const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya'], {
-    query: '?try=sketch&sketch=8&caption=8',
+    query: '?sketch=8&caption=8',
   });
   await startSketch(tv);
   await expect(pad(phones[0] ?? tv)).toBeVisible();
@@ -70,7 +70,7 @@ test('what is on a phone when time runs out goes in', async ({ openRoom }) => {
 });
 
 test('the pad and the picture leave room for “Send it” on a small phone', async ({ openRoom }) => {
-  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya'], { query: '?try=sketch' });
+  const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
   const [jo] = phones;
   if (!jo) throw new Error('No Jo');
   await jo.setViewportSize({ width: 375, height: 667 });

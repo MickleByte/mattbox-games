@@ -20,7 +20,7 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
 }) => {
   test.setTimeout(420_000);
   const { tv, phones, code } = await openRoom(NAMES, {
-    query: '?try=sketch&sketch=20&caption=30&link=4&vote=8&reveal=6',
+    query: '?sketch=20&caption=30&link=4&vote=8&reveal=6',
   });
   const phone = (i: number): Page => {
     const page = phones[i];

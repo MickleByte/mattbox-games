@@ -103,17 +103,15 @@ test('the TV starts with three, and shows who is away', () => {
 describe('choosing a game', () => {
   const threePlayers = [player('Jo'), player('Dan'), player('Priya')];
   const tv = lobby({ role: 'host' }, threePlayers);
-  afterEach(() => window.history.replaceState(null, '', '/'));
 
-  test('is only offered to a TV whose link asks for it', () => {
+  test('says what is on tonight, with a button to change it', () => {
     show({ view: tv });
-    expect(screen.queryByRole('button', { name: 'Change game' })).toBeNull();
-    expect(screen.queryByText('Tonight’s show')).toBeNull();
-    expect(screen.getByText('Everyone in? Room for 5 more')).toBeDefined();
+    expect(screen.getByText('Tonight’s show')).toBeDefined();
+    expect(screen.getByText('Bagheads')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Change game' })).toBeDefined();
   });
 
   test('switches to the one that is picked', () => {
-    window.history.replaceState(null, '', '/?try=sketch');
     const { send } = show({ view: tv });
     fireEvent.click(screen.getByRole('button', { name: 'Change game' }));
     fireEvent.click(screen.getByRole('button', { name: 'Play this one' }));
@@ -122,7 +120,6 @@ describe('choosing a game', () => {
   });
 
   test('can be backed out of', () => {
-    window.history.replaceState(null, '', '/?try=sketch');
     const { send } = show({ view: tv });
     fireEvent.click(screen.getByRole('button', { name: 'Change game' }));
     fireEvent.click(screen.getByRole('button', { name: 'On tonight' }));
@@ -131,7 +128,6 @@ describe('choosing a game', () => {
   });
 
   test('still says how many players are missing', () => {
-    window.history.replaceState(null, '', '/?try=sketch');
     show({ view: lobby({ role: 'host' }, [player('Jo')]) });
     const start = screen.getByRole<HTMLButtonElement>('button', {
       name: 'Waiting for 2 more players',
@@ -139,10 +135,10 @@ describe('choosing a game', () => {
     expect(start.disabled).toBe(true);
   });
 
-  test('a phone says which game is next, once it is not Bagheads', () => {
+  test('a phone says which game is next', () => {
     const phone = lobby({ role: 'player', id: 'Jo' }, threePlayers);
     show({ view: phone });
-    expect(screen.queryByText('Bagheads')).toBeNull();
+    expect(screen.getByText('Bagheads')).toBeDefined();
     cleanup();
     show({ view: { ...phone, game: 'sketch' } });
     expect(screen.getByText('Sketchy Lines')).toBeDefined();

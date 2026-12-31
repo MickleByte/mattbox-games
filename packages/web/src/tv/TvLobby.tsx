@@ -2,17 +2,15 @@ import { type ClientMessage, type RoomView, RULES } from '@mattbox/game';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import { monsterArt } from '../Art';
-import { GAME_INFO, offersChoice } from '../games';
+import { GAME_INFO } from '../games';
 import { useSoundOnRise } from '../sound/useSound';
 import { Cast } from './Cast';
 import { TvFrame } from './TvFrame';
 import { TvGames } from './TvGames';
 
-function hint(count: number): string {
-  const missing = RULES.minPlayers - count;
-  if (missing > 0) return `Waiting for ${missing} more ${missing === 1 ? 'player' : 'players'}`;
-  const room = RULES.maxPlayers - count;
-  return room > 0 ? `Everyone in? Room for ${room} more` : 'Full house!';
+function missing(count: number): string {
+  const more = RULES.minPlayers - count;
+  return `Waiting for ${more} more ${more === 1 ? 'player' : 'players'}`;
 }
 
 type Props = { view: RoomView; send: (message: ClientMessage) => void };
@@ -38,17 +36,6 @@ export function TvLobby({ view, send }: Props) {
   }
 
   const canStart = players.length >= RULES.minPlayers;
-  const hasChoice = offersChoice() || game !== 'bagheads';
-  const startButton = (
-    <button
-      type="button"
-      className="button-red"
-      disabled={!canStart}
-      onClick={() => send({ type: 'start' })}
-    >
-      {hasChoice && !canStart ? hint(players.length) : 'Start the show'}
-    </button>
-  );
   return (
     <TvFrame title="Welcome to Mattbox" corner={corner} code={code}>
       <section className="lobby-card">
@@ -65,21 +52,21 @@ export function TvLobby({ view, send }: Props) {
           <span>Room code</span>
           <strong data-testid="room-code">{code}</strong>
         </div>
-        {hasChoice ? (
-          <div className="lobby-start lobby-start-choice">
-            <span>Tonight’s show</span>
-            <strong>{GAME_INFO[game].name}</strong>
-            {startButton}
-            <button type="button" className="button-quiet" onClick={() => setChoosing(true)}>
-              Change game
-            </button>
-          </div>
-        ) : (
-          <div className="lobby-start">
-            {startButton}
-            <span>{hint(players.length)}</span>
-          </div>
-        )}
+        <div className="lobby-start">
+          <span>Tonight’s show</span>
+          <strong>{GAME_INFO[game].name}</strong>
+          <button
+            type="button"
+            className="button-red"
+            disabled={!canStart}
+            onClick={() => send({ type: 'start' })}
+          >
+            {canStart ? 'Start the show' : missing(players.length)}
+          </button>
+          <button type="button" className="button-quiet" onClick={() => setChoosing(true)}>
+            Change game
+          </button>
+        </div>
       </section>
       <Cast players={players} art={({ monster }) => monsterArt(monster, 'happy')} />
     </TvFrame>

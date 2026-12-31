@@ -3,7 +3,7 @@
 Party games for 3-8 people in one room. A TV or laptop shows the host screen, and players join from a phone browser with a room code. The host chooses the game in the lobby.
 
 - **Bagheads:** players write funny answers to prompts, two answers go head to head, and everyone else votes.
-- **Sketchy Lines:** players draw a prompt, the next player says what they see, someone else draws that, and so on. It is being built, and stays hidden until it is finished. The technical design is in [sketchy-lines.md](sketchy-lines.md).
+- **Sketchy Lines:** players draw a prompt, the next player says what they see, someone else draws that, and so on. The technical design is in [sketchy-lines.md](sketchy-lines.md).
 
 **Out of scope:** player accounts, saved history, audience mode, voice narration, matchmaking, remote play.
 
