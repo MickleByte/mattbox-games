@@ -54,8 +54,11 @@ jobs:
               --query "Stacks[?starts_with(StackName, 'mattbox-pr-')].[StackName]")
             for stack in $stacks; do
               number=${stack#mattbox-pr-}
-              state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state)
-              [ "$state" = open ] || numbers="$numbers $number"
+              # Not the ones that closed just now. Their last deploy may still be running, and this
+              # would take the place of a newer one waiting behind it.
+              missed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
+                --jq '.closed_at != null and (.closed_at | fromdate) < now - 7200')
+              [ "$missed" = false ] || numbers="$numbers $number"
             done
           fi
           echo "numbers=$(jq -cn '$ARGS.positional' --args $numbers)" >> "$GITHUB_OUTPUT"

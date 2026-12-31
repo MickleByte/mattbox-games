@@ -3,14 +3,16 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { BROKEN_LABEL, FIX_LABEL, type State } from './rules.ts';
+import { BROKEN_LABEL, FIX_LABEL, type State, type Status } from './rules.ts';
 
-type Body = { context: string; state: State; title: string; labels: string[] };
+type Body = Status & { context: string; title: string; labels: string[] };
 
 let main: string[];
-let statuses: Record<string, Record<string, State>>;
+let statuses: Record<string, Record<string, Status>>;
 let issues: { number: number; title: string; labels: string[] }[];
 let pulls: { head: { sha: string }; labels: { name: string }[] }[];
+let written: string[];
+let afterRead: (path: string) => void;
 let beforeWrite: (sha: string, context: string, state: State) => Promise<void> | void;
 
 function get(url: URL, path: string): unknown {
@@ -18,7 +20,7 @@ function get(url: URL, path: string): unknown {
   const sha = path.match(/^commits\/(\w+)\/status$/)?.[1];
   if (sha) {
     const all = Object.entries(statuses[sha] ?? {});
-    return { statuses: all.map(([context, state]) => ({ context, state })) };
+    return { statuses: all.map(([context, status]) => ({ context, ...status })) };
   }
   if (path === 'commits/main') return { sha: main[0] };
   if (path === 'commits') return main.slice((page - 1) * 100, page * 100).map((sha) => ({ sha }));
@@ -31,7 +33,11 @@ async function post(path: string, body: Body): Promise<void> {
   const sha = path.match(/^statuses\/(\w+)$/)?.[1];
   if (sha) {
     await beforeWrite(sha, body.context, body.state);
-    statuses[sha] = { ...statuses[sha], [body.context]: body.state };
+    statuses[sha] = {
+      ...statuses[sha],
+      [body.context]: { state: body.state, description: body.description },
+    };
+    written.push(`${sha} ${body.context} ${body.state}`);
   } else if (path === 'issues') {
     issues.push({ number: issues.length + 1, title: body.title, labels: body.labels });
   } else if (!path.endsWith('/comments')) throw new Error(`Unexpected POST ${path}`);
@@ -42,6 +48,8 @@ beforeEach(() => {
   statuses = {};
   issues = [];
   pulls = [{ head: { sha: 'pr' }, labels: [] }];
+  written = [];
+  afterRead = () => {};
   beforeWrite = () => {};
   vi.stubEnv('REPO', 'someone/something');
   vi.stubEnv('GITHUB_TOKEN', 'token');
@@ -51,7 +59,11 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (address: string, { method, body }: RequestInit) => {
     const url = new URL(address);
     const path = url.pathname.replace('/repos/someone/something/', '');
-    if (method === 'GET') return Response.json(get(url, path));
+    if (method === 'GET') {
+      const answer = Response.json(get(url, path));
+      afterRead(path);
+      return answer;
+    }
     await post(path, JSON.parse(String(body)));
     return Response.json({});
   });
@@ -91,7 +103,7 @@ async function deploy(result: 'success' | 'failure', rollback = 'skipped', force
   return { release, lastGood };
 }
 
-const gate = (sha = 'pr') => statuses[sha]?.['prod-healthy'];
+const gate = (sha = 'pr') => statuses[sha]?.['prod-healthy']?.state;
 
 test('deploys each merge once, and holds other merges meanwhile', async () => {
   expect(await plan()).toEqual({ release: 'first', lastGood: '' });
@@ -150,13 +162,56 @@ test('a slow gate run cannot leave merges open during a deploy', async () => {
   await deploy('success');
   vi.stubEnv('FROZEN', 'true');
   main.unshift('second');
+  statuses.pr = {};
   // The gate has read that prod is healthy. Before it writes that down, a deploy starts.
   beforeWrite = (sha, context, state) => {
     if (sha !== 'pr' || context !== 'prod-healthy' || state !== 'success') return;
     beforeWrite = () => {};
-    statuses.second = { prod: 'pending' };
-    statuses.pr = { 'prod-healthy': 'pending' };
+    const status: Status = { state: 'pending', description: '' };
+    statuses.second = { prod: status };
+    statuses.pr = { 'prod-healthy': status };
   };
   await run('gate');
   expect(gate()).toBe('pending');
+});
+
+test('a merge during a gate run never opens the gate for a PR updated onto it', async () => {
+  await deploy('success');
+  afterRead = (path) => {
+    if (path !== 'commits/main') return;
+    afterRead = () => {};
+    main.unshift('second');
+    pulls = [{ head: { sha: 'updated' }, labels: [] }];
+  };
+  await run('gate');
+  expect(written.filter((status) => status.startsWith('updated'))).toEqual([
+    'updated prod-healthy pending',
+  ]);
+});
+
+test('writes a status only when it changes, as GitHub limits how many a commit can have', async () => {
+  await deploy('success');
+  written = [];
+  await run('gate');
+  await plan();
+  expect(written).toEqual([]);
+});
+
+test('a freeze opens the gate that was waiting for a deploy', async () => {
+  await deploy('success');
+  main.unshift('second');
+  await run('gate');
+  expect(gate()).toBe('pending');
+  vi.stubEnv('FROZEN', 'true');
+  await plan();
+  expect(gate()).toBe('success');
+});
+
+test('a deploy that died does not hold merges through a freeze', async () => {
+  await plan();
+  vi.stubEnv('FROZEN', 'true');
+  await plan();
+  expect(gate()).toBe('success');
+  vi.stubEnv('FROZEN', '');
+  expect((await plan()).release).toBe('first');
 });
