@@ -21,6 +21,11 @@ const END: Question = {
   message: { type: 'end-game' },
 };
 
+const END_EARLY: Question = {
+  ...END,
+  detail: 'We’ll go back to the lobby, because there’s nothing to show yet.',
+};
+
 /** For when someone has gone home, or everyone wants to get on with it. */
 export function HostMenu({ view, send }: Props) {
   const [isOpen, setOpen] = useState(false);
@@ -29,6 +34,7 @@ export function HostMenu({ view, send }: Props) {
   const { phase, step } = view;
   const players = stillIn(view.players);
   const isPlaying = phase.name !== 'lobby' && phase.name !== 'winner';
+  const hasResult = phase.name !== 'sketching' && phase.name !== 'captioning';
 
   const close = () => {
     setOpen(false);
@@ -85,7 +91,7 @@ export function HostMenu({ view, send }: Props) {
                   >
                     Skip ahead
                   </button>
-                  <button type="button" onClick={() => setQuestion(END)}>
+                  <button type="button" onClick={() => setQuestion(hasResult ? END : END_EARLY)}>
                     End the show
                   </button>
                 </div>

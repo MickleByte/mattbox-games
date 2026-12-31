@@ -1,4 +1,10 @@
-import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
+import {
+  type ClientMessage,
+  type Drawing,
+  drawingsIn,
+  type RoomView,
+  type ServerMessage,
+} from '@mattbox/game';
 import { loadBackendUrl } from './backendUrl';
 import { type Entry, type SavedSeat, seats } from './seats';
 
@@ -6,6 +12,8 @@ export type ShowState = {
   connection: 'connecting' | 'online' | 'offline' | 'replaced';
   /** What this screen should show, or null when it has no seat. */
   view: RoomView | null;
+  /** Every drawing that this room's views have mentioned, once it has got here. */
+  drawings: Record<string, Drawing>;
   /** When the clock on screen reaches zero, on `performance.now()`'s scale. */
   endsAt: number;
   /** False from losing the connection until the backend has shown us where things are now. */
@@ -39,6 +47,7 @@ export class ShowClient {
   private state: ShowState = {
     connection: 'connecting',
     view: null,
+    drawings: {},
     endsAt: 0,
     isUpToDate: false,
     isEntering: false,
@@ -53,6 +62,8 @@ export class ShowClient {
   private hasView = false;
   /** Sent again until the backend answers it. Its token makes that safe. */
   private entry: Entry | null = seats.entry();
+  /** Drawings that this connection has asked for. */
+  private readonly asked = new Set<string>();
   private askTimer: ReturnType<typeof setTimeout> | undefined;
   private pingId = '';
   private pingedAt = 0;
@@ -193,6 +204,7 @@ export class ShowClient {
     this.cancelTimeUp();
     previous?.close();
     this.hasView = false;
+    this.asked.clear();
     this.update({ isUpToDate: false });
     // Events from a socket we have already given up on are ignored.
     const current = (handle: (event: MessageEvent) => void) => (event: Event) => {
@@ -272,6 +284,13 @@ export class ShowClient {
       case 'view':
         this.show(message.version, message.view);
         return;
+      case 'drawing': {
+        const { id, drawing } = message;
+        if (drawing) this.update({ drawings: { ...this.state.drawings, [id]: drawing } });
+        // The view had moved on. If a later one brings it back, ask again.
+        else this.asked.delete(id);
+        return;
+      }
       case 'refused': {
         const isLost = message.reason === 'lost-seat';
         if (isLost) this.forgetSeat();
@@ -318,9 +337,19 @@ export class ShowClient {
     // The view was a while on its way here, and an answer will be a while on its way back.
     const endsAt = performance.now() + (remainingMs ?? 0) - this.roundTripMs;
     this.hasView = true;
-    this.update({ view, endsAt, isUpToDate: this.isSeated });
+    const drawings = view.phase.name === 'lobby' ? {} : this.state.drawings;
+    this.update({ view, drawings, endsAt, isUpToDate: this.isSeated });
+    this.fetchDrawings(view);
 
     this.scheduleTimeUp(view);
+  }
+
+  /** A view only names its drawings, so that each is sent once and not with every change. */
+  private fetchDrawings(view: RoomView): void {
+    for (const id of drawingsIn(view)) {
+      if (this.state.drawings[id] || this.asked.has(id)) continue;
+      if (this.post({ type: 'get-drawing', id })) this.asked.add(id);
+    }
   }
 
   /** Reports that time is up as soon as the show can move on. */

@@ -1,5 +1,5 @@
-import type { RoomView, ServerMessage } from '@mattbox/game';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Drawing, RoomView, ServerMessage } from '@mattbox/game';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ASK_AGAIN_AFTER_MS, CONNECT_WITHIN_MS, ShowClient } from './ShowClient';
 import { seats } from './seats';
 
@@ -519,4 +519,72 @@ test('the clock allows for a slow connection, there and back', async () => {
   first.receive({ type: 'pong', id: ping?.id ?? '' });
   first.receive({ type: 'view', version: 2, view: { ...view('Jo'), phase: timed } });
   expect(client.getState().endsAt - performance.now()).toBeCloseTo(remainingMs - 200, -2);
+});
+
+describe('drawings', () => {
+  const drawing: Drawing = [[0, 1, 'AAAA']];
+  /** Someone's turn to describe a sketch. The version goes up each time, as it does for real. */
+  let version = 1;
+  const describing = (sketch: string | null): ServerMessage => ({
+    type: 'view',
+    version: version++,
+    view: {
+      ...view('Jo'),
+      phase: {
+        name: 'captioning',
+        turn: 2,
+        of: 3,
+        finished: [],
+        yours: sketch === null ? null : { sketch, sent: false },
+        remainingMs: 1000,
+        movesOnInMs: 3000,
+      },
+    },
+  });
+  const askedFor = ({ sent }: FakeSocket) =>
+    sent.filter(({ type }) => type === 'get-drawing').map(({ id }) => id);
+
+  test('are asked for once, however often the view comes', async () => {
+    const { client, first } = await start();
+    first.receive(describing('d1'));
+    first.receive(describing('d1'));
+    expect(askedFor(first)).toEqual(['d1']);
+    first.receive({ type: 'drawing', id: 'd1', drawing });
+    first.receive(describing('d1'));
+    expect(askedFor(first)).toEqual(['d1']);
+    expect(client.getState().drawings).toEqual({ d1: drawing });
+  });
+
+  test('that never came are asked for again on a new connection', async () => {
+    seats.save(seat);
+    const { client, first } = await start();
+    first.receive(describing('d1'));
+    first.receive(describing('d2'));
+    first.receive({ type: 'drawing', id: 'd1', drawing });
+    first.close();
+    const second = await socket(2);
+    second.open();
+    second.receive(describing('d1'));
+    second.receive(describing('d2'));
+    expect(askedFor(second)).toEqual(['d2']);
+    expect(client.getState().drawings).toEqual({ d1: drawing });
+  });
+
+  test('that were refused are asked for again if they come back into view', async () => {
+    const { client, first } = await start();
+    first.receive(describing('d1'));
+    first.receive({ type: 'drawing', id: 'd1', drawing: null });
+    expect(client.getState().drawings).toEqual({});
+    expect(askedFor(first)).toEqual(['d1']);
+    first.receive(describing('d1'));
+    expect(askedFor(first)).toEqual(['d1', 'd1']);
+  });
+
+  test('are forgotten in the lobby', async () => {
+    const { client, first } = await start();
+    first.receive(describing('d1'));
+    first.receive({ type: 'drawing', id: 'd1', drawing });
+    first.receive({ type: 'view', version: version++, view: view('Jo') });
+    expect(client.getState().drawings).toEqual({});
+  });
 });

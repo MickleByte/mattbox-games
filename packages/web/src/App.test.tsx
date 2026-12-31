@@ -31,6 +31,7 @@ function show(state: Partial<ShowState>) {
   const full: ShowState = {
     connection: 'online',
     view: null,
+    drawings: {},
     endsAt: 0,
     isUpToDate: true,
     isEntering: false,
