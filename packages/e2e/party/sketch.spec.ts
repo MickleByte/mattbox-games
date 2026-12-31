@@ -21,7 +21,7 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
   test.setTimeout(540_000);
   const { tv, phones, code } = await openRoom(NAMES, {
     // The clocks for the reveal and the pick are the real ones, so a slow phone has as long as ever.
-    query: '?sketch=20&caption=30&reveal=20',
+    query: '?try=sketch&sketch=20&caption=30&reveal=20',
   });
   const phone = (i: number): Page => {
     const page = phones[i];
