@@ -1,8 +1,10 @@
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { createRoom, resolveTimers } from '@mattbox/game';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createHandler } from '../src/createHandler';
 import { apiGatewaySender, type Send } from '../src/sender';
@@ -72,6 +74,57 @@ test('a malformed connection ID is refused, and the server carries on', async ()
   const bad = await fetch(`${url}/@connections/%E0%A4%A`, { method: 'POST', body: '{}' });
   expect(bad.status).toBe(400);
   expect((await fetch(`${url}/health`)).status).toBe(200);
+});
+
+test('a request that breaks off half way does not stop the server', async () => {
+  let connectionId = '';
+  const other = await startGateway(0, async ({ requestContext }) => {
+    connectionId = requestContext.connectionId;
+    return { statusCode: 200 };
+  });
+  const phone = new WebSocket(`ws://localhost:${other.port}`);
+  await once(phone, 'open');
+  const heard: string[] = [];
+  phone.on('message', (data) => heard.push(String(data)));
+
+  const request = connect(other.port, 'localhost');
+  await once(request, 'connect');
+  const path = `/@connections/${connectionId}`;
+  request.write(`POST ${path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\nhalf`);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  request.destroy();
+  await once(request, 'close');
+
+  const url = `http://localhost:${other.port}`;
+  expect((await fetch(url + path, { method: 'POST', body: 'whole' })).status).toBe(200);
+  await vi.waitFor(() => expect(heard).toEqual(['whole']));
+  other.stop();
+});
+
+test('a connection that closes during a message is only forgotten once that is done', async () => {
+  const events: string[] = [];
+  let finish = () => {};
+  const other = await startGateway(0, async ({ requestContext: { eventType } }) => {
+    if (eventType === 'MESSAGE') {
+      events.push('MESSAGE begins');
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    }
+    events.push(eventType);
+    return { statusCode: 200 };
+  });
+  const phone = new WebSocket(`ws://localhost:${other.port}`);
+  await once(phone, 'open');
+  phone.send('{}');
+  await vi.waitFor(() => expect(events).toContain('MESSAGE begins'));
+  phone.close();
+  await once(phone, 'close');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  finish();
+  await vi.waitFor(() => expect(events).toContain('DISCONNECT'));
+  expect(events).toEqual(['CONNECT', 'MESSAGE begins', 'MESSAGE', 'DISCONNECT']);
+  other.stop();
 });
 
 test('only this computer can reach the gateway', () => {

@@ -53,11 +53,17 @@ export function startGateway(port: number, handler: Handler) {
 
     sockets.set(connectionId, socket);
     const connected = run('CONNECT');
-    socket.on('message', (data) => connected.then(() => run('MESSAGE', data.toString())));
+    const underWay = new Set([connected]);
+    socket.on('message', (data) => {
+      const handled = connected.then(() => run('MESSAGE', data.toString()));
+      underWay.add(handled);
+      handled.then(() => underWay.delete(handled));
+    });
     socket.on('error', () => socket.close());
     socket.on('close', () => {
       sockets.delete(connectionId);
-      connected.then(() => run('DISCONNECT'));
+      // Last, so that a message still being handled cannot bring the connection back.
+      Promise.all(underWay).then(() => run('DISCONNECT'));
     });
   });
 
