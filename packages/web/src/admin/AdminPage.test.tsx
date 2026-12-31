@@ -181,7 +181,7 @@ test('an edit can be saved again after a rename whose answer got lost', async ()
   });
 });
 
-test('each game has a tab, which asks for its list once and keeps what is half-typed', async () => {
+test('each game has a tab, which asks for the latest list and keeps what is half-typed', async () => {
   expect(FakeSocket.latest.sent).toEqual([
     { type: 'admin-prompts', token: 'token', game: 'bagheads' },
   ]);
@@ -206,10 +206,12 @@ test('each game has a tab, which asks for its list once and keeps what is half-t
   await list(2, [prompt('A cow'), prompt('A snail')], lastSave().id, 'sketch');
   expect(texts()).toHaveLength(2);
 
-  const count = FakeSocket.latest.sent.length;
   click('Bagheads');
-  expect(FakeSocket.latest.sent).toHaveLength(count);
+  // The one we have will do until then.
   expect(texts()).toHaveLength(BOOK.length);
+  expect(FakeSocket.latest.sent.at(-1)).toMatchObject({ type: 'admin-prompts', game: 'bagheads' });
+  await list(2, [prompt('From someone else'), ...BOOK]);
+  expect(texts()).toHaveLength(BOOK.length + 1);
   expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Prompt' }).value).toBe('My draft');
 });
 
@@ -235,6 +237,7 @@ test('a list from before the connection dropped is asked for again when it is op
   click('Sketchy Lines');
   await list(1, [prompt('A snail')], null, 'sketch');
   click('Bagheads');
+  await list(1, BOOK);
   fireEvent.change(addBox(), { target: { value: 'Four' } });
   click('Add prompt');
   const first = FakeSocket.latest;
@@ -256,6 +259,4 @@ test('a list from before the connection dropped is asked for again when it is op
   ]);
   await list(2, [prompt('Four'), ...BOOK]);
   expect(texts()).toHaveLength(4);
-  click('Sketchy Lines');
-  expect(FakeSocket.latest.sent).toHaveLength(2);
 });
