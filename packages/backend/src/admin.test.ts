@@ -107,6 +107,16 @@ describe('changing prompts', () => {
     expect((await backend.store.loadPrompts()).final).toContain('Edited');
   });
 
+  test('leaves the prompts for Sketchy Lines alone', async () => {
+    const before = await backend.store.loadPrompts('sketch');
+    const admin = await logIn();
+    const text = 'Only for Bagheads';
+    await admin.save(null, { ...NEW, text });
+    expect((await backend.store.loadPrompts()).normal).toContain(text);
+    expect(await backend.store.loadPrompts('sketch')).toEqual(before);
+    expect(before.normal.length).toBeGreaterThanOrEqual(60);
+  });
+
   test('a change of wording does not switch a prompt back on', async () => {
     const [a, b] = [await logIn(), await logIn()];
     await a.save(null, NEW);

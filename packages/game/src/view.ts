@@ -1,4 +1,4 @@
-import { type GameId, gameOf } from './game';
+import { type GameId, gameIdOf, gameOf } from './game';
 import type { Side } from './matchup';
 import { movesOnAt } from './phase';
 import { activePlayers, type Member, type Room } from './room';
@@ -121,7 +121,7 @@ export type RoomView = {
 export function viewFor(room: Room, member: Member, now: number): RoomView {
   return {
     code: room.code,
-    game: room.game ?? 'bagheads',
+    game: gameIdOf(room),
     you: member,
     step: room.step,
     hostConnected: room.host.connectionId !== null,

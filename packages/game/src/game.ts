@@ -43,8 +43,10 @@ export type Game = {
 const GAMES = { bagheads, sketch } satisfies Record<string, Game>;
 
 export type GameId = keyof typeof GAMES;
+export const GAME_IDS = Object.keys(GAMES) as GameId[];
 export const isGameId = (value: unknown): value is GameId =>
   typeof value === 'string' && Object.hasOwn(GAMES, value);
 
 /** Rooms from before there was a choice do not say which game they are. */
-export const gameOf = ({ game = 'bagheads' }: Room): Game => GAMES[game];
+export const gameIdOf = ({ game = 'bagheads' }: Room): GameId => game;
+export const gameOf = (room: Room): Game => GAMES[gameIdOf(room)];
