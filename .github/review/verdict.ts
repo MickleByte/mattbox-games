@@ -89,19 +89,13 @@ export function formatComment(review: Review, sha: string, round = 'none'): stri
 }
 
 const parseMarker = (comment: string) => {
-  const match = comment.match(
-    /^<!-- mattbox-review outcome=(\w+) sha=(\w+)(?: round=([\w.]+))? -->/,
-  );
-  return match && { outcome: match[1], sha: match[2], round: match[3] };
+  const match = comment.match(/^<!-- mattbox-review outcome=(\w+) sha=\w+(?: round=([\w.]+))? -->/);
+  return match && { outcome: match[1], round: match[2] };
 };
 
-/** Whether the reviewer has judged this commit. */
-export function hasVerdict(comments: string[], sha: string): boolean {
-  return comments.some((comment) => {
-    const marker = parseMarker(comment);
-    return marker?.sha === sha && (marker.outcome === 'pass' || marker.outcome === 'fail');
-  });
-}
+/** Whether this attempt gave an answer. An earlier attempt on the same commit does not count. */
+export const hasVerdict = (comments: string[], round: string): boolean =>
+  comments.some((comment) => parseMarker(comment)?.round === round);
 
 /** Counts failed rounds since the last pass. Takes comments oldest first. */
 export function failedRounds(comments: string[]): number {

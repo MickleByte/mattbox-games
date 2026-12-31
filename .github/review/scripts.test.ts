@@ -14,18 +14,25 @@ let runs: {
   conclusion: string;
   run_attempt: number;
   display_title: string;
+  head_sha: string;
 }[];
 let rerun: string[];
 let head: string;
 let refuseComments: boolean;
 
-function answer(method: string, path: string, body: { body: string; labels: string[] }): unknown {
+function answer(method: string, url: URL, body: { body: string; labels: string[] }): unknown {
+  const path = url.pathname.replace('/repos/someone/something/', '');
   if (method === 'GET') {
     if (path === 'pulls/7') return { head: { sha: head } };
     if (path === 'issues/7/comments') return comments;
     if (path === 'pulls') return pulls;
     if (/^issues\/\d+\/comments$/.test(path)) return [];
-    if (path === 'actions/workflows/review.yml/runs') return { workflow_runs: runs };
+    if (path === 'actions/workflows/review.yml/runs') {
+      // Like GitHub, one page at most, of the runs for this commit if it was asked for.
+      const sha = url.searchParams.get('head_sha');
+      const found = runs.filter(({ head_sha }) => sha === null || head_sha === sha);
+      return { workflow_runs: found.slice(0, 100) };
+    }
   }
   if (method === 'POST' && path === 'issues/7/comments') {
     if (refuseComments) return null;
@@ -56,8 +63,7 @@ beforeEach(() => {
   vi.stubEnv('SHA', 'abc');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.stubGlobal('fetch', async (address: string, { method = 'GET', body }: RequestInit) => {
-    const path = new URL(address).pathname.replace('/repos/someone/something/', '');
-    const reply = answer(method, path, JSON.parse(String(body ?? '{}')));
+    const reply = answer(method, new URL(address), JSON.parse(String(body ?? '{}')));
     return reply === null ? new Response('Down', { status: 503 }) : Response.json(reply);
   });
 });
@@ -113,6 +119,7 @@ const run = (id: number, number: number, change = {}) => ({
   conclusion: 'failure',
   run_attempt: 1,
   display_title: `Review #${number}`,
+  head_sha: 'abc',
   ...change,
 });
 
@@ -132,16 +139,26 @@ test('runs it again even if nothing could be posted', async () => {
 });
 
 test.each([pass, fail])('leaves a pull request with a verdict alone', async (review) => {
-  await report(review);
+  await report(review, '2.1');
   runs = [run(2, 7)];
   await retry();
   expect(rerun).toEqual([]);
 });
 
-test('a verdict on an earlier commit does not stop a retry', async () => {
-  await report(fail);
-  pulls = [{ ...pull(7), head: { ...pull(7).head, sha: 'newer' } }];
-  runs = [run(2, 7)];
+test('a verdict from an earlier attempt or commit does not stop a retry', async () => {
+  await report(pass, '1.1');
+  await report(fail, '2.1');
+  await report('', '2.2');
+  runs = [run(2, 7, { run_attempt: 2 }), run(1, 7)];
+  await retry();
+  expect(rerun).toEqual(['actions/runs/2/rerun']);
+});
+
+test('finds a review however many newer ones other pull requests have had', async () => {
+  runs = [
+    ...Array.from({ length: 150 }, (_, i) => run(1000 + i, 70, { head_sha: 'xyz' })),
+    run(2, 7),
+  ];
   await retry();
   expect(rerun).toEqual(['actions/runs/2/rerun']);
 });
