@@ -91,4 +91,25 @@ test('the pad and the picture leave room for “Send it” on a small phone', as
   await jo.getByLabel('What’s going on here?').focus();
   await expect(picture).toBeInViewport({ ratio: 1 });
   await expect(send).toBeInViewport({ ratio: 1 });
+
+  // A real keyboard covers the page and leaves its size alone. Only the visual viewport shrinks.
+  const setVisible = (height: number) =>
+    jo.evaluate((visible) => {
+      const viewport = window.visualViewport as VisualViewport;
+      Object.defineProperty(viewport, 'height', { value: visible, configurable: true });
+      viewport.dispatchEvent(new Event('resize'));
+    }, height);
+  const bottomOf = async (item: typeof send) => {
+    const box = await item.boundingBox();
+    return box ? box.y + box.height : Number.NaN;
+  };
+  await jo.setViewportSize({ width: 375, height: 667 });
+  for (const visible of [320, 360, 400]) {
+    await setVisible(visible);
+    await expect.poll(() => bottomOf(send)).toBeLessThanOrEqual(visible);
+    expect(await bottomOf(picture)).toBeLessThan(await bottomOf(send));
+  }
+  // It makes use of the room when there is some.
+  const { width = 0 } = (await picture.boundingBox()) ?? {};
+  expect(width).toBeGreaterThan(180);
 });
