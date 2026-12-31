@@ -6,11 +6,12 @@ The rules are in [scope.md](scope.md) and the screens are in [design](design/REA
 
 ## Drawings are strokes, not images
 
-A drawing is a list of strokes: a colour number, a width number, and points on a 0-1000 grid.
+A drawing is a list of strokes: a colour number, a width number, and points on a 0-1000 grid. The code is in `packages/game/src/drawing.ts`.
 
-- Safe: the backend checks a few lists of whole numbers. There is no image or SVG from a stranger to decode, and the content security policy stays as it is.
+- Safe: the backend checks a few whole numbers and strings of letters and digits. There is no image or SVG from a stranger to decode, and the content security policy stays as it is.
 - Sharp on a phone and a 1080p TV, and the TV can replay it being drawn.
-- Small. Simulated drawings came to 2-7 KB after thinning out points, the largest being 75 seconds of non-stop scribbling. The cap is 24 KB, and the pad says when the pen has run dry.
+- Small. Points that add nothing are left out, and the rest are packed into four characters each. As plain numbers, 75 seconds of non-stop circles came to 35 KB. Packed, it is 18 KB, plus about 10 bytes for each stroke. Ordinary drawings are a few KB.
+- The pad must take at most 60 points a second, because some phones report more. The cap is 24 KB, and the pad says when the drawing is full.
 
 The cap matters: API Gateway closes a connection that sends a frame over 32 KB, and browsers give no control over frames.
 
