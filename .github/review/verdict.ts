@@ -88,15 +88,28 @@ export function formatComment(review: Review, sha: string, round = 'none'): stri
   );
 }
 
+const parseMarker = (comment: string) => {
+  const match = comment.match(
+    /^<!-- mattbox-review outcome=(\w+) sha=(\w+)(?: round=([\w.]+))? -->/,
+  );
+  return match && { outcome: match[1], sha: match[2], round: match[3] };
+};
+
+/** Whether the reviewer has judged this commit. */
+export function hasVerdict(comments: string[], sha: string): boolean {
+  return comments.some((comment) => {
+    const marker = parseMarker(comment);
+    return marker?.sha === sha && (marker.outcome === 'pass' || marker.outcome === 'fail');
+  });
+}
+
 /** Counts failed rounds since the last pass. Takes comments oldest first. */
 export function failedRounds(comments: string[]): number {
   const failed = new Set<string>();
   for (const comment of comments) {
-    const match = comment.match(
-      /^<!-- mattbox-review outcome=(\w+) sha=\w+(?: round=([\w.]+))? -->/,
-    );
-    if (match?.[1] === 'pass') failed.clear();
-    if (match?.[1] === 'fail') failed.add(match[2] ?? comment);
+    const marker = parseMarker(comment);
+    if (marker?.outcome === 'pass') failed.clear();
+    if (marker?.outcome === 'fail') failed.add(marker.round ?? comment);
   }
   return failed.size;
 }

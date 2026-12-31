@@ -2,7 +2,11 @@ import { expect, test, vi } from 'vitest';
 import { createHandler, type SocketEvent } from './createHandler';
 
 function setup() {
-  const store = { touchConnection: vi.fn(async () => {}), removeConnection: vi.fn(async () => {}) };
+  const store = {
+    addConnection: vi.fn(async () => {}),
+    touchConnection: vi.fn(async () => {}),
+    removeConnection: vi.fn(async () => {}),
+  };
   const send = vi.fn(async () => true);
   const handler = createHandler({ store, send, now: () => 1000 });
   const event = (eventType: SocketEvent['requestContext']['eventType'], body?: string) =>
@@ -16,7 +20,7 @@ function setup() {
 test('remembers a new connection', async () => {
   const { store, send, event } = setup();
   expect(await event('CONNECT')).toEqual({ statusCode: 200 });
-  expect(store.touchConnection).toHaveBeenCalledWith('c1', 1000);
+  expect(store.addConnection).toHaveBeenCalledWith('c1', 1000);
   expect(send).not.toHaveBeenCalled();
 });
 
