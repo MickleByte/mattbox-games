@@ -213,6 +213,16 @@ describe('a turn of Sketchy Lines', () => {
     expect(screen.getByRole('heading', { name: 'Sit this one out' })).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
+
+  test('a phone says when the sketch it was passed is still loading', () => {
+    const view = describing({ role: 'player', id: 'Jo' });
+    const phase = { ...view.phase, yours: { sketch: 'd1', sent: false } } as RoomView['phase'];
+    const { update } = show({ view: { ...view, phase } });
+    expect(screen.getByRole('img', { name: /still loading$/ }).textContent).toBe('Loading…');
+    update({ drawings: { d1: [] } });
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.getByRole('img', { name: 'The sketch you were passed' })).toBeDefined();
+  });
 });
 
 test('a phone in the lobby shows who has joined, and who is away', () => {
