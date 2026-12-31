@@ -159,11 +159,10 @@ test('a connection that closes during a message is only forgotten once that is d
 test('the local server never uses the AWS settings of whoever runs it', async ({
   onTestFinished,
 }) => {
-  const server = spawn(process.execPath, ['--import', 'tsx', 'local/server.ts'], {
+  const server = spawn(process.execPath, ['--import', 'tsx', 'local/server.ts', '0'], {
     cwd: new URL('..', import.meta.url),
     env: {
       ...process.env,
-      BACKEND_PORT: '0',
       AWS_PROFILE: 'work',
       AWS_ENDPOINT_URL: 'http://localhost:1',
       AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true',
