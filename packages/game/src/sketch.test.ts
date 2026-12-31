@@ -252,4 +252,27 @@ describe('what each screen is sent', () => {
     expect(viewFor(room, { role: 'host' }, 0).phase).toMatchObject({ finished: ['p1'] });
     expect(seenBy(room, 'p1')).toMatchObject({ yours: { sent: true } });
   });
+
+  test('nobody hears who is sitting out, at any point in the turn', () => {
+    // p0 missed the first sketch, so whoever has that chain now has nothing to describe. With
+    // three players, knowing who that is tells p0 who made the sketch on their own phone.
+    let room = takeTurns(sketchingWith(3), { except: ['p0'] });
+    const { step } = room;
+    const busy = waitingFor(room);
+    expect(busy).toHaveLength(2);
+    const [first = '', last = ''] = busy;
+    for (const next of [room, takeTurn(room, first)]) {
+      room = next;
+      expect(room.step).toBe(step);
+      const screens = [
+        viewFor(room, { role: 'host' }, 0).phase,
+        ...everyone(room).map((id) => seenBy(room, id)),
+      ];
+      for (const screen of screens) expect(screen).toMatchObject({ finished: null });
+    }
+    expect(seenBy(room, first)).toMatchObject({ yours: { sent: true } });
+    // Everyone has something to do again, so who is done gives nothing away.
+    room = takeTurn(room, last);
+    expect(seenBy(room, 'p0')).toMatchObject({ name: 'sketching', finished: [] });
+  });
 });
