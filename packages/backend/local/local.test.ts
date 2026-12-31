@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { connect } from 'node:net';
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
@@ -77,6 +78,21 @@ test('a malformed connection ID is refused, and the server carries on', async ()
   expect((await fetch(`${url}/health`)).status).toBe(200);
 });
 
+test('a message that is too big is refused, and the server carries on', async () => {
+  const url = `http://localhost:${gateway.port}`;
+  const request = connect(gateway.port, 'localhost');
+  await once(request, 'connect');
+  // It never says how big it is, and never ends.
+  request.write('POST /@connections/nobody HTTP/1.1\r\nHost: localhost\r\n');
+  request.write('Transfer-Encoding: chunked\r\n\r\n');
+  const chunk = `10000\r\n${'x'.repeat(0x10000)}\r\n`;
+  for (let i = 0; i < 3; i++) request.write(chunk);
+  const [reply] = await once(request, 'data');
+  expect(String(reply)).toContain(' 413 ');
+  request.destroy();
+  expect((await fetch(`${url}/health`)).status).toBe(200);
+});
+
 test('a request that breaks off half way does not stop the server', async () => {
   let connectionId = '';
   const other = await startGateway(0, async ({ requestContext }) => {
@@ -149,6 +165,38 @@ test('a connection that closes during a message is only forgotten once that is d
   expect(events).toEqual(['CONNECT', 'MESSAGE begins', 'MESSAGE', 'DISCONNECT']);
   other.stop();
 });
+
+test('the local server never uses the AWS settings of whoever runs it', async () => {
+  const server = spawn(process.execPath, ['--import', 'tsx', 'local/server.ts'], {
+    cwd: new URL('..', import.meta.url),
+    env: {
+      ...process.env,
+      BACKEND_PORT: '0',
+      AWS_PROFILE: 'work',
+      AWS_ENDPOINT_URL: 'http://localhost:1',
+      AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true',
+      AWS_USE_FIPS_ENDPOINT: 'true',
+      AWS_USE_DUALSTACK_ENDPOINT: 'true',
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  try {
+    const stopped = once(server, 'exit').then(([code]) => {
+      throw new Error(`The server stopped with ${code}`);
+    });
+    const [output] = await Promise.race([once(server.stdout, 'data'), stopped]);
+    const url = String(output).match(/ws:\S+/)?.[0] ?? '';
+    const socket = new WebSocket(url);
+    await once(socket, 'open');
+    socket.send('{"type":"ping","id":"1"}');
+    const [reply] = await once(socket, 'message');
+    expect(JSON.parse(String(reply))).toEqual({ type: 'pong', id: '1' });
+    socket.close();
+    stopped.catch(() => {});
+  } finally {
+    server.kill();
+  }
+}, 20_000);
 
 test('only this computer can reach the gateway', () => {
   expect(['127.0.0.1', '::1']).toContain(gateway.address);

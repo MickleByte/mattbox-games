@@ -1,5 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { createRoom, resolveTimers } from '@mattbox/game';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { startDatabase } from '../local/database';
 import { dynamoStore } from './store';
@@ -34,4 +35,15 @@ test('a late message cannot bring back a connection that has closed', async () =
   await store.bindConnection('c2', 'KVTR', 0);
   const Key = { pk: 'CONNECTION#c2', sk: 'META' };
   expect((await db.send(new GetCommand({ TableName: 'test', Key }))).Item).toBeUndefined();
+});
+
+test('a slow save cannot overwrite a newer room that got the same code', async () => {
+  const store = dynamoStore(db, 'test');
+  const HOURS = 60 * 60 * 1000;
+  const roomOf = (token: string) =>
+    createRoom({ code: 'KVTR', timers: resolveTimers({}), host: { token, connectionId: null } });
+  await store.saveRoom({ room: roomOf('old'), version: 1 }, 0, 0);
+  expect(await store.saveRoom({ room: roomOf('new'), version: 1 }, 0, 7 * HOURS)).toBe(true);
+  expect(await store.saveRoom({ room: roomOf('old'), version: 2 }, 1, 7 * HOURS)).toBe(false);
+  expect(await store.saveRoom({ room: roomOf('new'), version: 2 }, 1, 7 * HOURS)).toBe(true);
 });

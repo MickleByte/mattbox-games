@@ -108,6 +108,13 @@ export function createHandler(dependencies: Dependencies) {
     if (changed) await broadcast(stored);
   }
 
+  /** API Gateway does not promise to say when a screen goes away. Sending to everyone finds out. */
+  async function noticeWhoIsAway(connectionId: string): Promise<void> {
+    const code = await store.roomCodeFor(connectionId);
+    const stored = code ? await store.loadRoom(code, now()) : null;
+    if (stored && memberByConnection(stored.room, connectionId)) await broadcast(stored);
+  }
+
   async function seat(connectionId: string, stored: StoredRoom, member: Member): Promise<void> {
     const { code } = stored.room;
     await store.bindConnection(connectionId, code, now());
@@ -121,22 +128,21 @@ export function createHandler(dependencies: Dependencies) {
     { token, timers }: Extract<ClientMessage, { type: 'create' }>,
   ): Promise<void> {
     const host = { role: 'host' } as const;
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      // The code follows from the token, so asking twice finds the same room, not a second one.
-      const code = createRoomCode(numbersFrom(`${token} ${attempt}`));
-      const room = createRoom({
-        code,
-        timers: resolveTimers(timers),
-        host: { token, connectionId },
-      });
-      const stored = { room, version: 1 };
-      if (await store.saveRoom(stored, 0, now())) return seat(connectionId, stored, host);
-      const taken = await store.loadRoom(code, now());
-      if (taken?.room.host.token !== token) continue;
-      const mine = await changeRoom(code, (room) => sitDown(room, host, connectionId));
-      return seat(connectionId, mine, host);
-    }
-    throw new Error('Gave up finding a free room code');
+    // The code follows from the token, so asking twice finds the same room, not a second one. If
+    // another show has that code, the TV has to ask with a new token.
+    const code = createRoomCode(numbersFrom(token));
+    const room = createRoom({
+      code,
+      timers: resolveTimers(timers),
+      host: { token, connectionId },
+    });
+    const stored = { room, version: 1 };
+    if (await store.saveRoom(stored, 0, now())) return seat(connectionId, stored, host);
+    const mine = await changeRoom(code, (existing) => {
+      if (existing.host.token !== token) throw new Refusal('code-taken');
+      return sitDown(existing, host, connectionId);
+    });
+    await seat(connectionId, mine, host);
   }
 
   async function join(
@@ -214,7 +220,7 @@ export function createHandler(dependencies: Dependencies) {
       case 'ping':
         await store.touchConnection(connectionId, now());
         await send(connectionId, { type: 'pong', id: message.id });
-        return;
+        return noticeWhoIsAway(connectionId);
       case 'create':
         return create(connectionId, message);
       case 'join':
