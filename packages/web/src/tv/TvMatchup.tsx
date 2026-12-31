@@ -45,9 +45,11 @@ export function TvVoting({ view, endsAt }: { view: ViewOf<'voting'>; endsAt: num
         <p className="clock" role="timer">
           {seconds}
         </p>
-        <p>
-          {phase.votesIn} of {phase.votesNeeded} votes in
-        </p>
+        {phase.votes && (
+          <p>
+            {phase.votes.in} of {phase.votes.needed} votes in
+          </p>
+        )}
       </div>
       <p className="pill pill-vote">Vote on your phone</p>
     </TvFrame>

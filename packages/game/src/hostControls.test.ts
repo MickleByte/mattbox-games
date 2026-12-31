@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import { activePlayers, addPlayer, memberByToken, type Room } from './room';
-import { endGame, playAgain, removePlayer, skip, submitAnswer, submitVote } from './show';
+import {
+  endGame,
+  hidesVotes,
+  playAgain,
+  removePlayer,
+  skip,
+  submitAnswer,
+  submitVote,
+  waitingFor,
+} from './show';
 import { authorsOnStage, context, lobbyOf, phaseOf, startedWith } from './testing';
 import { viewFor } from './view';
 
@@ -9,7 +18,7 @@ const names = (room: Room) => activePlayers(room).map(({ id }) => id);
 
 const HAS_NOTHING_TO_DO = ['reveal', 'scoreboard', 'final-reveal'];
 
-/** Every player who can act does, which has to be enough to move the show on. */
+/** Every player who can act does. That has to move the show on, unless votes must run full time. */
 function act(room: Room): Room {
   if (HAS_NOTHING_TO_DO.includes(room.phase.name)) return skipOn(room);
   const { step } = room;
@@ -30,6 +39,10 @@ function act(room: Room): Room {
       const choice = phase.entries.findIndex(({ author }) => author !== id);
       next = submitVote(next, id, { step, choice }, context());
     }
+  }
+  if (hidesVotes(room)) {
+    expect(next.step).toBe(step);
+    return skipOn(next);
   }
   expect(next.step).toBeGreaterThan(step);
   return next;
@@ -133,16 +146,36 @@ describe('removing a player', () => {
   });
 
   test('does not give away whether they were on stage, now or later in the round', () => {
+    // One player is removed, and everyone who is left votes.
+    const outcomes = Array.from({ length: 4 }, (_, i) => `p${i}`).map((id) => {
+      let room = stagesOf(startedWith(4)).find(({ phase }) => phase.name === 'voting');
+      if (!room) throw new Error('No vote');
+      room = removePlayer(room, id, context());
+      const seen: unknown[] = [];
+      while (room.phase.name === 'voting') {
+        const { step } = room;
+        for (const voter of waitingFor(room)) {
+          room = submitVote(room, voter, { step, choice: 0 }, context());
+          const { phase } = viewFor(room, { role: 'host' }, 0);
+          seen.push(phase.name === 'voting' && phase.votes);
+        }
+        expect(room.step).toBe(step);
+        room = skipOn(skipOn(room));
+      }
+      return new Set(seen);
+    });
+    for (const seen of outcomes) expect(seen).toEqual(new Set([null]));
+  });
+
+  test('counts votes again in the next round', () => {
     const voting = stagesOf(startedWith(5)).find(({ phase }) => phase.name === 'voting');
     if (!voting) throw new Error('No vote');
-    const target = (room: Room) => {
-      const { phase } = viewFor(room, { role: 'host' }, 0);
-      return phase.name === 'voting' ? phase.votesNeeded : null;
-    };
-    for (const { id } of voting.players) {
-      const removed = removePlayer(voting, id, context());
-      const next = skipOn(skipOn(removed));
-      expect([target(removed), target(next)]).toEqual([3, 3]);
+    const later = stagesOf(removePlayer(voting, 'p0', context())).filter(
+      ({ phase }) => phase.name === 'voting' && phase.round === 2,
+    );
+    expect(later.length).toBeGreaterThan(0);
+    for (const room of later) {
+      expect(viewFor(room, { role: 'host' }, 0).phase).toHaveProperty('votes.needed', 2);
     }
   });
 
