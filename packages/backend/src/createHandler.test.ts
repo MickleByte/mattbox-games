@@ -25,10 +25,13 @@ test('does not answer a ping if the connection could not be kept', async () => {
   expect(screen.last('pong')).toBeUndefined();
 });
 
-test('answers rubbish with a friendly refusal', async () => {
+test.each(['rubbish', undefined])('refuses %s without writing anything', async (body) => {
   const screen = await backend.connect();
-  await screen.sendRaw('rubbish');
+  const touch = vi.spyOn(backend.store, 'touchConnection');
+  await screen.sendRaw(body);
   expect(screen.last('refused')?.reason).toBe('bad-message');
+  expect(touch).not.toHaveBeenCalled();
+  touch.mockRestore();
 });
 
 describe('joining', () => {

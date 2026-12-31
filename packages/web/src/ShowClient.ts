@@ -124,7 +124,11 @@ export class ShowClient {
     if (entry) this.post(entry);
     else if (seat && !isSeated) this.post({ type: 'rejoin', code: seat.code, token: seat.token });
     else return;
-    this.askTimer = setTimeout(() => this.askForSeat(), ASK_AGAIN_AFTER_MS);
+    this.askTimer = setTimeout(() => {
+      // No answer yet. A ping finds out whether the connection is any good.
+      if (this.socket?.readyState === WebSocket.OPEN) this.checkAlive();
+      this.askForSeat();
+    }, ASK_AGAIN_AFTER_MS);
   }
 
   /** Returns false if there is no open connection. */
@@ -227,6 +231,7 @@ export class ShowClient {
         return;
       case 'seated': {
         const { code, token, role } = message;
+        clearTimeout(this.askTimer);
         this.isSeated = true;
         this.setEntry(null);
         this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
@@ -275,7 +280,7 @@ export class ShowClient {
     const name = you.role === 'player' && view.players.find(({ id }) => id === you.id)?.name;
     if (name && this.seat && this.seat.name !== name) {
       this.seat = { ...this.seat, name };
-      seats.save(this.seat);
+      if (this.isSeated) seats.save(this.seat);
     }
     this.update({ view });
   }
