@@ -100,7 +100,7 @@
 }
 
 .lobby-code strong {
-  font-size: 118px;
+  font-size: 112px;
   font-weight: 900;
   line-height: 0.95;
   letter-spacing: 6px;
@@ -108,44 +108,29 @@
 
 .lobby-start {
   flex: none;
-  width: 204px;
+  width: 264px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 10px;
   font-size: 24px;
   text-align: center;
   text-wrap: balance;
 }
 
-.lobby-start button {
-  height: 116px;
-  font-size: 34px;
-}
-
-.lobby-start-choice {
-  width: 264px;
-  gap: 10px;
-}
-
-.lobby-start-choice strong {
+.lobby-start strong {
   color: var(--marquee-ink);
   font: 400 27px / 1.1 var(--display);
 }
 
-.lobby-start-choice .button-red {
+.lobby-start .button-red {
   height: 78px;
   font-size: 28px;
 }
 
-.lobby-start-choice .button-quiet {
+.lobby-start .button-quiet {
   height: 48px;
   border-radius: 14px;
   font-size: 24px;
-}
-
-/* A little less room beside the choice of game. */
-.lobby-card:has(.lobby-start-choice) .lobby-code strong {
-  font-size: 112px;
 }
 
 .posters {

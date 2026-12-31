@@ -56,7 +56,7 @@ Drawing prompts get their own item, `PROMPTS` / `SKETCH`. The current version re
 
 ## Fitting the delivery loop
 
-- **Every merge goes to prod.** Until the last issue, the game shows only when the TV's link has `?try=sketch`. It works in prod too, so the same E2E tests run on the local stack, the PR stack and prod.
+- **Every merge goes to prod.** While it was being built, the game showed only when the TV's link had `?try=sketch`. It worked in prod too, so the same E2E tests ran on the local stack, the PR stack and prod.
 - **One PR at a time.** Recent runs took about 4 minutes on a PR stack and 4 to 5 for prod. Stacked PRs still merge one by one, so small issues matter more than parallel ones.
 - **PR stacks** need no change, because there is nothing new for their role to create. An S3 bucket for images would have changed that.
 - **Rollback:** a room in the middle of the new game would break if prod rolled back. That is one party's game, not lost data. Everything else stored works with the version before.

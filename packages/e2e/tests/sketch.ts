@@ -42,15 +42,19 @@ export async function playTurns(phones: Page[]) {
   await Promise.all(phones.map((phone, i) => sendDrawing(phone, 0.6 + i * 0.1)));
 }
 
-/** The phone of the player whose chain is on the TV. */
+/** The phone of the player whose chain is on the TV. Every other phone must say to watch it. */
 export async function starterAmong(phones: Page[]): Promise<Page> {
-  const isStarter = await Promise.all(
-    phones.map(async (phone) => {
-      const mine = phone.getByRole('heading', { name: 'Your chain, your show' });
-      await expect(mine.or(phone.getByRole('heading', { name: 'Eyes on' }))).toBeVisible();
-      return mine.isVisible();
-    }),
-  );
-  expect(isStarter.filter(Boolean)).toHaveLength(1);
-  return phones[isStarter.indexOf(true)] as Page;
+  const isAt = (phone: Page, name: string) => phone.getByRole('heading', { name }).isVisible();
+  let starters: Page[] = [];
+  // The TV can move on to a chain before the phones do.
+  await expect(async () => {
+    const isStarter = await Promise.all(
+      phones.map((phone) => isAt(phone, 'Your chain, your show')),
+    );
+    const isWatching = await Promise.all(phones.map((phone) => isAt(phone, 'Eyes on')));
+    starters = phones.filter((_, i) => isStarter[i]);
+    expect(starters).toHaveLength(1);
+    expect(isWatching.filter(Boolean)).toHaveLength(phones.length - 1);
+  }).toPass({ timeout: 12_000 });
+  return starters[0] as Page;
 }

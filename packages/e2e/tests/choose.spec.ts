@@ -1,7 +1,7 @@
 import { expect, test } from './room';
 
 test('the host picks the new game, then changes back and starts Bagheads', async ({ openRoom }) => {
-  const { tv, phones, code } = await openRoom(['Jo', 'Dan', 'Priya'], { query: '?try=sketch' });
+  const { tv, phones, code } = await openRoom(['Jo', 'Dan', 'Priya']);
   await tv.getByRole('button', { name: 'Change game' }).click();
   await tv.getByRole('button', { name: 'Play this one' }).click();
   await expect(tv.getByText('Sketchy Lines')).toBeVisible();

@@ -4,7 +4,7 @@ import { lines, playTurns, starterAmong, startSketch } from './sketch';
 const NAMES = ['Jo', 'Dan', 'Priya'];
 
 test('the starter taps through a chain and the TV follows', async ({ openRoom }) => {
-  const { tv, phones } = await openRoom(NAMES, { query: '?try=sketch' });
+  const { tv, phones } = await openRoom(NAMES);
   await startSketch(tv);
   await playTurns(phones);
 
@@ -37,7 +37,7 @@ test('the starter taps through a chain and the TV follows', async ({ openRoom })
 
 test('the reveal moves on by itself when the starter has gone', async ({ openRoom }) => {
   test.setTimeout(60_000);
-  const { tv, phones } = await openRoom(NAMES, { query: '?try=sketch&link=3' });
+  const { tv, phones } = await openRoom(NAMES, { query: '?link=3' });
   await startSketch(tv);
   await playTurns(phones);
   const starter = await starterAmong(phones);
@@ -48,7 +48,7 @@ test('the reveal moves on by itself when the starter has gone', async ({ openRoo
 
 test('a complete game, from the lobby to the winner and back', async ({ openRoom }) => {
   test.setTimeout(90_000);
-  const { tv, phones } = await openRoom(NAMES, { query: '?try=sketch&reveal=4' });
+  const { tv, phones } = await openRoom(NAMES, { query: '?reveal=4' });
   await startSketch(tv);
   await playTurns(phones);
 
