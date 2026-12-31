@@ -5,6 +5,7 @@ import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, expect, test } from 'vitest';
 import { MattboxStack } from './MattboxStack';
+import { previewLimits } from './preview';
 
 /** Everything the stack may contain. None of these has a standing charge as configured here. */
 const FREE_WHEN_IDLE = new Set([
@@ -37,7 +38,9 @@ beforeAll(() => {
   webDist = mkdtempSync(join(tmpdir(), 'mattbox-web-'));
   writeFileSync(join(webDist, 'index.html'), '<!doctype html>');
   const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
-  template = Template.fromStack(new MattboxStack(app, 'mattbox-pr-1', { webDist }));
+  template = Template.fromStack(
+    new MattboxStack(app, 'mattbox-pr-1', { webDist, ...previewLimits() }),
+  );
 }, 60_000);
 
 const resources = () => Object.entries(template.toJSON().Resources as Record<string, Resource>);
@@ -129,4 +132,18 @@ test('lets each function do only what it needs with the table', () => {
   expect(allowed).toHaveLength(2);
   expect(allowed).toContainEqual({ actions: verbs('Get', 'Put', 'Update', 'Delete') });
   expect(allowed).toContainEqual({ actions: verbs('Get', 'Put'), Condition: onlyPrompts });
+});
+
+test('a PR stack stays within what the preview role allows', () => {
+  for (const [, { Type, Properties }] of resources()) {
+    if (Type === 'AWS::IAM::Role') {
+      expect(JSON.stringify(Properties?.PermissionsBoundary)).toContain('mattbox-preview-limit');
+    }
+    if (Type === 'AWS::Lambda::LayerVersion') {
+      expect(Properties?.LayerName).toBe('mattbox-pr-1-aws-cli');
+    }
+  }
+  template.hasResourceProperties('AWS::ApiGatewayV2::Stage', { StageName: 'preview' });
+  // CDK's own bucket and roles are for prod.
+  expect(JSON.stringify(template.toJSON())).not.toContain('cdk-hnb659fds');
 });

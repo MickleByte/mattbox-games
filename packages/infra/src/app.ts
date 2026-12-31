@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { MattboxStack } from './MattboxStack';
+import { previewLimits } from './preview';
 import { parseStage, REGION, stackName } from './stage';
 
 const app = new App();
@@ -9,6 +10,6 @@ const stage = parseStage(app.node.tryGetContext('stage'));
 new MattboxStack(app, stackName(stage), {
   env: { region: REGION },
   webDist: join(import.meta.dirname, '../../web/dist'),
-  keepData: stage === 'prod',
+  ...(stage === 'prod' ? { keepData: true } : previewLimits()),
   tags: { app: 'mattbox', stage },
 });
