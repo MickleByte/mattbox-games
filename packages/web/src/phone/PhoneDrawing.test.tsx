@@ -34,7 +34,7 @@ const tap = (name: string) => fireEvent.click(screen.getByRole('button', { name 
 const inks = () => [...pad().querySelectorAll('path')].map((path) => path.getAttribute('stroke'));
 function dot(x = 260, y = 350) {
   fireEvent.pointerDown(pad(), { pointerId: 1, button: 0, clientX: x, clientY: y });
-  fireEvent.pointerUp(pad(), { pointerId: 1 });
+  fireEvent.pointerUp(pad(), { pointerId: 1, clientX: x, clientY: y });
 }
 
 test('sends what was drawn, where it was drawn', () => {
@@ -112,6 +112,16 @@ test('what is there when time runs out goes in, even half a line', () => {
   rerender(screenWith({ endsAt: 0 }));
   expect(onDraw).toHaveBeenCalledTimes(1);
   expect(onDraw.mock.calls[0]?.[0]).toHaveLength(2);
+});
+
+test('a line that the browser cuts short ends where it was', () => {
+  render(screenWith());
+  fireEvent.pointerDown(pad(), { pointerId: 1, button: 0, clientX: 260, clientY: 350 });
+  // It says 0, 0, which is not where the finger was.
+  fireEvent.pointerCancel(pad(), { pointerId: 1 });
+  fireEvent.click(screen.getByRole('button', { name: 'Send it' }));
+  const [drawing] = onDraw.mock.calls[0] as [Drawing];
+  expect(drawing.map(pointsOf)).toEqual([[[500, 500]]]);
 });
 
 test('a clean sheet does not go in', () => {
