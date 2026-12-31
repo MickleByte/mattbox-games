@@ -7,3 +7,4 @@ playwright-report/
 .env*
 *.tsbuildinfo
 .DS_Store
+.review/

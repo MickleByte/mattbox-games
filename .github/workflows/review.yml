@@ -1,0 +1,106 @@
+name: Review
+# review-retry finds the run by this name.
+run-name: "Review #${{ github.event.pull_request.number }}"
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Reads the code with the OpenAI key, and cannot write to the repository.
+  read:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      review: ${{ steps.codex.outputs.final-message }}
+      # Kept if only the reporting is run again, because that is still the same round.
+      round: ${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # A PR cannot change how it is reviewed. The first PR to have reviews at all brings its own.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: .trusted
+          persist-credentials: false
+      - id: trusted
+        run: |
+          from=.trusted/.github/review
+          [ -d "$from" ] || from=.github/review
+          cp -r "$from" "$RUNNER_TEMP/review"
+          rm -rf .trusted
+          echo "review=$RUNNER_TEMP/review" >> "$GITHUB_OUTPUT"
+      - run: node "$RUNNER_TEMP/review/context.ts"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+      - id: codex
+        uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-6.2-sol
+          effort: high
+          permission-profile: ":read-only"
+          prompt-file: ${{ steps.trusted.outputs.review }}/prompt.md
+          output-schema-file: ${{ steps.trusted.outputs.review }}/schema.json
+
+  # Required check. Always runs, so a skipped or broken review can never count as a pass.
+  review-openai:
+    needs: read
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Refuse pull requests from forks
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "Pull requests from forks are not reviewed or merged automatically."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: trusted
+          persist-credentials: false
+      # Only used while main has no review scripts of its own.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: trusted/.nvmrc
+      - run: |
+          from=trusted
+          [ -d trusted/.github/review ] || from=pr
+          node "$from/.github/review/report.ts"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEW: ${{ needs.read.outputs.review }}
+          ROUND: ${{ needs.read.outputs.round }}
