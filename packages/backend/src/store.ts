@@ -6,13 +6,25 @@ import {
   PutCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { type Prompt, type PromptKind, type PromptPack, packOf, type Room } from '@mattbox/game';
+import {
+  type Drawing,
+  type Prompt,
+  type PromptKind,
+  type PromptPack,
+  packOf,
+  type Room,
+} from '@mattbox/game';
 import { STARTER_PACK } from './starterPack';
 
 /** Longer than API Gateway's two-hour limit on a connection. */
 const CONNECTION_TTL_SECONDS = 3 * 60 * 60;
 /** Counted from the last thing that happened in the room. */
 const ROOM_TTL_SECONDS = 6 * 60 * 60;
+/**
+ * A room's time starts again on every change, and a drawing's does not. So a drawing gets much longer,
+ * for a show that stops for dinner halfway.
+ */
+const DRAWING_TTL_SECONDS = 24 * 60 * 60;
 
 const LOGIN_WINDOW_SECONDS = 15 * 60;
 const ADMIN_TOKEN_TTL_SECONDS = 12 * 60 * 60;
@@ -39,6 +51,9 @@ export type Store = {
    * has not passed to another TV's room since.
    */
   saveRoom(next: StoredRoom, previousVersion: number, now: number): Promise<boolean>;
+  /** Kept outside the room, which is saved on every tap and has to stay small. */
+  saveDrawing(code: string, id: string, drawing: Drawing, now: number): Promise<void>;
+  loadDrawing(code: string, id: string): Promise<Drawing | null>;
   /** The prompts in use. */
   loadPrompts(): Promise<PromptPack>;
   /** Every prompt. The first call fills an empty database with the starter pack. */
@@ -65,6 +80,7 @@ const adminKey = (token: string) => ({
   sk: 'META',
 });
 const roomKey = (code: string) => ({ pk: `ROOM#${code}`, sk: 'META' });
+const drawingKey = (code: string, id: string) => ({ pk: `ROOM#${code}`, sk: `DRAWING#${id}` });
 const isRefusedWrite = (error: unknown) =>
   (error as Error).name === 'ConditionalCheckFailedException';
 const expiry = (now: number, seconds: number) => Math.floor(now / 1000) + seconds;
@@ -234,6 +250,18 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
         }),
       );
       return Attributes?.roomCode ?? null;
+    },
+
+    async saveDrawing(code, id, drawing, now) {
+      const ttl = expiry(now, DRAWING_TTL_SECONDS);
+      await db.send(new PutCommand({ TableName, Item: { ...drawingKey(code, id), drawing, ttl } }));
+    },
+
+    async loadDrawing(code, id) {
+      const { Item } = await db.send(
+        new GetCommand({ TableName, Key: drawingKey(code, id), ConsistentRead: true }),
+      );
+      return Item?.drawing ?? null;
     },
 
     async loadRoom(code, now) {

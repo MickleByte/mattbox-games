@@ -69,3 +69,14 @@ test('a slow save cannot overwrite a newer room that got the same code', async (
   expect(await store.saveRoom({ room: roomOf('old'), version: 2 }, 1, 7 * HOURS)).toBe(false);
   expect(await store.saveRoom({ room: roomOf('new'), version: 2 }, 1, 7 * HOURS)).toBe(true);
 });
+
+test('a drawing has its own item, which outlasts a long break in the show', async () => {
+  const store = dynamoStore(db, 'test');
+  const drawing = [[0, 1, 'AAAA']] as const;
+  await store.saveDrawing('KVTR', 'd1', [...drawing], 1_000_500);
+  const Key = { pk: 'ROOM#KVTR', sk: 'DRAWING#d1' };
+  const { Item } = await db.send(new GetCommand({ TableName: 'test', Key }));
+  expect(Item?.ttl).toBe(1000 + 24 * 60 * 60);
+  expect(await store.loadDrawing('KVTR', 'd1')).toEqual(drawing);
+  expect(await store.loadDrawing('BCDF', 'd1')).toBeNull();
+});

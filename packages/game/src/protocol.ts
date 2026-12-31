@@ -1,3 +1,5 @@
+import type { Drawing } from './drawing';
+import type { GameId } from './game';
 import type { Prompt } from './prompts';
 import type { RefusalReason } from './refusal';
 import type { Member } from './room';
@@ -18,6 +20,7 @@ export type ClientMessage =
   | { type: 'create'; token: string; timers: Partial<Timers> }
   | { type: 'join'; token: string; code: string; name: string }
   | { type: 'rejoin'; code: string; token: string }
+  | { type: 'choose-game'; game: GameId }
   | { type: 'start' }
   | { type: 'play-again' }
   | { type: 'skip'; step: number }
@@ -25,6 +28,9 @@ export type ClientMessage =
   | { type: 'remove'; player: string }
   /** `prompt` is the index from the view. It is ignored in the final, which has only one. */
   | { type: 'answer'; step: number; prompt: number; text: string }
+  | { type: 'draw'; step: number; drawing: Drawing }
+  /** Asks for a drawing in this screen's view, which holds only its ID. */
+  | { type: 'get-drawing'; id: string }
   | { type: 'vote'; step: number; choice: number }
   | { type: 'time-up'; step: number }
   /** The TV has finished revealing the result, so phones may know it too. */
@@ -54,6 +60,8 @@ export type ServerMessage =
   | { type: 'seated'; code: string; token: string; role: Member['role'] }
   /** `version` rises with every change, so a late, older view can be ignored. */
   | { type: 'view'; version: number; view: RoomView }
+  /** Null if there is no such drawing, or if this screen may not see it. */
+  | { type: 'drawing'; id: string; drawing: Drawing | null }
   | { type: 'refused'; reason: RefusalReason; message: string }
   /** Private: proves who this is on every later request from the admin panel. */
   | { type: 'admin'; token: string }

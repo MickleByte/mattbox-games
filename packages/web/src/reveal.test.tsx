@@ -11,7 +11,15 @@ const players: PublicPlayer[] = names.map((name, monster) => {
 const LENGTH_MS = 9000;
 
 function viewOf(phase: RoomView['phase']): RoomView {
-  return { code: 'KVTR', you: { role: 'host' }, step: 5, hostConnected: true, players, phase };
+  return {
+    code: 'KVTR',
+    game: 'bagheads',
+    you: { role: 'host' },
+    step: 5,
+    hostConnected: true,
+    players,
+    phase,
+  };
 }
 const answer = (author: string, points: number, voters: string[]): RevealedAnswer => {
   return { text: `By ${author}`, author, voters, points, sweep: false };

@@ -1,20 +1,24 @@
-import type { ClientMessage, Prompt } from '@mattbox/game';
+import { type ClientMessage, isGameId, type Prompt, parseDrawing } from '@mattbox/game';
 
 const MAX_MESSAGE_BYTES = 4096;
+/** Room for the biggest drawing. API Gateway closes a connection that sends 32 KB at once. */
+const MAX_DRAW_MESSAGE_BYTES = 28 * 1024;
 const MAX_STRING_LENGTH = 500;
 
 type Fields = Record<string, unknown>;
 
 /** Turns untrusted text from a socket into a message. Returns null if it is not one we know. */
 export function parseClientMessage(raw: string | null | undefined): ClientMessage | null {
-  if (!raw || Buffer.byteLength(raw) > MAX_MESSAGE_BYTES) return null;
+  const size = Buffer.byteLength(raw ?? '');
+  if (!raw || size > MAX_DRAW_MESSAGE_BYTES) return null;
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
     return null;
   }
-  return isObject(data) ? toMessage(data) : null;
+  if (!isObject(data) || (size > MAX_MESSAGE_BYTES && data.type !== 'draw')) return null;
+  return toMessage(data);
 }
 
 const isObject = (value: unknown): value is Fields =>
@@ -44,7 +48,7 @@ function toPromptChange(value: unknown): Partial<Prompt> | null {
 
 function toMessage(fields: Fields): ClientMessage | null {
   const { type, id, code, name, token, timers, seat, step, prompt, text, choice, player } = fields;
-  const { password, replaces, change } = fields;
+  const { password, replaces, change, game } = fields;
   switch (type) {
     case 'ping':
       return isText(id) ? { type, id, seat: isToken(seat) ? seat : null } : null;
@@ -55,6 +59,8 @@ function toMessage(fields: Fields): ClientMessage | null {
       return isToken(token) && isText(code) && isText(name) ? { type, token, code, name } : null;
     case 'rejoin':
       return isText(code) && isText(token) ? { type, code, token } : null;
+    case 'choose-game':
+      return isGameId(game) ? { type, game } : null;
     case 'start':
     case 'play-again':
     case 'end-game':
@@ -63,6 +69,12 @@ function toMessage(fields: Fields): ClientMessage | null {
       return isText(player) ? { type, player } : null;
     case 'answer':
       return isCount(step) && isCount(prompt) && isText(text) ? { type, step, prompt, text } : null;
+    case 'draw': {
+      const drawing = parseDrawing(fields.drawing);
+      return drawing && isCount(step) ? { type, step, drawing } : null;
+    }
+    case 'get-drawing':
+      return isText(id) ? { type, id } : null;
     case 'vote':
       return isCount(step) && isCount(choice) ? { type, step, choice } : null;
     case 'skip':

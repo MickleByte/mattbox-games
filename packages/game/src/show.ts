@@ -1,5 +1,5 @@
 import type { PromptPack } from './deck';
-import { type Answer, gameOf, type Sketch, type Vote } from './game';
+import { type Answer, type GameId, gameOf, type Sketch, type Vote } from './game';
 import { movesOnAt } from './phase';
 import { type Context, enter } from './progress';
 import { Refusal } from './refusal';
@@ -13,6 +13,10 @@ export const hidesVotes = (room: Room): boolean => gameOf(room).hidesVotes(room)
 export const revealMs = (room: Room): number | null => gameOf(room).revealMs(room);
 
 // ---------- What the host does
+
+/** Players stay, whichever game it is. Too late once the show is on. */
+export const chooseGame = (room: Room, game: GameId): Room =>
+  room.phase.name === 'lobby' && room.game !== game ? { ...room, game } : room;
 
 export function startShow(room: Room, pack: PromptPack, context: Context): Room {
   if (room.phase.name !== 'lobby') return room;
