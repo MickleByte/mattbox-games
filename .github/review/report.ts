@@ -13,17 +13,19 @@ async function report(): Promise<boolean> {
 
   const review = parseReview(process.env.REVIEW ?? '');
   console.log(`Review outcome: ${review.outcome}`);
-  const comment = formatComment(review, sha, process.env.ROUND, process.env.REPORT);
+  // GitHub sets these itself, so they are there even if an older version of the workflow is run again.
+  const attempt = `${env('GITHUB_RUN_ID')}.${env('GITHUB_RUN_ATTEMPT')}`;
+  const comment = formatComment(review, sha, process.env.ROUND, attempt);
   const previous = (await apiList<Comment>(`issues/${pr}/comments`))
     .filter(({ user }) => user.login === 'github-actions[bot]')
     .map(({ body }) => body);
+  if (review.outcome === 'fail' && failedRounds([...previous, comment]) >= MAX_FAILED_ROUNDS) {
+    await api(`issues/${pr}/labels`, 'POST', { labels: ['needs-human'] });
+  }
+  // Last, because retry.ts takes a comment to mean that everything here has been done.
   // Retries of an unavailable review would otherwise repeat the same comment.
   if (previous.at(-1) !== comment) {
     await api(`issues/${pr}/comments`, 'POST', { body: comment });
-  }
-
-  if (review.outcome === 'fail' && failedRounds([...previous, comment]) >= MAX_FAILED_ROUNDS) {
-    await api(`issues/${pr}/labels`, 'POST', { labels: ['needs-human'] });
   }
   return review.outcome === 'pass';
 }
