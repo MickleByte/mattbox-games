@@ -4,7 +4,12 @@ import { defineConfig, devices } from '@playwright/test';
 /** Leave BASE_URL unset or empty to start and test the local stack, or point it at a deployed one. */
 const deployedUrl = process.env.BASE_URL || undefined;
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const reuseExistingServer = !process.env.CI;
+const server = {
+  cwd: root,
+  reuseExistingServer: !process.env.CI,
+  // Vite only removes its lock file if it is asked to stop. Otherwise the next run can trip over it.
+  gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 } as const,
+};
 
 export default defineConfig({
   outputDir: 'test-results',
@@ -29,16 +34,14 @@ export default defineConfig({
     : {
         webServer: [
           {
+            ...server,
             command: 'npm run dev:backend',
-            cwd: root,
             url: 'http://localhost:3001/health',
-            reuseExistingServer,
           },
           {
+            ...server,
             command: 'npm run dev:web',
-            cwd: root,
             url: 'http://localhost:5173',
-            reuseExistingServer,
           },
         ],
       }),
