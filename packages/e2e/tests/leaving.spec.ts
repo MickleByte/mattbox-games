@@ -58,3 +58,16 @@ test('the host closes a room and opens another, and so can a phone', async ({ op
   await jo.getByRole('button', { name: 'Hosting?' }).click();
   await expect(jo.getByTestId('room-code')).toBeVisible();
 });
+
+test('a refreshed phone that cannot get through can still leave', async ({ openRoom }) => {
+  const { phones, code } = await openRoom(['Jo']);
+  const [jo] = phones;
+  if (!jo) throw new Error('No Jo');
+  await jo.routeWebSocket(/.*/, (socket) => socket.close());
+  await jo.reload();
+  await expect(jo.getByText('Finding your seat…')).toBeVisible();
+  await leave(jo);
+  await jo.reload();
+  await expect(jo.getByRole('button', { name: `Rejoin ${code}` })).toBeHidden();
+  await expect(jo.getByRole('button', { name: 'Hosting?' })).toBeVisible();
+});

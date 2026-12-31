@@ -1,4 +1,4 @@
-import { canStart, type PublicPlayer, type RoomView } from '@mattbox/game';
+import { canStart, type RoomView } from '@mattbox/game';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { stillIn } from '../show';
 
@@ -15,17 +15,19 @@ export function LeaveButton() {
   );
 }
 
-function detail({ phase, players }: RoomView): string {
-  if (phase.name === 'lobby') return 'You can join again with the same code.';
+export const CAN_JOIN_AGAIN = 'You can join again with the same code.';
+
+export function whatLeavingMeans({ phase, players }: RoomView): string {
+  if (phase.name === 'lobby') return CAN_JOIN_AGAIN;
   const back = 'You can come back on this phone with the same code, and keep your score.';
   if (phase.name === 'winner' || canStart(stillIn(players).length - 1)) return back;
   return 'There won’t be enough players left, so this will end the show for everyone.';
 }
 
-type Props = { me: PublicPlayer; view: RoomView; onLeave: () => void; children: ReactNode };
+type Props = { name: string; detail: string; onLeave: () => void; children: ReactNode };
 
 /** Stays put while the screens under it change, so that the question does not vanish mid-tap. */
-export function LeaveRoom({ me, view, onLeave, children }: Props) {
+export function LeaveRoom({ name, detail, onLeave, children }: Props) {
   const [isAsking, setAsking] = useState(false);
   return (
     <AskToLeave value={() => setAsking(true)}>
@@ -39,8 +41,8 @@ export function LeaveRoom({ me, view, onLeave, children }: Props) {
           }}
           onClose={() => setAsking(false)}
         >
-          <h2>Off already, {me.name}?</h2>
-          <p>{detail(view)}</p>
+          <h2>Off already, {name}?</h2>
+          <p>{detail}</p>
           <button type="button" className="button-gold" onClick={() => setAsking(false)}>
             Stay
           </button>

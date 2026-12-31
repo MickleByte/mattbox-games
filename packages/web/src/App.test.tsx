@@ -27,7 +27,7 @@ const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
   phase: { name: 'lobby' },
 });
 
-function show(state: Partial<ShowState>) {
+function show(state: Partial<ShowState>, { isReturning = false } = {}) {
   let full: ShowState = {
     connection: 'online',
     view: null,
@@ -46,7 +46,7 @@ function show(state: Partial<ShowState>) {
       return () => {};
     },
     getState: () => full,
-    isReturning: false,
+    isReturning,
     send,
     enter: vi.fn(),
     takeSeat: vi.fn(),
@@ -283,6 +283,19 @@ describe('the way out', () => {
     expect(screen.getByText(/keep your score/)).toBeTruthy();
     update({ view: { ...writing(four), step: 1, phase: { name: 'suspense' } } });
     expect(screen.getByText(/keep your score/)).toBeTruthy();
+  });
+
+  test('a phone that is still looking for its seat can leave too', () => {
+    sessionStorage.setItem(
+      'mattbox-seat',
+      JSON.stringify({ code: 'KVTR', token: 'secret', role: 'player', name: 'Jo' }),
+    );
+    const { client } = show({ connection: 'offline' }, { isReturning: true });
+    sessionStorage.clear();
+    press('Leave');
+    expect(screen.getByText('Off already, Jo?')).toBeTruthy();
+    press('Leave the room');
+    expect(client.leave).toHaveBeenCalledOnce();
   });
 
   test('says when leaving would end the show', () => {

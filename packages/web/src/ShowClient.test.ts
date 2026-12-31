@@ -592,6 +592,28 @@ describe('leaving', () => {
     expect(second.sent).toEqual([]);
   });
 
+  test('a refresh before the answer does not take the seat back', async () => {
+    const { client } = await seated();
+    client.leave();
+    const refreshed = new ShowClient(null);
+    refreshed.start();
+    const second = await socket(2);
+    second.open();
+    expect(refreshed.isReturning).toBe(false);
+    expect(second.sent).toEqual([]);
+  });
+
+  test('a refreshed phone that cannot connect can still leave', async () => {
+    seats.save(seat);
+    const client = new ShowClient(null);
+    client.start();
+    await socket(1);
+    expect(client.isReturning).toBe(true);
+    client.leave();
+    expect(client.isReturning).toBe(false);
+    expect(seats.forThisBrowser()).toBeNull();
+  });
+
   test('does not wait for ever for an answer', async () => {
     const { client } = await seated();
     client.leave();

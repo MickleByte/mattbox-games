@@ -139,6 +139,9 @@ export class ShowClient {
   leave(): void {
     if (!this.seat || this.leaveTimer) return;
     seats.saveLeft(this.seat);
+    // Before the answer, so that a refresh in between does not ask for the seat back.
+    seats.clear(this.seat);
+    dropLink();
     if (this.isSeated && this.post({ type: 'leave' })) {
       this.leaveTimer = setTimeout(() => this.finishLeaving(), ASK_AGAIN_AFTER_MS);
     } else {

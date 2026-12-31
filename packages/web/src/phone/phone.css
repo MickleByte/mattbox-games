@@ -43,6 +43,7 @@
 
 .phone .phone-leave {
   flex: none;
+  align-self: center;
   width: auto;
   border-radius: 12px;
   padding: 4px 12px 0;
