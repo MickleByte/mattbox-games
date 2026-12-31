@@ -106,4 +106,3 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           REVIEW: ${{ needs.read.outputs.review }}
           ROUND: ${{ needs.read.outputs.round }}
-          REPORT: ${{ github.run_id }}.${{ github.run_attempt }}

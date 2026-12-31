@@ -167,15 +167,14 @@ test('leaves a review alone that asked for changes before comments named the att
 });
 
 test('runs a review again if it could not ask for a person', async () => {
-  await report(fail, '1.1');
-  await report(fail, '2.1');
+  for (let round = 1; round < 10; round++) await report(fail, `${round}.1`);
   refuseLabels = true;
-  await expect(report(fail, '3.1')).rejects.toThrow('503');
-  runs = [run(3, 7)];
+  await expect(report(fail, '10.1')).rejects.toThrow('503');
+  runs = [run(10, 7)];
   await retry();
-  expect(rerun).toEqual(['actions/runs/3/rerun']);
+  expect(rerun).toEqual(['actions/runs/10/rerun']);
   refuseLabels = false;
-  await report(fail, '3.2');
+  await report(fail, '10.2');
   expect(labels).toEqual(['needs-human']);
 });
 
