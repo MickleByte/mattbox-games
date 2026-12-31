@@ -1,10 +1,13 @@
 name: Prod gate
 
 # Keeps the "prod-healthy" status on every open pull request up to date. It can write statuses, so
-# it only ever runs code from main: this event takes the workflow from there, not from the PR.
+# it only ever runs code from main: these events take the workflow from there, not from the PR. So
+# would pull_request_target, but GitHub blocks that one in public repositories.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+  # A PR was opened, got a new commit, or gained or lost a label.
+  workflow_run:
+    workflows: [CI, Labels]
+    types: [requested, completed]
   issues:
     types: [closed, reopened, labeled, unlabeled]
 
@@ -22,7 +25,7 @@ jobs:
   gate:
     if: >-
       github.event_name == 'issues' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

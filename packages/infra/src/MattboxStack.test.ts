@@ -51,10 +51,16 @@ type Resource = { Type: string; DeletionPolicy?: string; Properties?: Record<str
 
 type LoggingConfig = { LogGroup?: { Ref: string } };
 
+test('tables never use autoscaling, which the preview role could delete', () => {
+  for (const stack of [template, prod]) {
+    stack.allResourcesProperties('AWS::DynamoDB::GlobalTable', { BillingMode: 'PAY_PER_REQUEST' });
+    expect(JSON.stringify(stack.toJSON())).not.toMatch(/AutoScaling/);
+  }
+});
+
 test('contains nothing with a standing charge', () => {
   const unexpected = resources().filter(([, { Type }]) => !FREE_WHEN_IDLE.has(Type));
   expect(unexpected.map(([, { Type }]) => Type)).toEqual([]);
-  template.hasResourceProperties('AWS::DynamoDB::GlobalTable', { BillingMode: 'PAY_PER_REQUEST' });
   for (const [, { Properties }] of resources()) {
     expect(Properties).not.toHaveProperty('ProvisionedConcurrencyConfig');
   }
