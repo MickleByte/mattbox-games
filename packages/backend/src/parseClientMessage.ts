@@ -27,10 +27,11 @@ const isText = (value: unknown): value is string =>
 const isToken = (value: unknown): value is string =>
   typeof value === 'string' && /^[\w-]{16,64}$/.test(value);
 
-function toMessage({ type, id, code, name, token, timers }: Fields): ClientMessage | null {
+function toMessage(fields: Fields): ClientMessage | null {
+  const { type, id, code, name, token, timers, isSeated } = fields;
   switch (type) {
     case 'ping':
-      return isText(id) ? { type, id } : null;
+      return isText(id) ? { type, id, isSeated: isSeated === true } : null;
     case 'create':
       // The game checks the values; here we only make sure there is an object to look at.
       return isToken(token) ? { type, token, timers: isObject(timers) ? timers : {} } : null;

@@ -5,6 +5,7 @@ test('accepts a ping and drops unknown fields', () => {
   expect(parseClientMessage('{"type":"ping","id":"1","admin":true}')).toEqual({
     type: 'ping',
     id: '1',
+    isSeated: false,
   });
 });
 

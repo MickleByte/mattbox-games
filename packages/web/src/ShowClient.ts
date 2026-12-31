@@ -210,7 +210,7 @@ export class ShowClient {
       return;
     }
     this.pingId = String(Number(this.pingId) + 1);
-    this.post({ type: 'ping', id: this.pingId });
+    this.post({ type: 'ping', id: this.pingId, isSeated: this.isSeated });
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
       socket.close();
@@ -235,29 +235,35 @@ export class ShowClient {
       case 'view':
         this.show(message.version, message.view);
         return;
-      case 'refused':
-        // Requests can be repeated or corrected, so this may be the answer to an earlier one.
-        if (message.token && message.token !== (this.entry ?? this.seat)?.token) return;
+      case 'refused': {
+        const isLost = message.reason === 'lost-seat';
+        if (isLost) this.forgetSeat();
+        // A new connection for the next try, so that late answers to this one cannot reach it.
+        if (isLost || this.entry) this.startAfresh();
         this.setEntry(null);
-        if (message.reason === 'lost-seat') {
-          this.seat = null;
-          this.isSeated = false;
-          seats.clear();
-          this.update({ view: null });
-          // The old connection may still have answers on the way, about the seat that has gone.
-          const old = this.socket;
-          this.socket = null;
-          old?.close();
-          this.connect();
-        }
         this.update({ problem: message.message });
         return;
+      }
       case 'replaced':
         this.update({ connection: 'replaced' });
         this.socket?.close();
         this.socket = null;
         return;
     }
+  }
+
+  private forgetSeat(): void {
+    if (this.seat) seats.clear(this.seat);
+    this.seat = null;
+    this.isSeated = false;
+    this.update({ view: null });
+  }
+
+  private startAfresh(): void {
+    const old = this.socket;
+    this.socket = null;
+    old?.close();
+    this.connect();
   }
 
   private show(version: number, view: RoomView): void {
