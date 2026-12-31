@@ -1,11 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { text } from 'node:stream/consumers';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { SocketEvent } from '../src/createHandler';
 
+/** API Gateway's own limit on a message. */
+const MAX_BODY_BYTES = 128 * 1024;
+
 type Handler = (event: SocketEvent) => Promise<{ statusCode: number }>;
+
+/** Returns null if there is too much of it. */
+async function readBody(request: IncomingMessage): Promise<string | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString();
+}
 
 /**
  * Stands in for API Gateway: turns sockets into Lambda events, and accepts the same
@@ -21,7 +35,11 @@ export function startGateway(port: number, handler: Handler) {
       return;
     }
     const id = decodeURIComponent(connectionId);
-    const data = await text(request);
+    const data = await readBody(request);
+    if (data === null) {
+      response.writeHead(413, { connection: 'close' }).end();
+      return;
+    }
     // Looked up last, because the socket can close while the message is still arriving.
     const socket = sockets.get(id);
     if (socket?.readyState !== WebSocket.OPEN) {
