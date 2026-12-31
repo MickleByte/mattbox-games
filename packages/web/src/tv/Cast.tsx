@@ -12,7 +12,7 @@ export function Cast({ players, art }: Props) {
         <li key={player.id} className={player.connected ? '' : 'away'}>
           {/* A new drawing, such as a bag, arrives with a bounce. */}
           <Art key={art(player)} name={art(player)} className="arrives" />
-          <Fit max={32} wrapAt={20} min={16} className="cast-name">
+          <Fit max={32} wrapAt={24} min={24} className="cast-name">
             {player.name}
           </Fit>
           {!player.connected && <span className="cast-away">Away</span>}
