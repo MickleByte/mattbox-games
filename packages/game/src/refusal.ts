@@ -1,5 +1,6 @@
 const MESSAGES = {
   'no-room': 'There’s no show with that code. Check the TV and try again.',
+  'code-taken': 'That didn’t work. Try again.',
   'room-full': 'This show is full. Eight is the limit.',
   'in-progress': 'This show has already started. You can join the next one.',
   'name-taken': 'Someone already has that name. Try another.',

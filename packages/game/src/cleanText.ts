@@ -1,9 +1,14 @@
-/** Control characters, and invisible ones that can reorder or fake text. */
-const UNPRINTABLE = /[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu;
+/** Characters that leave no mark of their own. Some can reorder or fake text. */
+export const INVISIBLE = /[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
+/** The same, less those that emoji and some languages need: joiners, styles, and tags in flags. */
+const UNPRINTABLE =
+  /(?!\u200c|\u200d|\ufe0f|[\u{e0020}-\u{e007f}])[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
+/** Anything but spaces, blanks and accents without a letter. */
+const HAS_INK = /[^\s\u2800\p{M}]/u;
 
 /** Tidies text a player typed, or returns null if it is empty or too long. */
 export function cleanText(input: string, maxLength: number): string | null {
   // The same letters can be spelt in more than one way. Settle on one, so lengths and names agree.
   const text = input.normalize('NFC').replace(/\s+/g, ' ').replace(UNPRINTABLE, '').trim();
-  return text.length > 0 && text.length <= maxLength ? text : null;
+  return HAS_INK.test(text.replace(INVISIBLE, '')) && text.length <= maxLength ? text : null;
 }
