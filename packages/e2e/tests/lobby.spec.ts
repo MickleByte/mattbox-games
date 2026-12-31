@@ -76,10 +76,7 @@ test('names fit on the TV with eight players, and stay easy to read', async ({ o
     }),
   );
   expect(sizes[0]).toBe(32);
-  // One long word shrinks a little, rather than leaving its last letter on a line of its own.
-  expect(sizes[1]).toBeGreaterThanOrEqual(20);
-  expect(sizes[2]).toBeGreaterThanOrEqual(24);
-  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(24);
 });
 
 test('a refreshed phone and TV both keep their place', async ({ openRoom }) => {

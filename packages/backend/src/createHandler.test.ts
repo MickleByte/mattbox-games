@@ -149,17 +149,52 @@ describe('asking again because the answer got lost', () => {
     expect(first.last('replaced')).toBeDefined();
   });
 
-  test('a screen that joins another room, or takes another seat, gives up the first', async () => {
+  test('a screen that takes another seat in its room gives up the first', async () => {
+    const { tv, phones, code } = await backend.openRoom(['Jo', 'Dan']);
+    const [jo, dan] = phones;
+    await dan?.send({ type: 'rejoin', code, token: jo?.seat().token ?? '' });
+    expect(tv.view().players).toMatchObject([{ connected: true }, { connected: false }]);
+    expect(jo?.last('replaced')).toBeDefined();
+  });
+
+  test('a connection that has a seat cannot take one in another room', async () => {
     const one = await backend.openRoom(['Jo']);
-    const two = await backend.openRoom(['Dan']);
+    const two = await backend.openRoom();
     const [jo] = one.phones;
     await jo?.send({ type: 'join', code: two.code, name: 'Jo', token });
-    expect(one.tv.view().players).toMatchObject([{ name: 'Jo', connected: false }]);
-    expect(two.tv.view().players).toMatchObject([{ name: 'Dan' }, { name: 'Jo', connected: true }]);
+    expect(jo?.last('refused')).toMatchObject({ reason: 'bad-message', token });
+    expect(jo?.view().code).toBe(one.code);
+    expect(one.tv.view().players).toMatchObject([{ connected: true }]);
+    expect(two.tv.view().players).toMatchObject([{ connected: false }]);
+  });
 
-    await two.phones[0]?.send({ type: 'rejoin', code: two.code, token });
-    expect(two.tv.view().players).toMatchObject([{ connected: false }, { connected: true }]);
+  test('two joins at once from one connection leave it in one room', async () => {
+    const rooms = [await backend.openRoom(), await backend.openRoom()];
+    const phone = await backend.connect();
+    await Promise.all(
+      rooms.map(({ code }, i) =>
+        phone.send({ type: 'join', code, name: 'Jo', token: `${i}${token}` }),
+      ),
+    );
+    const { code } = phone.seat();
+    expect(phone.inbox.filter(({ type }) => type === 'seated')).toHaveLength(1);
+    for (const message of phone.inbox) {
+      if (message.type === 'view') expect(message.view.code).toBe(code);
+    }
+    for (const room of rooms) {
+      expect(room.tv.view().players).toMatchObject([{ connected: room.code === code }]);
+    }
+  });
+
+  test('a screen that never heard it was replaced finds out with its next ping', async () => {
+    const { phones, code } = await backend.openRoom(['Jo']);
+    const [jo] = phones;
+    const copy = await backend.connect();
+    await copy.send({ type: 'rejoin', code, token: jo?.seat().token ?? '' });
+    if (jo) jo.inbox.length = 0;
+    await jo?.send({ type: 'ping', id: '1' });
     expect(jo?.last('replaced')).toBeDefined();
+    expect(copy.last('replaced')).toBeUndefined();
   });
 
   test('a refusal says which request it answers', async () => {
