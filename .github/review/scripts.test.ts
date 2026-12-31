@@ -19,6 +19,7 @@ let runs: {
 let rerun: string[];
 let head: string;
 let refuseComments: boolean;
+let expired: string;
 
 function answer(method: string, url: URL, body: { body: string; labels: string[] }): unknown {
   const path = url.pathname.replace('/repos/someone/something/', '');
@@ -40,7 +41,8 @@ function answer(method: string, url: URL, body: { body: string; labels: string[]
     return {};
   }
   if (method === 'POST' && path === 'issues/7/labels') return labels.push(...body.labels);
-  if (method === 'POST' && path.endsWith('/rerun')) return rerun.push(path);
+  if (method === 'POST' && path.endsWith('/rerun'))
+    return path === expired ? null : rerun.push(path);
   throw new Error(`Unexpected ${method} ${path}`);
 }
 
@@ -57,6 +59,7 @@ beforeEach(() => {
   rerun = [];
   head = 'abc';
   refuseComments = false;
+  expired = '';
   vi.stubEnv('REPO', 'someone/something');
   vi.stubEnv('GITHUB_TOKEN', 'token');
   vi.stubEnv('PR', '7');
@@ -139,18 +142,36 @@ test('runs it again even if nothing could be posted', async () => {
   expect(rerun).toEqual(['actions/runs/2/rerun']);
 });
 
-test.each([pass, fail])('leaves a pull request with a verdict alone', async (review) => {
-  await report(review, '2.1');
-  runs = [run(2, 7)];
+test('leaves a review alone that asked for changes', async () => {
+  await report('');
+  await report(fail, '1.2');
+  runs = [run(1, 7, { run_attempt: 2 })];
   await retry();
   expect(rerun).toEqual([]);
 });
 
-test('a verdict from an earlier attempt or commit does not stop a retry', async () => {
-  await report(pass, '1.1');
-  await report(fail, '2.1');
+test('leaves a review alone that passed, even if only its report had to run twice', async () => {
+  refuseComments = true;
+  await expect(report(pass)).rejects.toThrow('503');
+  refuseComments = false;
+  await report(pass);
+  runs = [run(1, 7, { run_attempt: 2, conclusion: 'success' })];
+  await retry();
+  expect(rerun).toEqual([]);
+});
+
+test.each([pass, fail])('an earlier verdict does not stop a retry', async (review) => {
+  await report(review, '2.1');
   await report('', '2.2');
-  runs = [run(2, 7, { run_attempt: 2 }), run(1, 7)];
+  runs = [run(2, 7, { run_attempt: 2 })];
+  await retry();
+  expect(rerun).toEqual(['actions/runs/2/rerun']);
+});
+
+test('a verdict on an earlier commit does not stop a retry', async () => {
+  await report(fail);
+  pulls = [{ ...pull(7), head: { ...pull(7).head, sha: 'newer' } }];
+  runs = [run(2, 7, { head_sha: 'newer' })];
   await retry();
   expect(rerun).toEqual(['actions/runs/2/rerun']);
 });
@@ -171,11 +192,25 @@ test('leaves running and cancelled reviews and forks alone', async () => {
   expect(rerun).toEqual([]);
 });
 
-test('runs at most two at once', async () => {
+test('runs at most two at once, counting those that are still going', async () => {
   pulls = [pull(1), pull(2), pull(3)];
   runs = [run(11, 1), run(12, 2), run(13, 3)];
   await retry();
   expect(rerun).toEqual(['actions/runs/11/rerun', 'actions/runs/12/rerun']);
+  runs = [run(11, 1, { status: 'in_progress' }), run(12, 2, { status: 'queued' }), run(13, 3)];
+  await retry();
+  expect(rerun).toHaveLength(2);
+  runs = [run(11, 1, { conclusion: 'success' }), run(12, 2, { status: 'queued' }), run(13, 3)];
+  await retry();
+  expect(rerun.at(-1)).toBe('actions/runs/13/rerun');
+});
+
+test('one that GitHub refuses to run again does not hold up the others', async () => {
+  pulls = [pull(1), pull(2)];
+  runs = [run(11, 1), run(12, 2)];
+  expired = 'actions/runs/11/rerun';
+  await retry();
+  expect(rerun).toEqual(['actions/runs/12/rerun']);
 });
 
 test('asks for a person after twelve attempts', async () => {
