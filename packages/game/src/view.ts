@@ -39,6 +39,12 @@ export type ClocksView = { clock: Clock; revealClock: RevealClock };
 
 type Matchup = { round: number; number: number; of: number; prompt: string };
 
+/**
+ * One turn at the chains in Sketchy Lines. `turn` counts from 1. It does not say who has finished, or
+ * how many: once somebody misses a turn, that can give away who made what is passed on.
+ */
+type Turn = Clock & { turn: number; of: number };
+
 export type PhaseView =
   | { name: 'lobby' }
   | (Clock & {
@@ -69,6 +75,16 @@ export type PhaseView =
       yourVote: number | null;
     })
   | (RevealClock & { name: 'final-reveal'; prompt: string; answers: RevealedAnswer[] })
+  | (Turn & {
+      name: 'sketching';
+      /** The line to sketch. Null for the TV. */
+      yours: { line: string; sent: boolean } | null;
+    })
+  | (Turn & {
+      name: 'captioning';
+      /** The ID of the sketch to describe. Null for the TV, and for a player who has none. */
+      yours: { sketch: string; sent: boolean } | null;
+    })
   | { name: 'winner'; standings: Standing[] }
   /** What phones get instead of a result that the TV is still building up to. */
   | { name: 'suspense' };

@@ -2,9 +2,12 @@ import { bagheads } from './bagheads';
 import type { PromptPack } from './deck';
 import type { Context } from './progress';
 import type { Room } from './room';
+import { sketch } from './sketch';
 import type { ClocksView, PhaseView } from './view';
 
 export type Answer = { step: number; prompt: number; text: string };
+/** `drawing` is the ID of one that is already stored. */
+export type Sketch = { step: number; drawing: string };
 export type Vote = { step: number; choice: number };
 
 /**
@@ -27,12 +30,13 @@ export type Game = {
   revealMs(room: Room): number | null;
   /** These return the same room if there is nothing to change. */
   submitAnswer(room: Room, playerId: string, answer: Answer, context: Context): Room;
+  submitSketch?(room: Room, playerId: string, sketch: Sketch, context: Context): Room;
   submitVote(room: Room, playerId: string, vote: Vote, context: Context): Room;
   /** What one player may see, or the TV if `me` is null. */
   view(room: Room, me: string | null, clocks: ClocksView): PhaseView;
 };
 
-const GAMES = { bagheads } satisfies Record<string, Game>;
+const GAMES = { bagheads, sketch } satisfies Record<string, Game>;
 
 export type GameId = keyof typeof GAMES;
 

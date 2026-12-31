@@ -18,7 +18,7 @@ When a player finishes writing, a paper bag goes over their head, and it stays o
 
 ## Sketchy Lines
 
-No bags here: they belong to Bagheads. Players are on the TV in the lobby and while they work, with a "Done" tag once they finish. Then they leave the stage, and the reveal is a board that fills up one step at a time.
+No bags here: they belong to Bagheads. Players are on the TV in the lobby and while they work. The pictures also show "Done" tags and a count of who has finished. Both were left out: when someone misses a turn, they can give away who made the sketch that is passed on. Then they leave the stage, and the reveal is a board that fills up one step at a time.
 
 | Moment | TV | Phone |
 |---|---|---|

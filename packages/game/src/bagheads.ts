@@ -1,6 +1,6 @@
 import { bagheadsView } from './bagheadsView';
 import { cleanText } from './cleanText';
-import { dealDeck, type PromptPack } from './deck';
+import { dealDeck, type PromptPack, usedAfter } from './deck';
 import type { Answer, Game, Vote } from './game';
 import { isPlayed, type Matchup, matchupAt, pairUp, scoreMatchup, sideOf } from './matchup';
 import type { PhaseNamed } from './phase';
@@ -25,11 +25,10 @@ export const bagheads: Game = {
 
 function start(room: Room, pack: PromptPack, context: Context): Room {
   const deck = dealDeck(pack, room.players.length, room.usedPrompts, context.randomInt);
-  const dealt = [...deck.rounds.flat(), deck.final];
   const ready: Room = {
     ...room,
     deck,
-    usedPrompts: [...room.usedPrompts.filter((prompt) => !dealt.includes(prompt)), ...dealt],
+    usedPrompts: usedAfter(room.usedPrompts, [...deck.rounds.flat(), deck.final]),
   };
   return startRound(ready, 1, context);
 }
