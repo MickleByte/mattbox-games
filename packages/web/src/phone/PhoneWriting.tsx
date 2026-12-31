@@ -1,9 +1,20 @@
 import { type PublicPlayer, RULES } from '@mattbox/game';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { read, write } from '../storage';
 import { useCountdown } from '../useCountdown';
 import { PhoneFrame } from './PhoneFrame';
 
+type Draft = { id: string; text: string };
+const DRAFT_KEY = 'mattbox-draft';
+
+function savedDraft(id: string): string {
+  const draft = read<Draft>(() => sessionStorage, DRAFT_KEY);
+  return draft?.id === id ? draft.text : '';
+}
+
 type Props = {
+  /** Tells this box from every other, so that a refresh brings back what was in it. */
+  draftId: string;
   me: PublicPlayer;
   prompt: string;
   corner: string;
@@ -12,9 +23,10 @@ type Props = {
   onAnswer: (text: string) => void;
 };
 
-/** Give this a `key` per prompt, so that each one starts with an empty box. */
-export function PhoneWriting({ me, prompt, corner, endsAt, isUpToDate, onAnswer }: Props) {
-  const [text, setText] = useState('');
+/** Give this a `key` per prompt, so that each one starts with its own box. */
+export function PhoneWriting({ draftId, me, prompt, corner, endsAt, isUpToDate, onAnswer }: Props) {
+  const [text, setText] = useState(() => savedDraft(draftId));
+  useEffect(() => write(() => sessionStorage, DRAFT_KEY, { id: draftId, text }), [draftId, text]);
   const seconds = useCountdown(endsAt);
   const hasText = text.trim() !== '';
   const isUp = seconds === 0;
