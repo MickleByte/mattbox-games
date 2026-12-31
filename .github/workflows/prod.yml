@@ -54,9 +54,11 @@ jobs:
       stage: prod
       environment: prod
       ref: ${{ needs.plan.outputs.release }}
-    # Without this, GitHub leaves the prod environment's own ADMIN_PASSWORD blank in there.
-    # See https://github.com/actions/runner/issues/4453
-    secrets: inherit
+    # The password is only in the prod environment. It has to be named here all the same, or it
+    # arrives blank. The job that uses the environment then gets the value.
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
 
   rollback:
     needs: [plan, release]
@@ -71,7 +73,9 @@ jobs:
       stage: prod
       environment: prod
       ref: ${{ needs.plan.outputs.last-good }}
-    secrets: inherit
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
 
   record:
     needs: [plan, release, rollback]
