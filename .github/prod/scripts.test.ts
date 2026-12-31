@@ -12,6 +12,8 @@ let statuses: Record<string, Record<string, Status>>;
 let issues: { number: number; title: string; labels: string[] }[];
 let pulls: { head: { sha: string }; labels: { name: string }[] }[];
 let written: string[];
+/** A commit that has had as many statuses as GitHub allows. */
+let full: string;
 let afterRead: (path: string) => void;
 let beforeWrite: (sha: string, context: string, state: State) => Promise<void> | void;
 
@@ -49,6 +51,7 @@ beforeEach(() => {
   issues = [];
   pulls = [{ head: { sha: 'pr' }, labels: [] }];
   written = [];
+  full = '';
   afterRead = () => {};
   beforeWrite = () => {};
   vi.stubEnv('REPO', 'someone/something');
@@ -64,6 +67,7 @@ beforeEach(() => {
       afterRead(path);
       return answer;
     }
+    if (path === `statuses/${full}`) return new Response('Too many statuses', { status: 422 });
     await post(path, JSON.parse(String(body)));
     return Response.json({});
   });
@@ -214,4 +218,11 @@ test('a deploy that died does not hold merges through a freeze', async () => {
   expect(gate()).toBe('success');
   vi.stubEnv('FROZEN', '');
   expect((await plan()).release).toBe('first');
+});
+
+test('a PR that can take no more statuses does not hold up prod or other PRs', async () => {
+  pulls.unshift({ head: { sha: 'old' }, labels: [] });
+  full = 'old';
+  expect((await deploy('success'))?.release).toBe('first');
+  expect([gate('old'), gate()]).toEqual([undefined, 'success']);
 });

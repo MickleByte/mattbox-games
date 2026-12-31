@@ -16,7 +16,7 @@ If a deploy or its tests fail:
 2. An issue labelled `prod-broken` is opened.
 3. Every open PR fails its `prod-healthy` check until that issue is closed, except PRs labelled `fixes-prod`.
 
-Merges wait from one merge until its deploy has ended, so each one is deployed and tested by itself.
+Merges wait from one merge until its deploy has ended, so each one is deployed and tested by itself. If one slips in while a version is being redeployed by hand, it is deployed after that.
 
 Each commit on `main` records how its deploy went in a commit status called `prod`. A version that passes also gets `prod-verified`, which is never taken back. That is how a rollback finds the last good version.
 
