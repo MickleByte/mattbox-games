@@ -87,9 +87,11 @@ test('a new tab offers the old seat without taking it', () => {
 
 test('the TV cannot start with two players', () => {
   show({ view: lobby({ role: 'host' }, [player('Jo'), player('Dan')]) });
-  const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start the show' });
+  const start = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Waiting for 1 more player',
+  });
   expect(start.disabled).toBe(true);
-  expect(screen.getByText('Waiting for 1 more player')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Start the show' })).toBeNull();
 });
 
 test('the TV starts with three, and shows who is away', () => {
