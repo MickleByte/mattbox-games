@@ -4,7 +4,7 @@ import { type Matchup, pairUp, scoreMatchup, sideOf } from './matchup';
 import { movesOnAt, type Phase, type PhaseNamed } from './phase';
 import { type RandomInt, shuffle } from './random';
 import { Refusal } from './refusal';
-import { activePlayers, type Player, type Room } from './room';
+import { activePlayers, type Room } from './room';
 import { canStart, RULES } from './rules';
 
 /** Everything the show needs from the outside world. */
@@ -66,8 +66,7 @@ export function removePlayer(room: Room, playerId: string, context: Context): Ro
   if (room.phase.name === 'lobby') {
     return { ...room, players: room.players.filter(({ id }) => id !== playerId) };
   }
-  // Without a token, no version of the backend will let them back in.
-  const removed = { goneSince: room.step, connectionId: null, token: '' };
+  const removed = { gone: true, connectionId: null, token: null };
   const next: Room = {
     ...room,
     players: room.players.map((player) =>
@@ -133,14 +132,11 @@ export function submitVote(
 }
 
 /**
- * How many votes this matchup was going to get. It stays the same when a player is removed, or it
- * would give away whether they wrote one of the answers.
+ * How many votes each matchup of a round gets if everyone votes: all who were dealt in, less the two
+ * on stage. It ignores removals, because a change would give away whether that player was on stage.
  */
-export function votersFor(room: Room, matchup: Matchup): number {
-  const wasIn = ({ goneSince = room.step }: Player) => goneSince === room.step;
-  return room.players.filter((player) => wasIn(player) && sideOf(matchup, player.id) === null)
-    .length;
-}
+export const votersPerMatchup = (matchups: Matchup[]): number =>
+  new Set(matchups.flatMap(({ authors }) => authors)).size - 2;
 
 /** Who the show is held up by: players who have not finished answering, or not voted. */
 export function waitingFor(room: Room): string[] {

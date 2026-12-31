@@ -132,21 +132,18 @@ describe('removing a player', () => {
     expect(removePlayer(reveal, 'p0', context()).step).toBe(reveal.step);
   });
 
-  test('does not give away whether they are on stage', () => {
+  test('does not give away whether they were on stage, now or later in the round', () => {
     const voting = stagesOf(startedWith(5)).find(({ phase }) => phase.name === 'voting');
     if (!voting) throw new Error('No vote');
-    const before = viewFor(voting, { role: 'host' }, 0).phase;
-    expect(before).toMatchObject({ votesIn: 0, votesNeeded: 3 });
+    const target = (room: Room) => {
+      const { phase } = viewFor(room, { role: 'host' }, 0);
+      return phase.name === 'voting' ? phase.votesNeeded : null;
+    };
     for (const { id } of voting.players) {
-      expect(viewFor(removePlayer(voting, id, context()), { role: 'host' }, 0).phase).toEqual(
-        before,
-      );
+      const removed = removePlayer(voting, id, context());
+      const next = skipOn(skipOn(removed));
+      expect([target(removed), target(next)]).toEqual([3, 3]);
     }
-  });
-
-  test('does not count them in later votes', () => {
-    const room = act(removePlayer(startedWith(5), 'p1', context()));
-    expect(viewFor(room, { role: 'host' }, 0).phase).toMatchObject({ votesNeeded: 2 });
   });
 
   test('does not change who won', () => {
@@ -161,8 +158,8 @@ describe('removing a player', () => {
   test('their old seat no longer works', () => {
     const room = removePlayer(startedWith(4), 'p1', context());
     expect(memberByToken(room, 'secret-1')).toBeNull();
-    // An older version, after a rollback, would not know that they were removed.
-    expect(room.players.map(({ token }) => token)).not.toContain('secret-1');
+    // An older version, after a rollback, only compares this with the text it is sent.
+    expect(room.players[1]?.token).toBeNull();
   });
 
   test('removing them twice changes nothing', () => {

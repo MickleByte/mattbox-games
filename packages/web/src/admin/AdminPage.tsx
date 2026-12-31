@@ -78,12 +78,9 @@ type ListProps = {
 function PromptList({ prompts, saved, onSave }: ListProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [editing, setEditing] = useState<{ text: string; id: string } | null>(null);
-  const [adding, setAdding] = useState<string[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [added, setAdded] = useState(0);
   const shown = prompts.filter((prompt) => matches(prompt, filter, search));
-  // Forms keep what was typed until the backend has accepted that very change.
-  const editingText = editing && !saved.includes(editing.id) ? editing.text : null;
-  const added = adding.filter((id) => saved.includes(id)).length;
 
   return (
     <>
@@ -93,7 +90,9 @@ function PromptList({ prompts, saved, onSave }: ListProps) {
           key={added}
           start={EMPTY}
           button="Add prompt"
-          onSave={(prompt) => setAdding([...adding, onSave(null, prompt)])}
+          onSave={(prompt) => onSave(null, prompt)}
+          saved={saved}
+          onSaved={() => setAdded(added + 1)}
         />
       </section>
       <section className="admin-tools">
@@ -122,11 +121,13 @@ function PromptList({ prompts, saved, onSave }: ListProps) {
       <ul className="admin-list">
         {shown.map((prompt) => (
           <li key={prompt.text} className={prompt.enabled ? '' : 'admin-off'}>
-            {editingText === prompt.text ? (
+            {editing === prompt.text ? (
               <PromptForm
                 start={prompt}
                 button="Save"
-                onSave={(next) => setEditing({ text: prompt.text, id: onSave(prompt.text, next) })}
+                onSave={(next) => onSave(prompt.text, next)}
+                saved={saved}
+                onSaved={() => setEditing(null)}
                 onCancel={() => setEditing(null)}
               />
             ) : (
@@ -139,7 +140,7 @@ function PromptList({ prompts, saved, onSave }: ListProps) {
                 <button
                   type="button"
                   aria-label={`Edit “${prompt.text}”`}
-                  onClick={() => setEditing({ text: prompt.text, id: '' })}
+                  onClick={() => setEditing(prompt.text)}
                 >
                   Edit
                 </button>

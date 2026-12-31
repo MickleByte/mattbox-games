@@ -7,7 +7,8 @@ import type { Timers } from './timers';
 
 /** A screen that belongs to the room. The token proves who it is when it comes back. */
 type Seat = {
-  token: string;
+  /** Null once the player is removed, which no message can match, in this version or an older one. */
+  token: string | null;
   connectionId: string | null;
   /** When the latest connection was made. A message from an older one must not take the seat back. */
   connectedAt: number;
@@ -20,11 +21,8 @@ export type Player = Seat & {
   name: string;
   monster: number;
   score: number;
-  /**
-   * The step at which the host removed them mid-show. They are kept until it ends, because their
-   * answers may still be shown.
-   */
-  goneSince?: number;
+  /** Removed by the host mid-show. Kept until it ends, because their answers may still be shown. */
+  gone?: boolean;
 };
 
 export type Room = {
@@ -41,8 +39,7 @@ export type Room = {
 
 export type Member = { role: 'host' } | { role: 'player'; id: string };
 
-export const activePlayers = (room: Room) =>
-  room.players.filter(({ goneSince }) => goneSince === undefined);
+export const activePlayers = (room: Room) => room.players.filter(({ gone }) => !gone);
 
 export function createRoom(room: Pick<Room, 'code' | 'timers' | 'host'>): Room {
   return { ...room, players: [], phase: { name: 'lobby' }, step: 0, deck: null, usedPrompts: [] };
