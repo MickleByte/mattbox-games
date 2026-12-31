@@ -6,7 +6,8 @@ const NAMES = ['Jo', 'Dan', 'Priya', 'Theo', 'Maximilian W', 'Ash', 'Lou', 'Sam'
 const REFRESHES = 1;
 const CLOSES_TAB = 2;
 const DOUBLE_TAPS = 3;
-const LAST_SECOND = [4, 5];
+const NEVER_SENDS = 4;
+const LAST_SECOND = 5;
 const WANDERS_OFF = 6;
 
 const byName = (i: number) => NAMES[i] ?? '';
@@ -111,14 +112,12 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
     sent.push(text);
     return text;
   };
-  const lastSecond = Promise.all(
-    LAST_SECOND.map(async (i) => {
-      await type(phone(i), 1, answer(i, 1));
-      await send(phone(i));
-      // Never sent. It should go in by itself when the clock stops.
-      await type(phone(i), 2, answer(i, 2));
-    }),
-  );
+  const slow = [NEVER_SENDS, LAST_SECOND].map(async (i) => {
+    await type(phone(i), 1, answer(i, 1));
+    await send(phone(i));
+    // One leaves this here, and it should go in by itself when the clock stops.
+    await type(phone(i), 2, answer(i, 2));
+  });
   const behaved = [0, 7].map(async (i) => {
     for (const nth of [1, 2]) {
       await type(phone(i), nth, answer(i, nth));
@@ -157,10 +156,14 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
     .getByRole('listitem')
     .filter({ hasText: byName(WANDERS_OFF) });
   await expect(missing.getByText('Away', { exact: true })).toBeVisible();
-  await Promise.all([lastSecond, ...behaved, refreshed, closed, doubled]);
+  await Promise.all([...slow, ...behaved, refreshed, closed, doubled]);
   // The TV drops out too, in the middle of the round.
   await tv.reload();
   await expect(tv.getByRole('heading', { name: 'Write your answers' })).toBeVisible();
+  // The other one taps "Send it" with a second to go.
+  const late = phone(LAST_SECOND);
+  await expect(late.getByRole('timer')).toHaveText('1', { timeout: 20_000 });
+  await late.getByRole('button', { name: 'Send it' }).click({ timeout: 900 });
 
   const present = NAMES.map((_, i) => i).filter((i) => i !== WANDERS_OFF);
   const shown = await playRound(1, present, 8);
@@ -204,7 +207,9 @@ test('eight players, with refreshes, closed tabs, double taps and last-second an
     }),
   );
   await expect(tv.getByText('Adding up the scores…')).toBeVisible();
-  for (const result of await tv.locator('.final-points').allInnerTexts()) {
+  const finals = await tv.locator('.final-points').allInnerTexts();
+  expect(finals).toHaveLength(8);
+  for (const result of finals) {
     const author = tidy(result).replace(/ \+[\d,]+$/, '');
     const votes = ballots.filter((answer) => answer === `${author} final`).length;
     award(result, Math.round((votes / 8) * 3000));
