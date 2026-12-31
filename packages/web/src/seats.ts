@@ -17,8 +17,10 @@ const ENTRY_KEY = 'mattbox-entry';
 export const seats = {
   forThisTab: () => read<SavedSeat>(() => sessionStorage, KEY),
   forThisBrowser: () => read<SavedSeat>(() => localStorage, KEY),
+  /** Before the backend has agreed, so that a refresh can ask again. Other tabs must not see it. */
+  saveForThisTab: (seat: SavedSeat) => write(() => sessionStorage, KEY, seat),
   save(seat: SavedSeat) {
-    write(() => sessionStorage, KEY, seat);
+    this.saveForThisTab(seat);
     write(() => localStorage, KEY, seat);
   },
   clear({ token }: SavedSeat) {
