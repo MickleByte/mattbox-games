@@ -16,7 +16,7 @@ Mattbox is for 3 to 8 friends at a party, on ordinary phones and one TV. Block o
 
 - **It spoils a game:** a bug that people would run into in normal use, including a refresh, a dropped connection, a locked phone or a slow network
 - **It leaks something private:** a secret, a token, or an answer's author or votes before the reveal, sent to anyone who should not have it
-- **It is unsafe:** missing input checks, player text rendered as HTML, or access that lets a stranger change prod, its data or this repository
+- **It is unsafe:** missing input checks, player text rendered as HTML, or access that is wider than needed
 - **It breaks the tests:** a check that fails, or a test that was skipped, weakened or cannot fail
 - **It misses a requirement:** an acceptance criterion in the issue that is not met, unless the author gives a good reason
 - **It costs money while idle**
@@ -24,11 +24,11 @@ Mattbox is for 3 to 8 friends at a party, on ordinary phones and one TV. Block o
 
 ## What does not block
 
-Report these as non-blocking, even if they are real bugs:
+Report these as non-blocking, even if they are real bugs. Anything that leaks something private or is unsafe, as described above, still blocks however unlikely it is.
 
 - Something that needs split-second timing, or several unlikely steps in a row
-- Trouble only for a version that was never deployed, or for a page left open across a deploy or rollback, unless it loses data or gives someone access
-- A secret or gap that only affects a temporary test stack holding nothing private
+- Trouble only for a version that was never deployed, or for a page left open across a deploy or rollback, unless it loses data
+- A made-up password or a gap that only affects a temporary test stack holding nothing private
 - A gap in test coverage where the behaviour itself is right
 - Style, naming, small simplifications and ideas
 
