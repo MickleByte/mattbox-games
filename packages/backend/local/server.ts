@@ -1,16 +1,24 @@
+import type { SocketEvent } from '../src/createHandler';
 import { hashPassword } from '../src/password';
 import { startDatabase } from './database';
 import { startGateway } from './gateway';
 
-const PORT = 3001;
+const PORT = Number(process.env.BACKEND_PORT ?? 3001);
 const PASSWORD = process.env.ADMIN_PASSWORD ?? 'mattbox';
 const TABLE_NAME = 'mattbox-local';
 
+type Handler = (event: SocketEvent) => Promise<{ statusCode: number }>;
+let resolve = (_: Handler) => {};
+const loaded = new Promise<Handler>((done) => {
+  resolve = done;
+});
+
 const { config } = await startDatabase(TABLE_NAME);
+const gateway = await startGateway(PORT, async (event) => (await loaded)(event));
 Object.assign(process.env, {
   TABLE_NAME,
   ADMIN_PASSWORD_HASH: hashPassword(PASSWORD),
-  CONNECTIONS_URL: `http://localhost:${PORT}`,
+  CONNECTIONS_URL: `http://localhost:${gateway.port}`,
   AWS_ENDPOINT_URL_DYNAMODB: config.endpoint,
   AWS_REGION: config.region,
   AWS_ACCESS_KEY_ID: config.credentials.accessKeyId,
@@ -18,6 +26,5 @@ Object.assign(process.env, {
 });
 
 // Imported late because the handler reads its settings as it loads, like it does in Lambda.
-const { handler } = await import('../src/handler');
-await startGateway(PORT, handler);
-console.log(`Local backend on ws://localhost:${PORT}`);
+resolve((await import('../src/handler')).handler);
+console.log(`Local backend on ws://localhost:${gateway.port}`);

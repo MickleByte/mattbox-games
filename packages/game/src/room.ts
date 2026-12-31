@@ -1,4 +1,4 @@
-import { cleanText } from './cleanText';
+import { cleanText, INVISIBLE } from './cleanText';
 import type { Deck } from './deck';
 import type { Phase } from './phase';
 import { Refusal } from './refusal';
@@ -76,10 +76,7 @@ export function addPlayer(
 
 /** Two names with the same result cannot be told apart on screen. */
 const looks = (name: string) =>
-  name
-    .normalize('NFKC')
-    .replace(/\u200c|\u200d|\ufe0f/g, '')
-    .toLocaleLowerCase('en');
+  name.normalize('NFKC').replace(INVISIBLE, '').toLocaleLowerCase('en');
 
 /** Points a seat at a new connection, or at none when its screen has gone. */
 export function setConnection(room: Room, member: Member, connectionId: string | null): Room {

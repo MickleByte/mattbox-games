@@ -1,39 +1,46 @@
-import type { Member } from '@mattbox/game';
+import type { ClientMessage, Member } from '@mattbox/game';
 
 /** Proof that this browser has a place in a room. */
 export type SavedSeat = { code: string; token: string; role: Member['role']; name?: string };
 
+/** A request for a new seat, with the token that seat will have. */
+export type Entry = Extract<ClientMessage, { type: 'create' | 'join' }>;
+
 const KEY = 'mattbox-seat';
+const ENTRY_KEY = 'mattbox-entry';
 
 /**
  * The tab's own copy brings a refreshed page straight back. The browser-wide copy is only
  * offered as a choice, so that opening a second tab does not steal the first one's seat.
  */
 export const seats = {
-  forThisTab: () => read(sessionStorage),
-  forThisBrowser: () => read(localStorage),
+  forThisTab: () => read<SavedSeat>(sessionStorage, KEY),
+  forThisBrowser: () => read<SavedSeat>(localStorage, KEY),
   save(seat: SavedSeat) {
-    write(sessionStorage, seat);
-    write(localStorage, seat);
+    write(sessionStorage, KEY, seat);
+    write(localStorage, KEY, seat);
   },
   clear() {
-    write(sessionStorage, null);
-    write(localStorage, null);
+    write(sessionStorage, KEY, null);
+    write(localStorage, KEY, null);
   },
+  /** What this tab has asked for and not had an answer to, so that a refresh can ask again. */
+  entry: () => read<Entry>(sessionStorage, ENTRY_KEY),
+  saveEntry: (entry: Entry | null) => write(sessionStorage, ENTRY_KEY, entry),
 };
 
-function read(storage: Storage): SavedSeat | null {
+function read<T>(storage: Storage, key: string): T | null {
   try {
-    return JSON.parse(storage.getItem(KEY) ?? 'null');
+    return JSON.parse(storage.getItem(key) ?? 'null');
   } catch {
     return null;
   }
 }
 
-function write(storage: Storage, seat: SavedSeat | null) {
+function write(storage: Storage, key: string, value: unknown) {
   try {
-    if (seat) storage.setItem(KEY, JSON.stringify(seat));
-    else storage.removeItem(KEY);
+    if (value) storage.setItem(key, JSON.stringify(value));
+    else storage.removeItem(key);
   } catch {
     // Private browsing can refuse storage. The game still works until a refresh.
   }

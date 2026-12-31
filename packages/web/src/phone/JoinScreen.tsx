@@ -7,12 +7,14 @@ import { PhoneFrame } from './PhoneFrame';
 type Props = {
   roomInLink: string | null;
   savedSeat: SavedSeat | null;
+  isEntering: boolean;
   onJoin: (code: string, name: string) => void;
   onRejoin: (seat: SavedSeat) => void;
   onHost: () => void;
 };
 
-export function JoinScreen({ roomInLink, savedSeat, onJoin, onRejoin, onHost }: Props) {
+export function JoinScreen(props: Props) {
+  const { roomInLink, savedSeat, isEntering, onJoin, onRejoin, onHost } = props;
   const [code, setCode] = useState(roomInLink ?? '');
   const [name, setName] = useState('');
   const canRejoin = savedSeat && (!roomInLink || savedSeat.code === roomInLink);
@@ -25,7 +27,12 @@ export function JoinScreen({ roomInLink, savedSeat, onJoin, onRejoin, onHost }: 
   return (
     <PhoneFrame title="Mattbox">
       {canRejoin && (
-        <button type="button" className="button-white" onClick={() => onRejoin(savedSeat)}>
+        <button
+          type="button"
+          className="button-white"
+          disabled={isEntering}
+          onClick={() => onRejoin(savedSeat)}
+        >
           {savedSeat.role === 'host'
             ? `Back to show ${savedSeat.code}`
             : `Rejoin ${savedSeat.code} as ${savedSeat.name ?? 'you'}`}
@@ -67,13 +74,13 @@ export function JoinScreen({ roomInLink, savedSeat, onJoin, onRejoin, onHost }: 
           type="submit"
           className="button-gold"
           // A code with a vowel cannot exist, but the backend says so more helpfully than a dead button.
-          disabled={code.length < ROOM_CODE_LENGTH || !name.trim()}
+          disabled={isEntering || code.length < ROOM_CODE_LENGTH || !name.trim()}
         >
-          Join the show
+          {isEntering ? 'Getting you in…' : 'Join the show'}
         </button>
       </form>
       {!roomInLink && (
-        <button type="button" className="button-link" onClick={onHost}>
+        <button type="button" className="button-link" disabled={isEntering} onClick={onHost}>
           Hosting? Open the big screen
         </button>
       )}
