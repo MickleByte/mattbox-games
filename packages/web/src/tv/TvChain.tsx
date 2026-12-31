@@ -1,5 +1,5 @@
 import type { PublicPlayer } from '@mattbox/game';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Art, monsterArt } from '../Art';
 import { Fit } from '../Fit';
 import { playerById, points, type ViewOf } from '../show';
@@ -45,9 +45,7 @@ export function TvPicking({ view, endsAt }: { view: ViewOf<'picking'>; endsAt: n
           choices.includes(link) ? (
             <span className="badge badge-small board-number">{numberOf(link)}</span>
           ) : (
-            <p className="board-credit">
-              <Fit max={24}>{name}’s own</Fit>
-            </p>
+            <Credit>{name}’s own</Credit>
           )
         }
       />
@@ -87,7 +85,7 @@ export function TvFavourite({ view, endsAt, onShown }: FavouriteProps) {
         ringed={isShown ? pick : null}
         {...(isShown && {
           pin: (link: number) => (
-            <Credit player={playerById(players, authors[link] ?? '')} isWinner={link === pick} />
+            <Author player={playerById(players, authors[link] ?? '')} isWinner={link === pick} />
           ),
         })}
       />
@@ -101,9 +99,16 @@ export function TvFavourite({ view, endsAt, onShown }: FavouriteProps) {
   );
 }
 
-const Credit = ({ player, isWinner }: { player: PublicPlayer; isWinner: boolean }) => (
-  <p className={`board-credit ${isWinner ? 'board-credit-winner' : ''}`}>
+/** Under a space on the board. The box stays the same size, and the words shrink to fit it. */
+const Credit = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
+  <Fit max={24} className="board-credit">
+    <p className={className}>{children}</p>
+  </Fit>
+);
+
+const Author = ({ player, isWinner }: { player: PublicPlayer; isWinner: boolean }) => (
+  <Credit className={isWinner ? 'board-credit-winner' : ''}>
     <Art name={monsterArt(player.monster, isWinner ? 'happy' : 'calm')} />
-    <Fit max={24}>{player.name}</Fit>
-  </p>
+    {player.name}
+  </Credit>
 );

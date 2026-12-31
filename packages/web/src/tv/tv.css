@@ -610,15 +610,22 @@
 /* Just below its space, so that a name never covers what was made. */
 .board-credit {
   position: absolute;
-  left: 50%;
-  top: 220px;
-  max-width: 296px;
+  left: -20px;
+  top: 212px;
+  width: 302px;
+  height: 52px;
+  padding: 8px 3px 0;
+  display: flex;
+  justify-content: center;
+}
+
+.board-credit p {
+  flex: none;
   height: 40px;
   padding: 4px 14px 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  translate: -50% 0;
   border-radius: 10px;
   background: #fff;
   font-weight: 900;
@@ -629,11 +636,11 @@
 .board-credit .art {
   flex: none;
   align-self: flex-end;
-  width: 40px;
+  width: 38px;
   margin-left: -8px;
 }
 
-.board-credit-winner {
+.board-credit .board-credit-winner {
   background: var(--curtain);
   color: #fff;
 }
@@ -875,6 +882,8 @@
 
 /* Paper and lettering go in front of the curtains. The performers stay behind them. */
 .answer-cards,
+.clock-side,
+.favourite-winner,
 .final-grid,
 .lobby-card,
 .scores {
