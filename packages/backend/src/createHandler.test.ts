@@ -139,6 +139,29 @@ describe('asking again because the answer got lost', () => {
     expect(older.seat().token).toBe(token);
   });
 
+  test('a copied join that takes a seat tells the screen that had it', async () => {
+    const { code } = await backend.openRoom();
+    const first = await backend.connect();
+    const copy = await backend.connect();
+    await first.send({ type: 'join', code, name: 'Jo', token });
+    await copy.send({ type: 'join', code, name: 'Jo', token });
+    expect(copy.seat().token).toBe(token);
+    expect(first.last('replaced')).toBeDefined();
+  });
+
+  test('a screen that joins another room, or takes another seat, gives up the first', async () => {
+    const one = await backend.openRoom(['Jo']);
+    const two = await backend.openRoom(['Dan']);
+    const [jo] = one.phones;
+    await jo?.send({ type: 'join', code: two.code, name: 'Jo', token });
+    expect(one.tv.view().players).toMatchObject([{ name: 'Jo', connected: false }]);
+    expect(two.tv.view().players).toMatchObject([{ name: 'Dan' }, { name: 'Jo', connected: true }]);
+
+    await two.phones[0]?.send({ type: 'rejoin', code: two.code, token });
+    expect(two.tv.view().players).toMatchObject([{ connected: false }, { connected: true }]);
+    expect(jo?.last('replaced')).toBeDefined();
+  });
+
   test('a refusal says which request it answers', async () => {
     const { phones, code } = await backend.openRoom(['Jo']);
     const other = await backend.connect();

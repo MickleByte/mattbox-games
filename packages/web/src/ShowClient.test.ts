@@ -246,7 +246,8 @@ test.each([
   expect(asked).toHaveLength(3);
   expect(new Set(asked.map(({ token }) => token)).size).toBe(1);
 
-  again.receive({ type: 'refused', reason: 'name-taken', message: 'Taken' });
+  const token = asked[0]?.token ?? '';
+  again.receive({ type: 'refused', reason: 'name-taken', message: 'Taken', token });
   expect(refreshed.getState().isEntering).toBe(false);
   refreshed.enter(entry);
   expect(again.sent.at(-1)?.token).not.toBe(asked[0]?.token);
@@ -266,6 +267,31 @@ test('a late refusal of an earlier request leaves the corrected one alone', asyn
   expect(seats.entry()).toMatchObject({ name: 'Joanna' });
   refuse(first.sent.at(-1)?.token);
   expect(client.getState()).toMatchObject({ isEntering: false, problem: 'Taken' });
+});
+
+test('a late refusal to start a show that has gone leaves a new request alone', async () => {
+  const { client, first } = await start();
+  const lost = { type: 'refused', reason: 'lost-seat', message: 'Join again.' } as const;
+  first.receive({ type: 'seated', ...seat });
+  first.receive(lost);
+  client.enter({ type: 'join', code: 'BCDF', name: 'Jo' });
+  first.receive(lost);
+  expect(client.getState().isEntering).toBe(true);
+  expect(seats.entry()).toMatchObject({ code: 'BCDF' });
+});
+
+test('works in a browser that blocks storage', async () => {
+  for (const name of ['sessionStorage', 'localStorage'] as const) {
+    vi.spyOn(window, name, 'get').mockImplementation(() => {
+      throw new DOMException('Denied', 'SecurityError');
+    });
+  }
+  const { client, first } = await start();
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 1, view: view('Jo') });
+  expect(client.getState().view?.players[0]?.name).toBe('Jo');
+  vi.restoreAllMocks();
 });
 
 test('a second request waits for the first, so one phone cannot be in two rooms', async () => {

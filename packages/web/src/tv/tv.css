@@ -152,14 +152,20 @@
 
 .cast-name {
   width: 100%;
-  height: 56px;
-  margin-top: 16px;
+  height: 60px;
+  margin-top: 14px;
   line-height: 60px;
   padding: 0 4px;
   color: #fff;
   font-weight: 900;
   text-align: center;
   white-space: nowrap;
+}
+
+.cast-name[data-wrapped] {
+  line-height: 1.1;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cast .away .art {

@@ -1,9 +1,12 @@
 import { type ComponentProps, useLayoutEffect, useRef } from 'react';
 
-type Props = ComponentProps<'div'> & { max: number; min?: number };
+type Props = ComponentProps<'div'> & { max: number; min?: number; wrapAt?: number };
 
-/** Text at `max` px, shrunk until it fits its box. The box needs a fixed width and height. */
-export function Fit({ max, min = 14, style, children, ...rest }: Props) {
+/**
+ * Text at `max` px, shrunk until it fits its box. The box needs a fixed width and height. Text that
+ * is still too wide at `wrapAt` px gets `data-wrapped`, for the stylesheet to break its line.
+ */
+export function Fit({ max, min = 14, wrapAt, style, children, ...rest }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
   // Runs after every render because the text, or the space for it, may have changed.
@@ -15,7 +18,13 @@ export function Fit({ max, min = 14, style, children, ...rest }: Props) {
       element.style.fontSize = `${size}px`;
       const overflows = () =>
         element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
-      while (size > min && overflows()) element.style.fontSize = `${--size}px`;
+      const shrinkTo = (smallest: number) => {
+        while (size > smallest && overflows()) element.style.fontSize = `${--size}px`;
+      };
+      element.toggleAttribute('data-wrapped', false);
+      shrinkTo(wrapAt ?? min);
+      if (wrapAt && overflows()) element.toggleAttribute('data-wrapped', true);
+      shrinkTo(min);
     };
     fit();
     let mounted = true;
