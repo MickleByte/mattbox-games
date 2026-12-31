@@ -29,6 +29,8 @@ export type Player = Seat & {
    * winner is not `gone`, because the result stands.
    */
   left?: boolean;
+  /** Left and came back. Bagheads forgets it at the start of a round. */
+  returned?: boolean;
 };
 
 export type Room = {
@@ -137,4 +139,5 @@ export function setConnection(room: Room, member: Member, connection: Connection
   };
 }
 
-const isBack = ({ gone, left, ...player }: Player): Player => player;
+const isBack = ({ gone, left, ...player }: Player): Player =>
+  left ? { ...player, returned: true } : player;
