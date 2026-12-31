@@ -60,6 +60,15 @@ export type AdminMessage =
       id: string;
       replaces: string | null;
       change: Partial<Prompt>;
+    }
+  /** Switches many on or off in one save. `keys` come from `promptKey`. */
+  | {
+      type: 'admin-switch';
+      token: string;
+      game: GameId;
+      id: string;
+      keys: string[];
+      enabled: boolean;
     };
 
 /** Messages the backend sends to a screen or phone. */
@@ -77,7 +86,7 @@ export type ServerMessage =
   /**
    * One page of the prompts for a game, because the whole list can be more than a message may hold. `from` is
    * how many came in earlier pages, and `version` rises with every change. `saved` is the ID of the
-   * `admin-save` that this answers.
+   * `admin-save` or `admin-switch` that this answers.
    */
   | {
       type: 'prompts';

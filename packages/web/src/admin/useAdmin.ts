@@ -1,4 +1,10 @@
-import type { ClientMessage, GameId, Prompt, ServerMessage } from '@mattbox/game';
+import {
+  type ClientMessage,
+  type GameId,
+  type Prompt,
+  promptKey,
+  type ServerMessage,
+} from '@mattbox/game';
 import { useEffect, useRef, useState } from 'react';
 import { loadBackendUrl } from '../backendUrl';
 
@@ -74,7 +80,7 @@ export function useAdmin() {
     };
 
     const post = (message: ClientMessage) => {
-      isSaving = message.type === 'admin-save';
+      isSaving = message.type === 'admin-save' || message.type === 'admin-switch';
       update({ busy: true });
       awaitReply();
       socket?.send(JSON.stringify(message));
@@ -169,6 +175,13 @@ export function useAdmin() {
       const id = String(++lastId.current);
       const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
       send.current({ type: 'admin-save', token, game: state.game, id, replaces, change });
+      return id;
+    },
+    switchMany: (texts: string[], enabled: boolean): string => {
+      const id = String(++lastId.current);
+      const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
+      const keys = texts.map(promptKey);
+      send.current({ type: 'admin-switch', token, game: state.game, id, keys, enabled });
       return id;
     },
   };

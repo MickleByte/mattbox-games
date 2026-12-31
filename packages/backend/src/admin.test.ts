@@ -1,4 +1,4 @@
-import { type GameId, type Prompt, RULES } from '@mattbox/game';
+import { type GameId, type Prompt, promptKey, RULES } from '@mattbox/game';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { startTestBackend, TEST_PASSWORD, type TestBackend } from '../local/testBackend';
 import { createAdmin } from './admin';
@@ -24,7 +24,16 @@ async function logIn(address?: string, game: GameId = 'bagheads') {
   };
   const save = (replaces: string | null, change: Partial<Prompt>) =>
     screen.send({ type: 'admin-save', token, game, id: 'save-1', replaces, change });
-  return { ...screen, token, prompts, save };
+  const switchMany = (texts: string[], enabled: boolean) =>
+    screen.send({
+      type: 'admin-switch',
+      token,
+      game,
+      id: 'switch-1',
+      keys: texts.map(promptKey),
+      enabled,
+    });
+  return { ...screen, token, prompts, save, switchMany };
 }
 
 describe('getting in', () => {
@@ -46,6 +55,16 @@ describe('getting in', () => {
         id: '1',
         replaces: null,
         change: NEW,
+      });
+      expect(screen.last('refused')?.reason).toBe('admin-expired');
+      screen.inbox.length = 0;
+      await screen.send({
+        type: 'admin-switch',
+        token,
+        game: 'bagheads',
+        id: '1',
+        keys: ['abc'],
+        enabled: false,
       });
       expect(screen.last('refused')?.reason).toBe('admin-expired');
     }
@@ -183,6 +202,41 @@ describe('changing prompts', () => {
     ]);
     const { normal } = await backend.store.loadPrompts();
     expect(normal).toEqual(expect.arrayContaining(['From A', 'From B']));
+  });
+
+  test.each<GameId>(['bagheads', 'sketch'])('switches many in %s off and on', async (game) => {
+    const admin = await logIn(undefined, game);
+    const before = await backend.store.loadPrompts(game);
+    const some = before.normal.slice(0, 20);
+    await admin.switchMany([...some, 'Not one of ours'], false);
+    expect(admin.last('prompts')?.saved).toBe('switch-1');
+    expect(admin.prompts().filter(({ enabled }) => !enabled)).toHaveLength(20);
+    expect((await backend.store.loadPrompts(game)).normal).toEqual(before.normal.slice(20));
+    await admin.switchMany(some, true);
+    expect((await backend.store.loadPrompts(game)).normal.toSorted()).toEqual(
+      before.normal.toSorted(),
+    );
+  });
+
+  test('switches none of them off if that would leave too few', async () => {
+    const admin = await logIn();
+    const before = await backend.store.loadPrompts();
+    await admin.switchMany(before.normal, false);
+    expect(admin.last('refused')?.reason).toBe('prompts-needed');
+    expect(await backend.store.loadPrompts()).toEqual(before);
+  });
+
+  test('switching many does not undo what someone else saves at that moment', async () => {
+    const [a, b] = [await logIn(), await logIn()];
+    const some = (await backend.store.loadPrompts()).normal.slice(0, 5);
+    await Promise.all([
+      a.switchMany(some, false),
+      b.save(some[0] ?? '', { text: 'Reworded', kind: 'normal' }),
+      b.save(null, NEW),
+    ]);
+    const { normal } = await backend.store.loadPrompts();
+    expect(normal).toContain(NEW.text);
+    for (const text of some) expect(normal).not.toContain(text);
   });
 
   test('a bad prompt gets a clear message', async () => {

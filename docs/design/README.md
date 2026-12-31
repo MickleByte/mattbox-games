@@ -30,7 +30,7 @@ No bags here: they belong to Bagheads. Players are on the TV in the lobby and wh
 | Favourite | [who made what](screens/sketchy-lines/5-favourite-tv.png) | [the winner of the points](screens/sketchy-lines/5-favourite-phone.png) |
 | Winner | As in Bagheads | As in Bagheads |
 
-The [prompt admin page](screens/sketchy-lines/6-admin-prompts.png) has a tab for each game.
+The [prompt admin page](screens/sketchy-lines/6-admin-prompts.png) has a tab for each game. Its prompts also have tick boxes, which came later, and a bar that stays in view to switch everything ticked on or off.
 
 - The choices on the phone are in chain order, with the same numbers as on the TV.
 - The board must work with three, four and five steps.

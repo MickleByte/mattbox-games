@@ -106,11 +106,65 @@
   flex: 1;
 }
 
-.admin-editing {
+/* What is being worked on, whichever part of the list is on screen. */
+.admin-sticky {
   position: sticky;
   top: 8px;
   z-index: 1;
+  display: grid;
+  gap: 8px;
+}
+
+.admin-editing,
+.admin-ticked {
   border: 3px solid var(--gold);
+}
+
+.admin-ticked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.admin-ticked > div {
+  flex: 1 1 220px;
+}
+
+.admin-reworded {
+  max-height: 5.2em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.admin input[type="checkbox"] {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--curtain);
+}
+
+.admin-tick,
+.admin-tick-all {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.admin-tick {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-tick-all {
+  width: max-content;
+  padding: 0 16px;
 }
 
 .admin-list {
@@ -155,7 +209,7 @@
     flex-wrap: wrap;
   }
 
-  .admin-text {
+  .admin-tick {
     flex-basis: 100%;
   }
 }

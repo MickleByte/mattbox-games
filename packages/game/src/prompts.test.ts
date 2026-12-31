@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { type Prompt, packOf, savePrompt } from './prompts';
+import { type Prompt, packOf, promptKey, savePrompt, switchPrompts } from './prompts';
 import { RULES } from './rules';
 
 const prompt = (text: string, change: Partial<Prompt> = {}): Prompt => ({
@@ -89,5 +89,48 @@ describe('saving something to draw', () => {
     expect(() => savePrompt(eight, 'Draw 1', { enabled: false }, 'sketch')).toThrow(
       reason('sketch-prompts-needed'),
     );
+  });
+});
+
+describe('switching many at once', () => {
+  const keys = (...texts: string[]) => texts.map(promptKey);
+  const off = (prompts: Prompt[]) => prompts.filter((p) => !p.enabled).map(({ text }) => text);
+  const bigger = [...BOOK, ...Array.from({ length: 5 }, (_, i) => prompt(`Extra ${i}`))];
+
+  test('changes those, and nothing else', () => {
+    const next = switchPrompts(bigger, keys('Prompt 2', 'Extra 1'), false, 'bagheads');
+    expect(off(next)).toEqual(['Prompt 2', 'Extra 1']);
+    expect(next.map((p) => ({ ...p, enabled: true }))).toEqual(bigger);
+    expect(switchPrompts(next, keys('Prompt 2', 'Extra 1'), true, 'bagheads')).toEqual(bigger);
+  });
+
+  test('leaves out any that have gone, and does the rest', () => {
+    expect(off(switchPrompts(bigger, keys('Gone', 'Extra 1'), false, 'bagheads'))).toEqual([
+      'Extra 1',
+    ]);
+  });
+
+  test('changes none of them if that would leave too few', () => {
+    const extras = bigger.slice(-5).map(({ text }) => text);
+    const many = keys(...extras, 'Prompt 1', 'Prompt 2');
+    expect(() => switchPrompts(bigger, many, false, 'bagheads')).toThrow(reason('prompts-needed'));
+    const final = keys('Extra 1', 'Last words');
+    expect(() => switchPrompts(bigger, final, false, 'bagheads')).toThrow(reason('prompts-needed'));
+    const nine = Array.from({ length: 9 }, (_, i) => prompt(`Draw ${i}`));
+    expect(off(switchPrompts(nine, keys('Draw 0'), false, 'sketch'))).toEqual(['Draw 0']);
+    expect(() => switchPrompts(nine, keys('Draw 0', 'Draw 1'), false, 'sketch')).toThrow(
+      reason('sketch-prompts-needed'),
+    );
+  });
+
+  test('a list that is already too short can still be added to', () => {
+    const few = [prompt('One', { enabled: false }), prompt('Two', { enabled: false })];
+    expect(off(switchPrompts(few, keys('One', 'Two'), true, 'bagheads'))).toEqual([]);
+  });
+
+  test('no two wordings share a key, however alike they are', () => {
+    const texts = Array.from({ length: 20_000 }, (_, i) => `Prompt ${i}`);
+    expect(new Set(texts.map(promptKey)).size).toBe(texts.length);
+    expect(promptKey('ab')).not.toBe(promptKey('ba'));
   });
 });

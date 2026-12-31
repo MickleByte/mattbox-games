@@ -4,11 +4,13 @@ import {
   isGameId,
   type Prompt,
   parseDrawing,
+  RULES,
 } from '@mattbox/game';
 
 const MAX_MESSAGE_BYTES = 4096;
-/** Room for the biggest drawing. API Gateway closes a connection that sends 32 KB at once. */
-const MAX_DRAW_MESSAGE_BYTES = 28 * 1024;
+/** Room for the biggest drawing, or every prompt. API Gateway closes a connection that sends 32 KB. */
+const MAX_LONG_MESSAGE_BYTES = 28 * 1024;
+const LONG_MESSAGES: unknown[] = ['draw', 'admin-switch'];
 const MAX_STRING_LENGTH = 500;
 
 type Fields = Record<string, unknown>;
@@ -16,14 +18,15 @@ type Fields = Record<string, unknown>;
 /** Turns untrusted text from a socket into a message. Returns null if it is not one we know. */
 export function parseClientMessage(raw: string | null | undefined): ClientMessage | null {
   const size = Buffer.byteLength(raw ?? '');
-  if (!raw || size > MAX_DRAW_MESSAGE_BYTES) return null;
+  if (!raw || size > MAX_LONG_MESSAGE_BYTES) return null;
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
     return null;
   }
-  if (!isObject(data) || (size > MAX_MESSAGE_BYTES && data.type !== 'draw')) return null;
+  if (!isObject(data)) return null;
+  if (size > MAX_MESSAGE_BYTES && !LONG_MESSAGES.includes(data.type)) return null;
   return toMessage(data);
 }
 
@@ -36,6 +39,12 @@ const isText = (value: unknown): value is string =>
 /** Long enough that nobody can guess it. */
 const isToken = (value: unknown): value is string =>
   typeof value === 'string' && /^[\w-]{16,64}$/.test(value);
+
+const isPromptKeys = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.length <= RULES.maxPrompts &&
+  value.every((key) => typeof key === 'string' && /^[0-9a-z]{1,13}$/.test(key));
 
 const isCount = (value: unknown): value is number => Number.isInteger(value);
 
@@ -60,7 +69,7 @@ function toPromptChange(value: unknown): Partial<Prompt> | null {
 
 function toMessage(fields: Fields): ClientMessage | null {
   const { type, id, code, name, token, timers, seat, step, prompt, text, choice, player } = fields;
-  const { password, replaces, change, game } = fields;
+  const { password, replaces, change, game, keys, enabled } = fields;
   switch (type) {
     case 'ping':
       return isText(id) ? { type, id, seat: isToken(seat) ? seat : null } : null;
@@ -112,6 +121,11 @@ function toMessage(fields: Fields): ClientMessage | null {
       const isAllowed = isText(token) && isText(id) && (replaces === null || isText(replaces));
       if (!checked || !isAllowed || !about) return null;
       return { type, token, game: about, id, replaces, change: checked };
+    }
+    case 'admin-switch': {
+      const isAllowed = isText(token) && isText(id) && isPromptKeys(keys);
+      if (!isAllowed || !isGameId(game) || typeof enabled !== 'boolean') return null;
+      return { type, token, game, id, keys, enabled };
     }
     default:
       return null;

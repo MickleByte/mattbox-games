@@ -1,4 +1,11 @@
-import { type Drawing, drawingSize, MAX_DRAWING_BYTES, makeStroke } from '@mattbox/game';
+import {
+  type Drawing,
+  drawingSize,
+  MAX_DRAWING_BYTES,
+  makeStroke,
+  promptKey,
+  RULES,
+} from '@mattbox/game';
 import { describe, expect, test, vi } from 'vitest';
 import { parseClientMessage } from './parseClientMessage';
 
@@ -92,6 +99,37 @@ describe('drawings', () => {
     expect(parseClientMessage(draw([line], { pad: '€'.repeat(10_000) }))).toBeNull();
     expect(parse).not.toHaveBeenCalled();
     parse.mockRestore();
+  });
+});
+
+describe('switching many prompts', () => {
+  const message = { type: 'admin-switch', token: 'abc', game: 'sketch', id: '1', enabled: false };
+  const withKeys = (keys: unknown, change = {}) =>
+    parseClientMessage(JSON.stringify({ ...message, keys, ...change }));
+
+  test('every prompt there can be fits in one message', () => {
+    const wide = (i: number) => `${i}`.padEnd(RULES.maxPromptLength, '語');
+    const keys = Array.from({ length: RULES.maxPrompts }, (_, i) => promptKey(wide(i)));
+    expect(withKeys(keys)).toEqual({ ...message, keys });
+    expect(withKeys([...keys, 'more'])).toBeNull();
+  });
+
+  test.each([
+    ['no list', undefined],
+    ['an empty list', []],
+    ['one that is not a list', 'abc'],
+    ['numbers', [1, 2]],
+    ['something too long', ['a'.repeat(14)]],
+    ['something that is not a key', ['A <b>']],
+    ['one bad key among good ones', ['abc', null]],
+  ])('%s is refused', (_, keys) => {
+    expect(withKeys(keys)).toBeNull();
+  });
+
+  test('has to say which game, and whether it is on or off', () => {
+    for (const change of [{ game: undefined }, { game: 'poker' }, { enabled: 'no' }, { id: 1 }]) {
+      expect(withKeys(['abc'], change)).toBeNull();
+    }
   });
 });
 
