@@ -30,14 +30,16 @@ export function useAdmin() {
       if (message.type === 'admin') sessionStorage.setItem(TOKEN_KEY, message.token);
       else if (message.type === 'prompts') {
         const { version, from, total, saved } = message;
+        // True whichever list this is, so it must not wait for the rest of it.
+        if (saved && from === 0 && !stopped) {
+          setState((old) => ({ ...old, saved: [...old.saved, saved] }));
+        }
         // Two lists can arrive at once. Only the newest matters.
         if (from === 0 && version >= list.version) list = { version, prompts: [] };
         if (version !== list.version || from !== list.prompts.length) return;
         list.prompts.push(...message.prompts);
         const { prompts } = list;
-        if (prompts.length < total || stopped) return;
-        setState((old) => ({ ...old, prompts, problem: null }));
-        if (saved) setState((old) => ({ ...old, saved: [...old.saved, saved] }));
+        if (prompts.length >= total) update({ prompts, problem: null });
       } else if (message.type === 'refused') {
         if (message.reason === 'admin-expired') {
           sessionStorage.removeItem(TOKEN_KEY);

@@ -123,7 +123,7 @@ describe('changing prompts', () => {
     const admin = await logIn();
     expect(admin.prompts()).toHaveLength(RULES.maxPrompts);
     for (const message of admin.inbox) {
-      expect(Buffer.byteLength(JSON.stringify(message))).toBeLessThan(128 * 1024);
+      expect(Buffer.byteLength(JSON.stringify(message))).toBeLessThan(32 * 1024);
     }
   });
 

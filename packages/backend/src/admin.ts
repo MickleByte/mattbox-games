@@ -17,8 +17,8 @@ export type AdminDependencies = {
   passwordHash: string;
 };
 
-/** API Gateway sends at most 128 KB at once. This many of the longest prompts come to under 70. */
-const PROMPTS_PER_MESSAGE = 200;
+/** API Gateway counts in frames of 32 KB. This many of the longest prompts come to under 30. */
+const PROMPTS_PER_MESSAGE = 75;
 const MAX_SAVE_ATTEMPTS = 10;
 const TRIES_PER_ADDRESS = 10;
 /** Stops one person guessing from many addresses. */

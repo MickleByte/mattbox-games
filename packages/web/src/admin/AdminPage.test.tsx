@@ -90,3 +90,23 @@ test('an edit sends only what changed, and stays open until that is saved', asyn
   await list(3, [prompt('Second')], lastSave().id);
   expect(editBox()).toBeUndefined();
 });
+
+test('what is typed while an earlier prompt is being added stays', async () => {
+  await list(1, BOOK);
+  fireEvent.change(addBox(), { target: { value: 'First' } });
+  click('Add prompt');
+  fireEvent.change(addBox(), { target: { value: 'Next idea' } });
+  await list(2, [prompt('First'), ...BOOK], lastSave().id);
+  expect(addBox().value).toBe('Next idea');
+});
+
+test('a save counts even if a newer list overtakes the one that says so', async () => {
+  await list(1, BOOK);
+  fireEvent.change(addBox(), { target: { value: 'My draft' } });
+  click('Add prompt');
+  const answer = { type: 'prompts', total: 3, saved: lastSave().id } as const;
+  await receive({ ...answer, version: 2, from: 0, prompts: BOOK.slice(0, 2) });
+  await list(3, BOOK);
+  await receive({ ...answer, version: 2, from: 2, prompts: BOOK.slice(2) });
+  expect(addBox().value).toBe('');
+});

@@ -311,7 +311,7 @@ test('says nothing about time once the phase has moved on', async () => {
 test('goes back to the join screen when the host removes this player', async () => {
   const { client, first } = await start();
   first.receive({ type: 'view', version: 1, view: view('Jo') });
-  first.receive({ type: 'refused', reason: 'removed', message: 'Out' });
+  first.receive({ type: 'refused', reason: 'lost-seat', message: 'Out' });
   expect(client.getState()).toMatchObject({ view: null, problem: 'Out' });
   expect(client.isReturning).toBe(false);
 });
