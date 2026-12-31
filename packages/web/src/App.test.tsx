@@ -14,6 +14,7 @@ const player = (name: string, change: Partial<PublicPlayer> = {}): PublicPlayer 
   name,
   monster: 0,
   connected: true,
+  gone: false,
   ...change,
 });
 const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({

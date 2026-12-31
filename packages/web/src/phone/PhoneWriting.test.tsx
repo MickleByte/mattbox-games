@@ -7,7 +7,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const me = { id: 'jo', name: 'Jo', monster: 0, score: 0, connected: true };
+const me = { id: 'jo', name: 'Jo', monster: 0, score: 0, connected: true, gone: false };
 const screenWith = (change: { endsAt: number; isUpToDate: boolean }, onAnswer = vi.fn()) => (
   <PhoneWriting
     draftId="1"

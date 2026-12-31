@@ -4,7 +4,7 @@ import { type Matchup, pairUp, scoreMatchup, sideOf } from './matchup';
 import { movesOnAt, type Phase, type PhaseNamed } from './phase';
 import { type RandomInt, shuffle } from './random';
 import { Refusal } from './refusal';
-import type { Room } from './room';
+import { activePlayers, type Room } from './room';
 import { canStart, RULES } from './rules';
 
 /** Everything the show needs from the outside world. */
@@ -44,7 +44,38 @@ export function startShow(room: Room, pack: PromptPack, context: Context): Room 
 
 /** Back to the lobby with the same players, so that late friends can join too. */
 export function playAgain(room: Room): Room {
-  return room.phase.name === 'winner' ? enter({ ...room, deck: null }, { name: 'lobby' }) : room;
+  if (room.phase.name !== 'winner') return room;
+  return enter({ ...room, deck: null, players: activePlayers(room) }, { name: 'lobby' });
+}
+
+/** Moves on without waiting for the clock. */
+export function skip(room: Room, step: number, context: Context): Room {
+  return step === room.step ? moveOn(room, context) : room;
+}
+
+/** Goes straight to the winner, on the scores so far. */
+export function endGame(room: Room): Room {
+  const isPlaying = room.phase.name !== 'lobby' && room.phase.name !== 'winner';
+  return isPlaying ? enter(room, { name: 'winner' }) : room;
+}
+
+export function removePlayer(room: Room, playerId: string, context: Context): Room {
+  // Once there is a winner, the result stands. They can be removed back in the lobby.
+  if (room.phase.name === 'winner') return room;
+  if (!activePlayers(room).some(({ id }) => id === playerId)) return room;
+  if (room.phase.name === 'lobby') {
+    return { ...room, players: room.players.filter(({ id }) => id !== playerId) };
+  }
+  const removed = { gone: true, connectionId: null, token: null };
+  const next: Room = {
+    ...room,
+    players: room.players.map((player) =>
+      player.id === playerId ? { ...player, ...removed } : player,
+    ),
+  };
+  if (!canStart(activePlayers(next).length)) return endGame(next);
+  const wasWaiting = waitingFor(room).length > 0;
+  return wasWaiting ? moveOnIfReady(next, context) : next;
 }
 
 // ---------- What players do
@@ -62,8 +93,7 @@ export function submitAnswer(
   if (phase.name === 'final-answering') {
     if (Object.hasOwn(phase.answers, playerId)) return room;
     const answers = { ...phase.answers, [playerId]: answer };
-    const next: Room = { ...room, phase: { ...phase, answers } };
-    return Object.keys(answers).length === room.players.length ? moveOn(next, context) : next;
+    return moveOnIfReady({ ...room, phase: { ...phase, answers } }, context);
   }
 
   const matchup = phase.matchups[prompt];
@@ -73,9 +103,7 @@ export function submitAnswer(
   if (matchup.answers[side] !== null) return room;
   const answers = matchup.answers.with(side, answer) as Matchup['answers'];
   const matchups = phase.matchups.with(prompt, { ...matchup, answers });
-  const next: Room = { ...room, phase: { ...phase, matchups } };
-  const finished = matchups.every((each) => !each.answers.includes(null));
-  return finished ? moveOn(next, context) : next;
+  return moveOnIfReady({ ...room, phase: { ...phase, matchups } }, context);
 }
 
 export function submitVote(
@@ -91,8 +119,7 @@ export function submitVote(
     if (!entry || entry.author === playerId) throw new Refusal('cannot-vote');
     if (Object.hasOwn(phase.votes, playerId)) return room;
     const votes = { ...phase.votes, [playerId]: choice };
-    const next: Room = { ...room, phase: { ...phase, votes } };
-    return Object.keys(votes).length === room.players.length ? moveOn(next, context) : next;
+    return moveOnIfReady({ ...room, phase: { ...phase, votes } }, context);
   }
 
   const matchup = matchupAt(phase);
@@ -101,12 +128,46 @@ export function submitVote(
   if (Object.hasOwn(matchup.votes, playerId)) return room;
   const votes: Matchup['votes'] = { ...matchup.votes, [playerId]: choice };
   const matchups = phase.matchups.with(phase.index, { ...matchup, votes });
-  const next: Room = { ...room, phase: { ...phase, matchups } };
-  return Object.keys(votes).length === votersNeeded(room) ? moveOn(next, context) : next;
+  return moveOnIfReady({ ...room, phase: { ...phase, matchups } }, context);
 }
 
-/** Everyone but the two authors. */
-export const votersNeeded = (room: Room) => room.players.length - 2;
+/** Who the show is held up by: players who have not finished answering, or not voted. */
+export function waitingFor(room: Room): string[] {
+  const { phase } = room;
+  const ids = activePlayers(room).map(({ id }) => id);
+  switch (phase.name) {
+    case 'answering': {
+      const isOwed = (id: string) => (matchup: Matchup) => {
+        const side = sideOf(matchup, id);
+        return side !== null && matchup.answers[side] === null;
+      };
+      return ids.filter((id) => phase.matchups.some(isOwed(id)));
+    }
+    case 'voting': {
+      const matchup = matchupAt(phase);
+      return ids.filter((id) => sideOf(matchup, id) === null && !Object.hasOwn(matchup.votes, id));
+    }
+    case 'final-answering':
+      return ids.filter((id) => !Object.hasOwn(phase.answers, id));
+    case 'final-voting':
+      return ids.filter((id) => !Object.hasOwn(phase.votes, id));
+    default:
+      return [];
+  }
+}
+
+/**
+ * Whether somebody was removed who was dealt into this round. Then the votes stay hidden and always
+ * run their full time. Who the show waits for would give away what the removed player wrote.
+ */
+export function hidesVotes({ players, phase }: Room): boolean {
+  if (phase.name !== 'voting') return false;
+  const dealtIn = new Set(phase.matchups.flatMap(({ authors }) => authors));
+  return players.some(({ id, gone }) => gone && dealtIn.has(id));
+}
+
+const moveOnIfReady = (room: Room, context: Context) =>
+  waitingFor(room).length === 0 && !hidesVotes(room) ? moveOn(room, context) : room;
 
 /** Checks that a message is for the phase we are in, and that its time is not up. */
 function current<N extends Phase['name']>(
@@ -171,11 +232,11 @@ function moveOn(room: Room, context: Context): Room {
 function startRound(room: Room, round: number, { now, randomInt }: Context): Room {
   const prompts = room.deck?.rounds[round - 1];
   if (!prompts) throw new Error(`No prompts for round ${round}`);
-  const playerIds = room.players.map((player) => player.id);
+  const playerIds = activePlayers(room).map((player) => player.id);
   return enter(room, {
     name: 'answering',
     round,
-    matchups: pairUp(prompts, playerIds, randomInt),
+    matchups: pairUp(prompts.slice(0, playerIds.length), playerIds, randomInt),
     deadline: after(now, room.timers.answerSeconds),
   });
 }

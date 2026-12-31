@@ -45,7 +45,7 @@ export function TvFinalVoting({ view, endsAt }: { view: ViewOf<'final-voting'>; 
           {seconds}
         </span>
         <span>
-          {phase.votesIn} of {phase.votesNeeded} votes in
+          {phase.votes.in} of {phase.votes.needed} votes in
         </span>
       </div>
     </TvFrame>

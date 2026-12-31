@@ -13,14 +13,14 @@ const names = (view: { players: { name: string }[] }) => view.players.map(({ nam
 
 test('answers a ping', async () => {
   const screen = await backend.connect();
-  await screen.send({ type: 'ping', id: '7', isSeated: false });
+  await screen.send({ type: 'ping', id: '7', seat: null });
   expect(screen.last('pong')).toEqual({ type: 'pong', id: '7' });
 });
 
 test('does not answer a ping if the connection could not be kept', async () => {
   const screen = await backend.connect();
   const touch = vi.spyOn(backend.store, 'touchConnection').mockRejectedValueOnce(new Error('down'));
-  await expect(screen.send({ type: 'ping', id: '7', isSeated: false })).rejects.toThrow('down');
+  await expect(screen.send({ type: 'ping', id: '7', seat: null })).rejects.toThrow('down');
   touch.mockRestore();
   expect(screen.last('pong')).toBeUndefined();
 });
@@ -201,16 +201,17 @@ describe('asking again because the answer got lost', () => {
   test('a screen that never heard it was replaced finds out with its next ping', async () => {
     const { phones, code } = await backend.openRoom(['Jo']);
     const [jo] = phones;
+    const seat = jo?.seat().token ?? '';
     const copy = await backend.connect();
     await copy.send({ type: 'rejoin', code, token: jo?.seat().token ?? '' });
     if (jo) jo.inbox.length = 0;
-    await jo?.send({ type: 'ping', id: '1', isSeated: true });
+    await jo?.send({ type: 'ping', id: '1', seat });
     expect(jo?.last('replaced')).toBeDefined();
     expect(copy.last('replaced')).toBeUndefined();
 
     // One that is still joining has nothing to lose.
     if (jo) jo.inbox.length = 0;
-    await jo?.send({ type: 'ping', id: '2', isSeated: false });
+    await jo?.send({ type: 'ping', id: '2', seat: null });
     expect(jo?.last('replaced')).toBeUndefined();
   });
 
@@ -330,7 +331,7 @@ describe('coming back', () => {
     const { tv, phones } = await backend.openRoom(['Jo', 'Dan']);
     phones[0]?.vanish();
     expect(tv.view().players[0]?.connected).toBe(true);
-    await phones[1]?.send({ type: 'ping', id: '1', isSeated: true });
+    await phones[1]?.send({ type: 'ping', id: '1', seat: null });
     expect(tv.view().players).toMatchObject([{ connected: false }, { connected: true }]);
   });
 
@@ -512,5 +513,75 @@ describe('prompts', () => {
     await backend.overwritePrompts(edited);
     expect(await backend.store.loadPrompts()).toEqual(edited);
     await backend.overwritePrompts(first);
+  });
+});
+
+describe('host controls', () => {
+  const REMOVED = { reason: 'lost-seat', message: 'The host has taken you out of this show.' };
+
+  test('the host can skip, remove a player and end the show', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+    await tv.send({ type: 'start' });
+    const [jo] = tv.view().players;
+    await tv.send({ type: 'remove', player: jo?.id ?? '' });
+    expect(tv.view().players.map(({ gone }) => gone)).toEqual([true, false, false, false]);
+    expect(phones[0]?.last('refused')).toMatchObject(REMOVED);
+
+    const viewsBefore = phones[0]?.inbox.filter(({ type }) => type === 'view').length;
+    await tv.send({ type: 'skip', step: tv.view().step });
+    expect(tv.view().phase.name).toBe('scoreboard');
+    await tv.send({ type: 'end-game' });
+    expect(phones[1]?.view().phase.name).toBe('winner');
+    expect(phones[0]?.inbox.filter(({ type }) => type === 'view')).toHaveLength(viewsBefore ?? 0);
+  });
+
+  test('a removed phone cannot come back with its old seat', async () => {
+    const { tv, phones, code } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+    await tv.send({ type: 'start' });
+    await tv.send({ type: 'remove', player: tv.view().players[0]?.id ?? '' });
+    const again = await backend.connect();
+    await again.send({ type: 'rejoin', code, token: phones[0]?.seat().token ?? '' });
+    expect(again.last('refused')?.reason).toBe('lost-seat');
+  });
+
+  test.each(['lobby', 'show'])(
+    'a phone that never heard it was removed from the %s finds out',
+    async (where) => {
+      const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+      if (where === 'show') await tv.send({ type: 'start' });
+      const [jo] = phones;
+      const seat = jo?.seat().token ?? '';
+      await tv.send({ type: 'remove', player: tv.view().players[0]?.id ?? '' });
+      if (jo) jo.inbox.length = 0;
+      await jo?.send({ type: 'ping', id: '1', seat });
+      expect(jo?.last('refused')).toMatchObject(REMOVED);
+      expect(jo?.last('replaced')).toBeUndefined();
+    },
+  );
+
+  test('removing someone too late, once there is a winner, does nothing', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+    await tv.send({ type: 'start' });
+    await tv.send({ type: 'end-game' });
+    await tv.send({ type: 'remove', player: tv.view().players[0]?.id ?? '' });
+    expect(phones[0]?.last('refused')).toBeUndefined();
+    expect(tv.view().players[0]?.connected).toBe(true);
+  });
+
+  test('players cannot use them', async () => {
+    const { tv, phones } = await backend.openRoom(['Jo', 'Dan', 'Priya', 'Theo']);
+    await tv.send({ type: 'start' });
+    const { step, players } = tv.view();
+    const [jo] = phones;
+    if (!jo) throw new Error('No Jo');
+    for (const message of [
+      { type: 'skip', step },
+      { type: 'end-game' },
+      { type: 'remove', player: players[1]?.id ?? '' },
+    ] as const) {
+      await jo.send(message);
+      expect(jo.inbox.at(-1)).toMatchObject({ type: 'refused', reason: 'not-host' });
+    }
+    expect(tv.view()).toMatchObject({ step, players });
   });
 });

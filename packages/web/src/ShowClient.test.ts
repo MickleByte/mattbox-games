@@ -35,7 +35,7 @@ const view = (name: string): RoomView => ({
   you: { role: 'player', id: '1' },
   step: 0,
   hostConnected: true,
-  players: [{ id: '1', name, monster: 0, connected: true }],
+  players: [{ id: '1', name, monster: 0, connected: true, gone: false }],
   phase: { name: 'lobby' },
 });
 
@@ -306,6 +306,14 @@ test('says nothing about time once the phase has moved on', async () => {
   first.receive({ type: 'view', version: 2, view: { ...view('Jo'), step: 8 } });
   vi.advanceTimersByTime(10_000);
   expect(first.sent).toEqual([]);
+});
+
+test('goes back to the join screen when the host removes this player', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'view', version: 1, view: view('Jo') });
+  first.receive({ type: 'refused', reason: 'lost-seat', message: 'Out' });
+  expect(client.getState()).toMatchObject({ view: null, problem: 'Out' });
+  expect(client.isReturning).toBe(false);
 });
 
 test('after a drop, says nothing about time until it has its seat back', async () => {

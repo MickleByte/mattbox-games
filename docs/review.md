@@ -2,14 +2,13 @@
 
 A PR merges when these checks pass on its latest commit.
 
-| Check            | Set by           | Means                                                                           |
-| ---------------- | ---------------- | ------------------------------------------------------------------------------- |
-| `unit`           | `ci.yml`         | Lint, types, unit tests and build pass                                          |
-| `e2e-local`      | `ci.yml`         | Browser tests pass against the local stack                                      |
-| `review-openai`  | `review.yml`     | The OpenAI reviewer found nothing blocking                                      |
-| `preview / test` | `preview.yml`    | Smoke and E2E tests pass on the PR's own AWS stack                              |
-| `prod-healthy`   | `prod-gate.yml`  | Prod is not broken or in the middle of a deploy. See [deploys.md](deploys.md)   |
-| `author-agrees`  | The author agent | Every review comment is fixed or answered, and the author stands by this commit |
+| Check            | Set by          | Means                                                                         |
+| ---------------- | --------------- | ----------------------------------------------------------------------------- |
+| `unit`           | `ci.yml`        | Lint, types, unit tests and build pass                                        |
+| `e2e-local`      | `ci.yml`        | Browser tests pass against the local stack                                    |
+| `review-openai`  | `review.yml`    | The OpenAI reviewer found nothing blocking                                    |
+| `preview / test` | `preview.yml`   | Smoke and E2E tests pass on the PR's own AWS stack                            |
+| `prod-healthy`   | `prod-gate.yml` | Prod is not broken or in the middle of a deploy. See [deploys.md](deploys.md) |
 
 A new push clears them all, because checks belong to one commit.
 
@@ -17,14 +16,7 @@ A new push clears them all, because checks belong to one commit.
 
 1. Wait for the review comment on your latest commit.
 2. Fix each blocking finding, or reply on the PR explaining why it is wrong. The reviewer reads your replies in the next round. To ask for one without changing code, re-run the Review workflow.
-3. When `review-openai` passes and nothing is left to answer, agree:
-
-   ```bash
-   gh api "repos/MickleByte/mattbox-games/statuses/$(git rev-parse HEAD)" \
-     -f state=success -f context=author-agrees -f description="All review comments handled"
-   ```
-
-4. Turn on auto-merge for the PR, as a user or app rather than with the workflow token. Merges made with the workflow token do not start the prod deploy, which then waits for the next half-hourly check.
+3. When every check passes and nothing is left to answer, say on the PR that you agree, then merge it. Merge as a user or app rather than with the workflow token. Merges made with the workflow token do not start the prod deploy, which then waits for the next half-hourly check.
 
 ## What blocks a merge
 
@@ -39,15 +31,13 @@ Only something that would really matter: it spoils a game, leaks something priva
 
 ## Branch protection for `main`
 
-In Settings > Branches, add a classic rule for `main`:
+In Settings > Rules > Rulesets, `main` has a ruleset that does this:
 
 - Require a pull request before merging, with 0 required approvals. Agents act as the repo owner, who cannot approve their own PR.
 - Require status checks to pass, and require branches to be up to date.
-- Required checks: `unit`, `e2e-local`, `preview / test`, `prod-healthy`, `review-openai`, `author-agrees`.
-- Do not allow bypassing the above settings.
-- Leave force pushes and deletions off.
-
-In Settings > General, turn on "Allow auto-merge".
+- Required checks: `unit`, `e2e-local`, `preview / test`, `prod-healthy`, `review-openai`.
+- Nobody can bypass it.
+- Force pushes and deletions are blocked.
 
 ## Limits
 
