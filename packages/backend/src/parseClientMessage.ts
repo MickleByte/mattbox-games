@@ -29,20 +29,25 @@ const isToken = (value: unknown): value is string =>
 
 const isCount = (value: unknown): value is number => Number.isInteger(value);
 
-function toPrompt(value: unknown): Prompt | null {
+function toPromptChange(value: unknown): Partial<Prompt> | null {
   if (!isObject(value)) return null;
   const { text, kind, enabled } = value;
-  const isKind = kind === 'normal' || kind === 'final';
-  return isText(text) && isKind && typeof enabled === 'boolean' ? { text, kind, enabled } : null;
+  if (text !== undefined && !isText(text)) return null;
+  if (kind !== undefined && kind !== 'normal' && kind !== 'final') return null;
+  if (enabled !== undefined && typeof enabled !== 'boolean') return null;
+  return {
+    ...(text === undefined ? {} : { text }),
+    ...(kind === undefined ? {} : { kind }),
+    ...(enabled === undefined ? {} : { enabled }),
+  };
 }
 
 function toMessage(fields: Fields): ClientMessage | null {
-  const { type, id, code, name, token, timers, isSeated, step, prompt, text, choice, player } =
-    fields;
-  const { password, replaces } = fields;
+  const { type, id, code, name, token, timers, seat, step, prompt, text, choice, player } = fields;
+  const { password, replaces, change } = fields;
   switch (type) {
     case 'ping':
-      return isText(id) ? { type, id, isSeated: isSeated === true } : null;
+      return isText(id) ? { type, id, seat: isToken(seat) ? seat : null } : null;
     case 'create':
       // The game checks the values; here we only make sure there is an object to look at.
       return isToken(token) ? { type, token, timers: isObject(timers) ? timers : {} } : null;
@@ -68,9 +73,9 @@ function toMessage(fields: Fields): ClientMessage | null {
     case 'admin-prompts':
       return isText(token) ? { type, token } : null;
     case 'admin-save': {
-      const saved = toPrompt(prompt);
-      const isAllowed = isText(token) && (replaces === null || isText(replaces));
-      return saved && isAllowed ? { type, token, replaces, prompt: saved } : null;
+      const checked = toPromptChange(change);
+      const isAllowed = isText(token) && isText(id) && (replaces === null || isText(replaces));
+      return checked && isAllowed ? { type, token, id, replaces, change: checked } : null;
     }
     default:
       return null;

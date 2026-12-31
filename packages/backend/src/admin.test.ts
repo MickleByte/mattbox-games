@@ -1,6 +1,8 @@
-import type { Prompt } from '@mattbox/game';
+import { type Prompt, RULES } from '@mattbox/game';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { startTestBackend, TEST_PASSWORD, type TestBackend } from '../local/testBackend';
+import { createAdmin } from './admin';
+import { hashPassword } from './password';
 
 let backend: TestBackend;
 beforeEach(async () => {
@@ -14,9 +16,14 @@ async function logIn(address?: string) {
   const screen = await backend.connect(address);
   await screen.send({ type: 'admin-login', password: TEST_PASSWORD });
   const token = screen.last('admin')?.token ?? '';
-  const prompts = () => screen.last('prompts')?.prompts ?? [];
-  const save = (replaces: string | null, prompt: Prompt) =>
-    screen.send({ type: 'admin-save', token, replaces, prompt });
+  /** The newest list, put back together from its pages. */
+  const prompts = () => {
+    const all = screen.inbox.filter((message) => message.type === 'prompts');
+    const first = all.findLastIndex(({ from }) => from === 0);
+    return all.slice(first).flatMap((page) => page.prompts);
+  };
+  const save = (replaces: string | null, change: Partial<Prompt>) =>
+    screen.send({ type: 'admin-save', token, id: 'save-1', replaces, change });
   return { ...screen, token, prompts, save };
 }
 
@@ -32,7 +39,7 @@ describe('getting in', () => {
     for (const token of ['', 'made-up']) {
       await screen.send({ type: 'admin-prompts', token });
       expect(screen.last('refused')?.reason).toBe('admin-expired');
-      await screen.send({ type: 'admin-save', token, replaces: null, prompt: NEW });
+      await screen.send({ type: 'admin-save', token, id: '1', replaces: null, change: NEW });
       expect(screen.last('refused')?.reason).toBe('admin-expired');
     }
     expect(screen.last('prompts')).toBeUndefined();
@@ -44,6 +51,22 @@ describe('getting in', () => {
     backend.clock.now += 13 * 60 * 60 * 1000;
     await admin.send({ type: 'admin-prompts', token: admin.token });
     expect(admin.last('refused')?.reason).toBe('admin-expired');
+  });
+
+  test('changing or removing the password ends every login', async () => {
+    const { token } = await logIn();
+    for (const passwordHash of [hashPassword('another'), '']) {
+      const { store } = backend;
+      const admin = createAdmin({
+        store,
+        now: () => backend.clock.now,
+        newId: () => 'x',
+        passwordHash,
+      });
+      await expect(admin({ type: 'admin-prompts', token }, 'here')).rejects.toMatchObject({
+        reason: 'admin-expired',
+      });
+    }
   });
 
   test('guessing is cut off, even with many guesses at once, and even if one is right', async () => {
@@ -79,6 +102,29 @@ describe('changing prompts', () => {
     await admin.save('Edited', { ...final, enabled: false });
     expect((await backend.store.loadPrompts()).final).not.toContain('Edited');
     expect(admin.prompts()).toContainEqual({ ...final, enabled: false });
+
+    await admin.save('Edited', { enabled: true });
+    expect((await backend.store.loadPrompts()).final).toContain('Edited');
+  });
+
+  test('a change of wording does not switch a prompt back on', async () => {
+    const [a, b] = [await logIn(), await logIn()];
+    await a.save(null, NEW);
+    await a.save(NEW.text, { enabled: false });
+    await b.save(NEW.text, { text: 'Better words' });
+    expect(b.prompts()).toContainEqual({ ...NEW, text: 'Better words', enabled: false });
+    expect(b.last('prompts')?.saved).toBe('save-1');
+  });
+
+  test('the longest possible list fits in what API Gateway will send', async () => {
+    const wide = (i: number) => `${i}`.padEnd(RULES.maxPromptLength, '語');
+    const normal = Array.from({ length: RULES.maxPrompts - 1 }, (_, i) => wide(i));
+    await backend.overwritePrompts({ normal, final: [wide(999)] });
+    const admin = await logIn();
+    expect(admin.prompts()).toHaveLength(RULES.maxPrompts);
+    for (const message of admin.inbox) {
+      expect(Buffer.byteLength(JSON.stringify(message))).toBeLessThan(128 * 1024);
+    }
   });
 
   test('two people saving at the same moment both succeed', async () => {

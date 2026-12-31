@@ -31,6 +31,13 @@ describe('saving a prompt', () => {
     expect(packOf(next).normal).not.toContain('Prompt 3');
   });
 
+  test('changes only what it is asked to', () => {
+    const off = savePrompt(BOOK, 'Prompt 3', { enabled: false });
+    expect(savePrompt(off, 'Prompt 3', { text: 'Better' })[3]).toEqual(
+      prompt('Better', { enabled: false }),
+    );
+  });
+
   test.each([
     ['empty', null, prompt('   '), 'prompt-invalid'],
     ['too long', null, prompt('x'.repeat(RULES.maxPromptLength + 1)), 'prompt-invalid'],

@@ -56,7 +56,6 @@ jobs:
       ref: ${{ needs.plan.outputs.release }}
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
 
   rollback:
     needs: [plan, release]
@@ -73,7 +72,6 @@ jobs:
       ref: ${{ needs.plan.outputs.last-good }}
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
 
   record:
     needs: [plan, release, rollback]

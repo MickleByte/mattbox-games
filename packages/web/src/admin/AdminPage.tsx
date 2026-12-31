@@ -19,12 +19,12 @@ function matches({ text, kind, enabled }: Prompt, filter: Filter, search: string
 }
 
 export function AdminPage() {
-  const { online, prompts, problem, saves, logIn, save } = useAdmin();
+  const { online, prompts, problem, saved, logIn, save } = useAdmin();
   return (
     <main className="admin">
       <h1>Mattbox prompts</h1>
       {prompts ? (
-        <PromptList key="list" prompts={prompts} saves={saves} onSave={save} />
+        <PromptList key="list" prompts={prompts} saved={saved} onSave={save} />
       ) : (
         <LogIn onLogIn={logIn} />
       )}
@@ -69,28 +69,31 @@ function LogIn({ onLogIn }: { onLogIn: (password: string) => void }) {
 
 type ListProps = {
   prompts: Prompt[];
-  /** Rises each time the backend sends the list, which is how we know that a save worked. */
-  saves: number;
-  onSave: (replaces: string | null, prompt: Prompt) => void;
+  /** The IDs of the saves that have worked. */
+  saved: string[];
+  /** Returns the ID of the save. */
+  onSave: (replaces: string | null, change: Partial<Prompt>) => string;
 };
 
-function PromptList({ prompts, saves, onSave }: ListProps) {
+function PromptList({ prompts, saved, onSave }: ListProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [editing, setEditing] = useState<{ text: string; saves: number } | null>(null);
+  const [editing, setEditing] = useState<{ text: string; id: string } | null>(null);
+  const [adding, setAdding] = useState<string[]>([]);
   const shown = prompts.filter((prompt) => matches(prompt, filter, search));
-  // Editing stays open until the backend has accepted the change.
-  const editingText = editing?.saves === saves ? editing.text : null;
+  // Forms keep what was typed until the backend has accepted that very change.
+  const editingText = editing && !saved.includes(editing.id) ? editing.text : null;
+  const added = adding.filter((id) => saved.includes(id)).length;
 
   return (
     <>
       <section className="admin-card">
         <h2>Add a prompt</h2>
         <PromptForm
-          key={saves}
+          key={added}
           start={EMPTY}
           button="Add prompt"
-          onSave={(prompt) => onSave(null, prompt)}
+          onSave={(prompt) => setAdding([...adding, onSave(null, prompt)])}
         />
       </section>
       <section className="admin-tools">
@@ -123,7 +126,7 @@ function PromptList({ prompts, saves, onSave }: ListProps) {
               <PromptForm
                 start={prompt}
                 button="Save"
-                onSave={(next) => onSave(prompt.text, next)}
+                onSave={(next) => setEditing({ text: prompt.text, id: onSave(prompt.text, next) })}
                 onCancel={() => setEditing(null)}
               />
             ) : (
@@ -136,14 +139,14 @@ function PromptList({ prompts, saves, onSave }: ListProps) {
                 <button
                   type="button"
                   aria-label={`Edit “${prompt.text}”`}
-                  onClick={() => setEditing({ text: prompt.text, saves })}
+                  onClick={() => setEditing({ text: prompt.text, id: '' })}
                 >
                   Edit
                 </button>
                 <button
                   type="button"
                   aria-label={`Switch ${prompt.enabled ? 'off' : 'on'} “${prompt.text}”`}
-                  onClick={() => onSave(prompt.text, { ...prompt, enabled: !prompt.enabled })}
+                  onClick={() => onSave(prompt.text, { enabled: !prompt.enabled })}
                 >
                   {prompt.enabled ? 'Switch off' : 'Switch on'}
                 </button>

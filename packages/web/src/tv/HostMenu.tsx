@@ -112,7 +112,8 @@ export function HostMenu({ view, send }: Props) {
                   />
                 </label>
               </div>
-              {players.length > 0 && (
+              {phase.name === 'winner' && <p>To remove someone, go back to the lobby first.</p>}
+              {phase.name !== 'winner' && players.length > 0 && (
                 <ul>
                   {players.map((player) => (
                     <li key={player.id}>
