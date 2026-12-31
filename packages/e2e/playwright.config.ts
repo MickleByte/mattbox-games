@@ -1,12 +1,16 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
-/** Leave BASE_URL unset or empty to start and test the local stack, or point it at a deployed one. */
-const deployedUrl = process.env.BASE_URL || undefined;
+/**
+ * Leave BASE_URL unset or empty to start and test the local stack, or point it at one that is
+ * already running, here or on AWS.
+ */
+const runningUrl = process.env.BASE_URL || undefined;
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const server = {
   cwd: root,
-  reuseExistingServer: !process.env.CI,
+  // Whatever already uses the ports could be another copy of this code.
+  reuseExistingServer: false,
   // Vite only removes its lock file if it is asked to stop. Otherwise the next run can trip over it.
   gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 } as const,
 };
@@ -21,14 +25,14 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: deployedUrl ?? 'http://localhost:5173',
+    baseURL: runningUrl ?? 'http://localhost:5173',
     trace: 'on-first-retry',
   },
   projects: [
     { name: 'smoke', testDir: 'smoke' },
     { name: 'e2e', testDir: 'tests' },
   ],
-  ...(deployedUrl
+  ...(runningUrl
     ? {}
     : {
         webServer: [

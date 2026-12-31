@@ -6,7 +6,7 @@ import dynalite from 'dynalite';
 /** Whoever runs this may have settings for a real AWS account. None of them make sense here. */
 function forgetAwsSettings() {
   for (const name of Object.keys(process.env)) {
-    if (name.startsWith('AWS_')) delete process.env[name];
+    if (/^aws_/i.test(name)) delete process.env[name];
   }
   process.env.AWS_CONFIG_FILE = devNull;
   process.env.AWS_SHARED_CREDENTIALS_FILE = devNull;

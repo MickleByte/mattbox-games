@@ -156,7 +156,9 @@ test('a connection that closes during a message is only forgotten once that is d
   other.stop();
 });
 
-test('the local server never uses the AWS settings of whoever runs it', async () => {
+test('the local server never uses the AWS settings of whoever runs it', async ({
+  onTestFinished,
+}) => {
   const server = spawn(process.execPath, ['--import', 'tsx', 'local/server.ts'], {
     cwd: new URL('..', import.meta.url),
     env: {
@@ -170,23 +172,27 @@ test('the local server never uses the AWS settings of whoever runs it', async ()
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  try {
-    const stopped = once(server, 'exit').then(([code]) => {
-      throw new Error(`The server stopped with ${code}`);
-    });
-    const [output] = await Promise.race([once(server.stdout, 'data'), stopped]);
-    const url = String(output).match(/ws:\S+/)?.[0] ?? '';
-    const socket = new WebSocket(url);
-    await once(socket, 'open');
-    socket.send('{"type":"ping","id":"1"}');
-    const [reply] = await once(socket, 'message');
-    expect(JSON.parse(String(reply))).toEqual({ type: 'pong', id: '1' });
-    socket.close();
-    stopped.catch(() => {});
-  } finally {
-    server.kill();
-  }
+  // Runs even if the test is stopped for taking too long.
+  onTestFinished(() => void server.kill());
+  const stopped = once(server, 'exit').then(([code]) => {
+    throw new Error(`The server stopped with ${code}`);
+  });
+  const [output] = await Promise.race([once(server.stdout, 'data'), stopped]);
+  const url = String(output).match(/ws:\S+/)?.[0] ?? '';
+  const socket = new WebSocket(url);
+  await once(socket, 'open');
+  socket.send('{"type":"ping","id":"1"}');
+  const [reply] = await once(socket, 'message');
+  expect(JSON.parse(String(reply))).toEqual({ type: 'pong', id: '1' });
+  socket.close();
 }, 20_000);
+
+test('AWS settings are forgotten however they are written, since Windows ignores case', async () => {
+  process.env.aws_use_fips_endpoint = 'true';
+  const { stop } = await startDatabase('other');
+  stop();
+  expect(process.env.aws_use_fips_endpoint).toBeUndefined();
+});
 
 test('only this computer can reach the gateway', () => {
   expect(['127.0.0.1', '::1']).toContain(gateway.address);
