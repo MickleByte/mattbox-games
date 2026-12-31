@@ -80,6 +80,13 @@
   flex: 1;
 }
 
+.admin-editing {
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+  border: 3px solid var(--gold);
+}
+
 .admin-list {
   margin: 10px 0 0;
   padding: 0;

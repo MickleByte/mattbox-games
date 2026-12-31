@@ -11,6 +11,8 @@ type State = {
   online: boolean;
   /** Waiting for an answer. One thing at a time, so that answers cannot cross. */
   busy: boolean;
+  /** The login has run out. What is on screen stays, so that nothing half-typed is lost. */
+  expired: boolean;
   prompts: Prompt[] | null;
   problem: string | null;
   saved: string[];
@@ -21,6 +23,7 @@ export function useAdmin() {
   const [state, setState] = useState<State>({
     online: false,
     busy: false,
+    expired: false,
     prompts: null,
     problem: null,
     saved: [],
@@ -77,8 +80,10 @@ export function useAdmin() {
     };
 
     const receive = (message: ServerMessage) => {
-      if (message.type === 'admin') sessionStorage.setItem(TOKEN_KEY, message.token);
-      else if (message.type === 'prompts') {
+      if (message.type === 'admin') {
+        sessionStorage.setItem(TOKEN_KEY, message.token);
+        update({ expired: false });
+      } else if (message.type === 'prompts') {
         const { version, from, total, saved } = message;
         // True whichever list this is, so it must not wait for the rest of it.
         if (saved && from === 0 && !stopped) {
@@ -98,7 +103,7 @@ export function useAdmin() {
         answered();
         if (message.reason === 'admin-expired') {
           sessionStorage.removeItem(TOKEN_KEY);
-          update({ prompts: null });
+          update({ expired: true });
         }
         update({ problem: message.message });
       }
