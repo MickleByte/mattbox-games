@@ -14,7 +14,7 @@ If a deploy or its tests fail:
 
 1. The last version that passed is deployed and tested again.
 2. An issue labelled `prod-broken` is opened.
-3. Every open PR fails its `prod-healthy` check until that issue is closed, except PRs labelled `fixes-prod`.
+3. Every open PR fails its `prod-healthy` check until that issue is closed, except PRs labelled `fixes-prod`. Add the label before you push, or run CI again afterwards, because a label alone does not update the check.
 
 Merges wait from one merge until its deploy has ended, so each one is deployed and tested by itself. If one slips in while a version is being redeployed by hand, it is deployed after that.
 
