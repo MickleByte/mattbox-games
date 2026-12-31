@@ -26,7 +26,7 @@ A new push clears them all, because checks belong to one commit.
 
 ## When review goes wrong
 
-- **No usable verdict** (an outage or a spending limit): the check fails. A job looks for such PRs into `main` every 15 minutes or so, and runs up to two of the reviews again. After 12 attempts the PR is labelled `needs-human`. It is never skipped. Cancel a review by hand to stop it from being retried.
+- **No usable verdict** (an outage or a spending limit): the check fails. A job looks for such PRs every 15 minutes or so, and runs up to two of the reviews again. After 12 attempts the PR is labelled `needs-human`. It is never skipped. Cancel a review by hand to stop it from being retried.
 - **A PR that adds or changes the retry itself:** scheduled workflows run from `main`, so re-run the Review workflow by hand.
 - **Three failed rounds in a row**, on one commit or several: the PR is labelled `needs-human` and the author stops.
 - **PRs from forks** are never reviewed, so they cannot merge automatically.
