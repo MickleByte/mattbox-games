@@ -2,12 +2,14 @@
 
 A PR merges when these checks pass on its latest commit.
 
-| Check           | Set by           | Means                                                                           |
-| --------------- | ---------------- | ------------------------------------------------------------------------------- |
-| `unit`          | `ci.yml`         | Lint, types, unit tests and build pass                                          |
-| `e2e-local`     | `ci.yml`         | Browser tests pass against the local stack                                      |
-| `review-openai` | `review.yml`     | The OpenAI reviewer found nothing blocking                                      |
-| `author-agrees` | The author agent | Every review comment is fixed or answered, and the author stands by this commit |
+| Check            | Set by           | Means                                                                           |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------- |
+| `unit`           | `ci.yml`         | Lint, types, unit tests and build pass                                          |
+| `e2e-local`      | `ci.yml`         | Browser tests pass against the local stack                                      |
+| `review-openai`  | `review.yml`     | The OpenAI reviewer found nothing blocking                                      |
+| `preview / test` | `preview.yml`    | Smoke and E2E tests pass on the PR's own AWS stack                              |
+| `prod-healthy`   | `prod-gate.yml`  | Prod is not broken or in the middle of a deploy. See [deploys.md](deploys.md)   |
+| `author-agrees`  | The author agent | Every review comment is fixed or answered, and the author stands by this commit |
 
 A new push clears them all, because checks belong to one commit.
 
@@ -22,7 +24,7 @@ A new push clears them all, because checks belong to one commit.
      -f state=success -f context=author-agrees -f description="All review comments handled"
    ```
 
-4. Turn on auto-merge for the PR, as a user or app rather than with the workflow token. Merges made with the workflow token do not start the prod deploy.
+4. Turn on auto-merge for the PR, as a user or app rather than with the workflow token. Merges made with the workflow token do not start the prod deploy, which then waits for the next half-hourly check.
 
 ## What blocks a merge
 
@@ -41,7 +43,7 @@ In Settings > Branches, add a classic rule for `main`:
 
 - Require a pull request before merging, with 0 required approvals. Agents act as the repo owner, who cannot approve their own PR.
 - Require status checks to pass, and require branches to be up to date.
-- Required checks: `unit`, `e2e-local`, `review-openai`, `author-agrees`.
+- Required checks: `unit`, `e2e-local`, `preview / test`, `prod-healthy`, `review-openai`, `author-agrees`.
 - Do not allow bypassing the above settings.
 - Leave force pushes and deletions off.
 

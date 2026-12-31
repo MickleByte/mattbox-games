@@ -5,6 +5,7 @@ import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, expect, test } from 'vitest';
 import { MattboxStack } from './MattboxStack';
+import { previewLimits } from './preview';
 
 /** Everything the stack may contain. None of these has a standing charge as configured here. */
 const FREE_WHEN_IDLE = new Set([
@@ -31,12 +32,18 @@ const FREE_WHEN_IDLE = new Set([
 ]);
 
 let template: Template;
+let prod: Template;
+let webDist: string;
 
 beforeAll(() => {
-  const webDist = mkdtempSync(join(tmpdir(), 'mattbox-web-'));
+  webDist = mkdtempSync(join(tmpdir(), 'mattbox-web-'));
   writeFileSync(join(webDist, 'index.html'), '<!doctype html>');
   const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
-  template = Template.fromStack(new MattboxStack(app, 'mattbox-pr-1', { webDist }));
+  template = Template.fromStack(
+    new MattboxStack(app, 'mattbox-pr-1', { webDist, ...previewLimits() }),
+  );
+  const prodApp = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
+  prod = Template.fromStack(new MattboxStack(prodApp, 'mattbox-prod', { webDist, isProd: true }));
 }, 60_000);
 
 const resources = () => Object.entries(template.toJSON().Resources as Record<string, Resource>);
@@ -80,6 +87,14 @@ test('leaves nothing behind when it is destroyed', () => {
   for (const [, { Properties }] of logGroups) expect(Properties?.RetentionInDays).toBe(3);
 });
 
+test('keeps the database when prod is deleted by mistake', () => {
+  prod.hasResource('AWS::DynamoDB::GlobalTable', {
+    DeletionPolicy: 'Retain',
+    UpdateReplacePolicy: 'Retain',
+    Properties: { Replicas: [Match.objectLike({ DeletionProtectionEnabled: true })] },
+  });
+});
+
 test('limits how fast the backend can be called', () => {
   template.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
     DefaultRouteSettings: { ThrottlingRateLimit: 100, ThrottlingBurstLimit: 200 },
@@ -118,4 +133,31 @@ test('lets each function do only what it needs with the table', () => {
   expect(allowed).toHaveLength(2);
   expect(allowed).toContainEqual({ actions: verbs('Get', 'Put', 'Update', 'Delete') });
   expect(allowed).toContainEqual({ actions: verbs('Get', 'Put'), Condition: onlyPrompts });
+});
+
+test('a PR stack stays within what the preview role allows', () => {
+  for (const [, { Type, Properties }] of resources()) {
+    if (Type === 'AWS::IAM::Role') {
+      expect(JSON.stringify(Properties?.PermissionsBoundary)).toContain('mattbox-preview-limit');
+    }
+    if (Type === 'AWS::Lambda::LayerVersion') {
+      expect(Properties?.LayerName).toBe('mattbox-pr-1-aws-cli');
+    }
+  }
+  template.hasResourceProperties('AWS::ApiGatewayV2::Stage', { StageName: 'preview' });
+  // CDK's own bucket and roles are for prod.
+  expect(JSON.stringify(template.toJSON())).not.toContain('cdk-hnb659fds');
+});
+
+test('prod bars the preview role from its API and its distribution', () => {
+  const [api = ''] = Object.keys(prod.findResources('AWS::ApiGatewayV2::Api'));
+  const [distribution = ''] = Object.keys(prod.findResources('AWS::CloudFront::Distribution'));
+  const [bar] = Object.values(prod.findResources('AWS::IAM::RolePolicy'));
+  expect(bar?.Properties.RoleName).toBe('mattbox-preview-cfn');
+  const [statement] = bar?.Properties.PolicyDocument.Statement ?? [];
+  expect(statement).toMatchObject({ Effect: 'Deny', Action: ['apigateway:*', 'cloudfront:*'] });
+  const barred = JSON.stringify(statement.Resource);
+  expect(barred.split(`"${api}"`)).toHaveLength(4);
+  expect(barred.split(`"${distribution}"`)).toHaveLength(2);
+  template.resourceCountIs('AWS::IAM::RolePolicy', 0);
 });

@@ -1,0 +1,118 @@
+name: Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  preview:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-and-test.yml
+    with:
+      stage: pr-${{ github.event.pull_request.number }}
+      environment: preview
+      ref: ${{ github.sha }}
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_PREVIEW_ROLE_ARN }}
+
+  # Every hour, in case the teardown of a closed pull request was missed.
+  find-closed:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: preview
+    permissions:
+      id-token: write
+      pull-requests: read
+    outputs:
+      numbers: ${{ steps.find.outputs.numbers }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_PREVIEW_ROLE_ARN }}
+          aws-region: eu-west-2
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          numbers=
+          stacks=$(aws cloudformation describe-stacks --output text \
+            --query "Stacks[?starts_with(StackName, 'mattbox-pr-')].[StackName]")
+          for stack in $stacks; do
+            number=${stack#mattbox-pr-}
+            # Not the ones that closed just now. Their last deploy may still be running, and this
+            # would take the place of a newer one waiting behind it.
+            if ! missed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
+              --jq '.closed_at != null and (.closed_at | fromdate) < now - 7200'); then
+              echo "::warning::Left $stack alone, because its pull request could not be read"
+            elif [ "$missed" = true ]; then
+              numbers="$numbers $number"
+            fi
+          done
+          echo "numbers=$(jq -cn '$ARGS.positional' --args $numbers)" >> "$GITHUB_OUTPUT"
+
+  teardown:
+    needs: find-closed
+    # A closed pull request does not wait for a job to find it. It has to queue straight away, so
+    # that if it is reopened, the new deploy comes later and takes this one's place.
+    if: >-
+      !cancelled() && (
+        (github.event.action == 'closed' &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+        (needs.find-closed.result == 'success' && needs.find-closed.outputs.numbers != '[]')
+      )
+    strategy:
+      fail-fast: false
+      matrix:
+        number: ${{ fromJson(needs.find-closed.outputs.numbers || format('[{0}]', github.event.pull_request.number)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: preview
+    # The same group as the deploy, so that a pull request reopened now gets its stack back after.
+    concurrency:
+      group: stack-pr-${{ matrix.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+    env:
+      NUMBER: ${{ matrix.number }}
+    steps:
+      # It may have been reopened while this job waited.
+      - id: pr
+        run: echo "state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .state)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v7
+        if: steps.pr.outputs.state == 'closed'
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.pr.outputs.state == 'closed'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        if: steps.pr.outputs.state == 'closed'
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        if: steps.pr.outputs.state == 'closed'
+        with:
+          role-to-assume: ${{ secrets.AWS_PREVIEW_ROLE_ARN }}
+          aws-region: eu-west-2
+      # CDK reads the web build even when deleting, but does not mind it being empty.
+      - run: |
+          mkdir -p packages/web/dist
+          npm run destroy -w @mattbox/infra -- -c "stage=pr-$NUMBER"
+        if: steps.pr.outputs.state == 'closed'
