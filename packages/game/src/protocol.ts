@@ -21,7 +21,8 @@ export type ClientMessage =
   | { type: 'join'; token: string; code: string; name: string }
   | { type: 'rejoin'; code: string; token: string }
   | { type: 'choose-game'; game: GameId }
-  | { type: 'start' }
+  /** With the game that the TV is showing. One from before there was a choice does not say. */
+  | { type: 'start'; game?: GameId }
   | { type: 'play-again' }
   | { type: 'skip'; step: number }
   | { type: 'end-game' }
