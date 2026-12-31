@@ -36,6 +36,9 @@ export type Phase =
 
 export type PhaseNamed<N extends Phase['name']> = Extract<Phase, { name: N }>;
 
-/** How long after its deadline a phase ends. Those that wait for nobody end at once. */
-export const settleMsFor = ({ name }: { name: Phase['name'] }): number =>
-  /answering|voting/.test(name) ? RULES.settleMs : 0;
+/**
+ * When the show can move on. An answer counts if it arrives by the deadline and is saved by now.
+ * There has to be an end to that wait: once the next thing is on the TV, nothing may change it.
+ */
+export const movesOnAt = (name: Phase['name'], deadline: number): number =>
+  /answering|voting/.test(name) ? deadline + RULES.settleMs : deadline;

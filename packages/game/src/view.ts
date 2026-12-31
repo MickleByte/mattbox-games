@@ -1,5 +1,6 @@
 import type { Side } from './matchup';
 import { sideOf } from './matchup';
+import { movesOnAt } from './phase';
 import { activePlayers, type Member, type Room } from './room';
 import { RULES } from './rules';
 import { isPlayed, matchupAt, waitingFor } from './show';
@@ -22,8 +23,13 @@ export type RevealedAnswer = {
   sweep: boolean;
 };
 
-/** Time left on the clock, in milliseconds. Sent as a length because screens' own clocks differ. */
-type Clock = { remainingMs: number };
+/** Times are sent as lengths, in milliseconds, because screens' own clocks differ. */
+type Clock = {
+  /** Until the clock on screen reaches zero. */
+  remainingMs: number;
+  /** Until the show can move on. */
+  movesOnInMs: number;
+};
 
 type Matchup = { round: number; number: number; of: number; prompt: string };
 
@@ -91,6 +97,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
   const { phase } = room;
   const clock = (deadline: number): Clock => ({
     remainingMs: Math.max(0, deadline - now - RULES.graceMs),
+    movesOnInMs: Math.max(0, movesOnAt(phase.name, deadline) - now),
   });
   const finalPrompt = room.deck?.final ?? '';
 
