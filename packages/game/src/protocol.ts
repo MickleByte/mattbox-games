@@ -9,7 +9,8 @@ import type { RoomView } from './view';
  * showing, so that a message about an earlier phase does no harm.
  */
 export type ClientMessage =
-  | { type: 'ping'; id: string }
+  /** `isSeated` is whether this screen thinks it has a seat. The backend tells it if it is wrong. */
+  | { type: 'ping'; id: string; isSeated: boolean }
   /**
    * The screen makes up the token for its own seat. If the answer gets lost, it asks again with the
    * same token and gets the same seat.
@@ -42,8 +43,7 @@ export type ServerMessage =
   | { type: 'seated'; code: string; token: string; role: Member['role'] }
   /** `version` rises with every change, so a late, older view can be ignored. */
   | { type: 'view'; version: number; view: RoomView }
-  /** `token` is the one in the request, so that a late answer to an earlier request can be ignored. */
-  | { type: 'refused'; reason: RefusalReason; message: string; token?: string }
+  | { type: 'refused'; reason: RefusalReason; message: string }
   /** Private: proves who this is on every later request from the admin panel. */
   | { type: 'admin'; token: string }
   | { type: 'prompts'; prompts: Prompt[] }
