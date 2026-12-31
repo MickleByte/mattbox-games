@@ -4,9 +4,9 @@ name: Prod gate
 # it only ever runs code from main: these events take the workflow from there, not from the PR. So
 # would pull_request_target, but GitHub blocks that one in public repositories.
 on:
-  # A PR was opened or got a new commit, or its CI was run again.
+  # A PR was opened, got a new commit, or gained or lost a label.
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Labels]
     types: [requested, completed]
   issues:
     types: [closed, reopened, labeled, unlabeled]

@@ -101,7 +101,8 @@ role mattbox-preview-cfn '{"Version":"2012-10-17","Statement":[{"Effect":"Allow"
 {"Version":"2012-10-17","Statement":[
 {"Effect":"Allow","Action":["dynamodb:*","lambda:*","logs:*","s3:*"],"Resource":["arn:aws:dynamodb:eu-west-2:$ACCOUNT:table/mattbox-pr-*","arn:aws:dynamodb::$ACCOUNT:global-table/mattbox-pr-*","arn:aws:lambda:eu-west-2:$ACCOUNT:function:mattbox-pr-*","arn:aws:lambda:eu-west-2:$ACCOUNT:layer:mattbox-pr-*","arn:aws:logs:eu-west-2:$ACCOUNT:log-group:mattbox-pr-*","arn:aws:s3:::mattbox-pr-*"]},
 {"Effect":"Allow","Action":"s3:GetObject*","Resource":"arn:aws:s3:::$ASSETS/*"},
-{"Effect":"Allow","Action":["application-autoscaling:DeleteS*","application-autoscaling:DeregisterScalableTarget","application-autoscaling:Describe*","logs:DescribeLogGroups","logs:DescribeIndexPolicies","logs:DescribeResourcePolicies"],"Resource":"*"},
+{"Effect":"Allow","Action":["application-autoscaling:DeleteS*","application-autoscaling:DeregisterScalableTarget"],"Resource":"arn:aws:application-autoscaling:eu-west-2:$ACCOUNT:scalable-target/*","Condition":{"StringEquals":{"application-autoscaling:service-namespace":"dynamodb"}}},
+{"Effect":"Allow","Action":["application-autoscaling:Describe*","logs:DescribeLogGroups","logs:DescribeIndexPolicies","logs:DescribeResourcePolicies"],"Resource":"*"},
 {"Effect":"Allow","Action":["iam:CreateRole","iam:PutRolePolicy","iam:AttachRolePolicy","iam:PutRolePermissionsBoundary"],"Resource":"arn:aws:iam::$ACCOUNT:role/mattbox-pr-*","Condition":{"StringEquals":{"iam:PermissionsBoundary":"$BOUNDARY"}}},
 {"Effect":"Allow","Action":["iam:GetRole*","iam:ListRole*","iam:ListAttachedRolePolicies","iam:DeleteRole","iam:DeleteRolePolicy","iam:DetachRolePolicy","iam:TagRole","iam:UntagRole","iam:UpdateRole","iam:UpdateRoleDescription","iam:UpdateAssumeRolePolicy"],"Resource":"arn:aws:iam::$ACCOUNT:role/mattbox-pr-*"},
 {"Effect":"Allow","Action":"iam:PassRole","Resource":"arn:aws:iam::$ACCOUNT:role/mattbox-pr-*","Condition":{"StringEquals":{"iam:PassedToService":"lambda.amazonaws.com"}}},
@@ -131,7 +132,7 @@ EOF
 - `mattbox-preview-cfn` builds those stacks. Everything it can name has to start with `mattbox-pr-`. AWS picks random names for the WebSocket API and the CloudFront distribution, so there it may use anything that is not tagged as prod's. Each prod deploy also bans it from prod's own two by name.
 - `mattbox-preview-limit` caps every role inside a PR stack. Without it, a PR could give itself a role that can do more.
 - CloudFront's origin access controls and header policies cannot be tagged. PR stacks may add and delete them, but not change them. AWS refuses to delete one that is in use, so prod's are safe.
-- The `application-autoscaling` permissions are only there because AWS insists on them to delete any table. Nothing here uses autoscaling, prod included.
+- The `application-autoscaling` permissions are only there because AWS insists on them to delete any table. They only cover tables, but cannot be limited to some of them. Nothing here uses autoscaling, prod included.
 - PR stacks upload to a bucket of their own. Files there are deleted after 30 days.
 
 ## 3. Add the repository secrets

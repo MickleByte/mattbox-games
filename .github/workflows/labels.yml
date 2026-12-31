@@ -1,0 +1,15 @@
+name: Labels
+
+# Does nothing by itself. When it runs, the prod gate does too, and that one looks at the labels.
+on:
+  pull_request:
+    types: [labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "The prod gate runs now"
