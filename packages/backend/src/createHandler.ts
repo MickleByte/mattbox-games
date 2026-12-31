@@ -39,7 +39,7 @@ export type Dependencies = {
 /** The parts of an API Gateway WebSocket event that we use. */
 export type SocketEvent = {
   requestContext: Connection & { eventType: 'CONNECT' | 'DISCONNECT' | 'MESSAGE' };
-  body?: string;
+  body?: string | undefined;
 };
 
 const MAX_ATTEMPTS = 25;
