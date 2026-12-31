@@ -11,7 +11,7 @@ export const RULES = {
   scoreboardSeconds: 9,
   /**
    * Clocks on screen reach zero this long before time is really up, so that last-gasp answers count.
-   * It has to cover the trip to the phone as well as the trip back.
+   * Phones allow for the delay they have measured, so this only has to cover a sudden slowdown.
    */
   graceMs: 2000,
   /**

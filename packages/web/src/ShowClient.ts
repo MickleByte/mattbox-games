@@ -61,6 +61,10 @@ export class ShowClient {
   private entry: Entry | null = seats.entry();
   private askTimer: ReturnType<typeof setTimeout> | undefined;
   private pingId = '';
+  private pingedAt = 0;
+  private askedAt = 0;
+  /** How long the last message took to get there and be answered. */
+  private roundTripMs = 0;
   private version = 0;
   private failures = 0;
   private attempt = 0;
@@ -143,6 +147,7 @@ export class ShowClient {
     if (entry) this.post(entry);
     else if (seat && !isSeated) this.post({ type: 'rejoin', code: seat.code, token: seat.token });
     else return;
+    this.askedAt = performance.now();
     this.askTimer = setTimeout(() => {
       // No answer yet. A ping finds out whether the connection is any good.
       if (this.socket?.readyState === WebSocket.OPEN) this.checkAlive();
@@ -241,6 +246,7 @@ export class ShowClient {
       return;
     }
     this.pingId = String(Number(this.pingId) + 1);
+    this.pingedAt = performance.now();
     this.post({ type: 'ping', id: this.pingId, isSeated: this.isSeated });
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
@@ -253,11 +259,14 @@ export class ShowClient {
     switch (message.type) {
       case 'pong':
         // A late answer to an earlier ping says nothing about how things are now.
-        if (message.id === this.pingId) clearTimeout(this.pongTimer);
+        if (message.id !== this.pingId) return;
+        clearTimeout(this.pongTimer);
+        this.roundTripMs = performance.now() - this.pingedAt;
         return;
       case 'seated': {
         const { code, token, role } = message;
         clearTimeout(this.askTimer);
+        this.roundTripMs = performance.now() - this.askedAt;
         this.isSeated = true;
         this.update({ isUpToDate: this.hasView });
         this.setEntry(null);
@@ -311,7 +320,8 @@ export class ShowClient {
       if (this.isSeated) seats.save(this.seat);
     }
     const remainingMs = 'remainingMs' in view.phase ? view.phase.remainingMs : null;
-    const endsAt = performance.now() + (remainingMs ?? 0);
+    // The view was a while on its way here, and an answer will be a while on its way back.
+    const endsAt = performance.now() + (remainingMs ?? 0) - this.roundTripMs;
     this.hasView = true;
     this.update({ view, endsAt, isUpToDate: this.isSeated });
 

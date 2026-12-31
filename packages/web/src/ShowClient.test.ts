@@ -493,3 +493,21 @@ test('taking an old seat before the connection opens asks for it once', async ()
   first.open();
   expect(first.sent).toEqual([{ type: 'rejoin', code: 'KVTR', token: 'secret' }]);
 });
+
+test('the clock allows for a slow connection, there and back', async () => {
+  seats.save(seat);
+  const { client, first } = await start();
+  await vi.advanceTimersByTimeAsync(3_000);
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 1, view: { ...view('Jo'), phase: timed } });
+  const { remainingMs } = timed;
+  expect(client.getState().endsAt - performance.now()).toBeCloseTo(remainingMs - 3_000);
+
+  // The connection gets better, and the next ping notices.
+  while (first.sent.at(-1)?.type !== 'ping') await vi.advanceTimersByTimeAsync(10);
+  const ping = first.sent.at(-1);
+  await vi.advanceTimersByTimeAsync(200);
+  first.receive({ type: 'pong', id: ping?.id ?? '' });
+  first.receive({ type: 'view', version: 2, view: { ...view('Jo'), phase: timed } });
+  expect(client.getState().endsAt - performance.now()).toBeCloseTo(remainingMs - 200, -2);
+});
