@@ -1,5 +1,5 @@
 import { added, type Chain, chainAt, choicesIn, starterOf, taskFor, turnsIn } from './chain';
-import { activePlayers, type Room } from './room';
+import type { Room } from './room';
 import { RULES } from './rules';
 import type { BoardLink, ClocksView, PhaseView } from './view';
 
@@ -8,7 +8,6 @@ export function sketchView(
   room: Room,
   me: string | null,
   { clock, revealClock }: ClocksView,
-  waiting: string[],
 ): PhaseView {
   const { phase } = room;
   switch (phase.name) {
@@ -16,11 +15,10 @@ export function sketchView(
     case 'captioning': {
       const { chains, turn } = phase;
       const task = me === null ? null : taskFor(chains, turn, me);
-      const needed = activePlayers(room).filter(({ id }) => taskFor(chains, turn, id)).length;
       const place = {
         turn: turn + 1,
         of: turnsIn(chains),
-        finished: { in: needed - waiting.length, needed },
+        finished: { in: chains.filter(({ links }) => links[turn]).length, of: chains.length },
         ...clock,
       };
       const { line, sketch } = task?.from ?? {};
