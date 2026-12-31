@@ -1,5 +1,4 @@
-import { type Chain, taskFor, turnsIn } from './chain';
-import { finishedIn } from './progress';
+import { taskFor, turnsIn } from './chain';
 import { activePlayers, type Room } from './room';
 import type { ClocksView, PhaseView } from './view';
 
@@ -16,10 +15,11 @@ export function sketchView(
     case 'captioning': {
       const { chains, turn } = phase;
       const task = me === null ? null : taskFor(chains, turn, me);
+      const needed = activePlayers(room).filter(({ id }) => taskFor(chains, turn, id)).length;
       const place = {
         turn: turn + 1,
         of: turnsIn(chains),
-        finished: sitsOut(room, chains, turn) ? null : finishedIn(room, waiting),
+        finished: { in: needed - waiting.length, needed },
         ...clock,
       };
       const { line, sketch } = task?.from ?? {};
@@ -32,7 +32,3 @@ export function sketchView(
       throw new Error(`Sketchy Lines has no ${phase.name}`);
   }
 }
-
-/** Whether anyone has nothing to work from this turn. */
-const sitsOut = (room: Room, chains: Chain[], turn: number) =>
-  activePlayers(room).some(({ id }) => !taskFor(chains, turn, id));
