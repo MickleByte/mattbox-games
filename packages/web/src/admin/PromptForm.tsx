@@ -42,6 +42,7 @@ export function PromptForm(props: Props) {
         value={text}
         disabled={isLocked}
         maxLength={maxLength}
+        placeholder={game === 'sketch' ? 'An octopus learning to juggle' : undefined}
         onChange={(event) => setText(event.target.value)}
         autoComplete="off"
         required
