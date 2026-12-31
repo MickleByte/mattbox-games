@@ -64,7 +64,7 @@ export async function startTestBackend() {
           },
           body: JSON.stringify({ token, ...message }),
         }),
-      sendRaw: (body: string) =>
+      sendRaw: (body: string | undefined) =>
         handler({ requestContext: { connectionId, connectedAt, eventType: 'MESSAGE' }, body }),
       /** Goes away without the backend being told. */
       vanish: () => inboxes.delete(connectionId),
