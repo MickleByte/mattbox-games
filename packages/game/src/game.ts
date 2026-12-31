@@ -1,0 +1,40 @@
+import { bagheads } from './bagheads';
+import type { PromptPack } from './deck';
+import type { Context } from './progress';
+import type { Room } from './room';
+import type { ClocksView, PhaseView } from './view';
+
+export type Answer = { step: number; prompt: number; text: string };
+export type Vote = { step: number; choice: number };
+
+/**
+ * The rules of one game. The show around it is the same for all of them: the lobby, the clock, the
+ * host's controls and the winner.
+ */
+export type Game = {
+  /** Deals the prompts and enters the first phase. */
+  start(room: Room, pack: PromptPack, context: Context): Room;
+  /** Leaves the current phase for the next one, whether or not everyone has finished. */
+  moveOn(room: Room, context: Context): Room;
+  /** The players this phase is held up by. */
+  waitingFor(room: Room): string[];
+  /**
+   * Whether who we are waiting for would give something away. Then nobody is told, and the phase
+   * always runs its full time.
+   */
+  hidesVotes(room: Room): boolean;
+  /** How long a result gets on screen, or null when there is none on it. */
+  revealMs(room: Room): number | null;
+  /** These return the same room if there is nothing to change. */
+  submitAnswer(room: Room, playerId: string, answer: Answer, context: Context): Room;
+  submitVote(room: Room, playerId: string, vote: Vote, context: Context): Room;
+  /** What one player may see, or the TV if `me` is null. */
+  view(room: Room, me: string | null, clocks: ClocksView): PhaseView;
+};
+
+const GAMES = { bagheads } satisfies Record<string, Game>;
+
+export type GameId = keyof typeof GAMES;
+
+/** Rooms from before there was a choice do not say which game they are. */
+export const gameOf = ({ game = 'bagheads' }: Room): Game => GAMES[game];

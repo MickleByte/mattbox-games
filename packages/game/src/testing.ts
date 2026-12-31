@@ -1,8 +1,9 @@
 import type { PromptPack } from './deck';
 import { movesOnAt, type Phase, type PhaseNamed } from './phase';
+import type { Context } from './progress';
 import type { RandomInt } from './random';
 import { addPlayer, createRoom, type Room } from './room';
-import { awaitsTv, type Context, markShown, startShow, timeUp } from './show';
+import { awaitsTv, markShown, startShow, timeUp } from './show';
 import { resolveTimers } from './timers';
 
 /** Repeatable "randomness", so a failing test fails the same way every time. */

@@ -1,5 +1,6 @@
 import { cleanText, INVISIBLE } from './cleanText';
 import type { Deck } from './deck';
+import type { GameId } from './game';
 import type { Phase } from './phase';
 import { Refusal } from './refusal';
 import { RULES } from './rules';
@@ -27,6 +28,8 @@ export type Player = Seat & {
 
 export type Room = {
   code: string;
+  /** Missing from rooms made before there was a choice, which are all Bagheads. */
+  game?: GameId;
   timers: Timers;
   host: Seat;
   players: Player[];
@@ -35,6 +38,7 @@ export type Room = {
   step: number;
   /** The step whose result the TV has finished revealing. Until then, phones are not told it. */
   shownStep?: number;
+  /** What Bagheads has dealt. Null in the lobby. */
   deck: Deck | null;
   usedPrompts: string[];
 };
@@ -44,7 +48,15 @@ export type Member = { role: 'host' } | { role: 'player'; id: string };
 export const activePlayers = (room: Room) => room.players.filter(({ gone }) => !gone);
 
 export function createRoom(room: Pick<Room, 'code' | 'timers' | 'host'>): Room {
-  return { ...room, players: [], phase: { name: 'lobby' }, step: 0, deck: null, usedPrompts: [] };
+  return {
+    ...room,
+    game: 'bagheads',
+    players: [],
+    phase: { name: 'lobby' },
+    step: 0,
+    deck: null,
+    usedPrompts: [],
+  };
 }
 
 export function memberByConnection(room: Room, connectionId: string): Member | null {

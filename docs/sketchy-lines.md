@@ -25,8 +25,8 @@ The cap matters: API Gateway closes a connection that sends a frame over 32 KB, 
 ## More than one game
 
 - `room.game` says which game it is. Rooms without it are Bagheads.
-- `show.ts` mixes the life of a show (start, skip, time up, remove, end) with the rules of Bagheads. The rules move behind a small interface: start, move on, who we are waiting for, view.
-- `movesOnAt` decides whether to wait for late answers by matching `answering|voting` in the phase's name. New phases would silently miss out, so each phase should say so itself.
+- `show.ts` runs a show, whichever game it is: start, skip, time up, remove, end. It asks the game in `game.ts` for everything else. A game is one object that says how to start and move on, who we are waiting for, how to take an answer or a vote, and what each screen may see. Bagheads is in `bagheads.ts`.
+- Every phase has to say in `phase.ts` whether players send things in it, because then the show waits for the last of them to be saved.
 - The TV and phones choose a scene by phase name already, so new scenes slot in.
 
 ## Messages
@@ -60,7 +60,7 @@ Drawing prompts get their own item, `PROMPTS` / `SKETCH`. The current version re
 - **One PR at a time.** Recent runs took about 4 minutes on a PR stack and 4 to 5 for prod. Stacked PRs still merge one by one, so small issues matter more than parallel ones.
 - **PR stacks** need no change, because there is nothing new for their role to create. An S3 bucket for images would have changed that.
 - **Rollback:** a room in the middle of the new game would break if prod rolled back. That is one party's game, not lost data. Everything else stored works with the version before.
-- **Automatic rollback is unproven** while [#5](https://github.com/MickleByte/mattbox-games/issues/5) is open. Prove it before splitting up `show.ts`, which is the riskiest change here.
+- **Automatic rollback is unproven** while [#5](https://github.com/MickleByte/mattbox-games/issues/5) is open, so take most care with changes that Bagheads shares.
 - **The reviewer reads `docs/scope.md`,** so a change to the rules goes there first, in its own PR or the same one.
 - **E2E time:** the test job may take 15 minutes. One three-player game with short timers, plus one test for refreshing mid-drawing, is enough. The eight-player game goes in the party test.
 - **What tests cannot tell us:** Playwright draws with a mouse in Chromium. Scrolling, back-swipes and stray palms on an iPhone need a real phone.
