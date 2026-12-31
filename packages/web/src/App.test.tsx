@@ -1,5 +1,5 @@
 import type { ClientMessage, PublicPlayer, RoomView } from '@mattbox/game';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { App } from './App';
 import type { ShowClient, ShowState } from './ShowClient';
@@ -28,7 +28,7 @@ const lobby = (you: RoomView['you'], players: PublicPlayer[]): RoomView => ({
 });
 
 function show(state: Partial<ShowState>) {
-  const full: ShowState = {
+  let full: ShowState = {
     connection: 'online',
     view: null,
     drawings: {},
@@ -38,9 +38,13 @@ function show(state: Partial<ShowState>) {
     problem: null,
     ...state,
   };
+  let tell = () => {};
   const send = vi.fn<(message: ClientMessage) => void>();
   const client = {
-    subscribe: () => () => {},
+    subscribe: (listener: () => void) => {
+      tell = listener;
+      return () => {};
+    },
     getState: () => full,
     isReturning: false,
     send,
@@ -48,7 +52,12 @@ function show(state: Partial<ShowState>) {
     takeSeat: vi.fn(),
   };
   render(<App client={client as unknown as ShowClient} />);
-  return { send, client };
+  const update = (change: Partial<ShowState>) =>
+    act(() => {
+      full = { ...full, ...change };
+      tell();
+    });
+  return { send, client, update };
 }
 
 test('joining sends the code and name', () => {
@@ -114,11 +123,23 @@ describe('choosing a game', () => {
 
   test('switches to the one that is picked', () => {
     window.history.replaceState(null, '', '/?try=sketch');
-    const { send } = show({ view: tv });
+    const { send, update } = show({ view: tv });
     fireEvent.click(screen.getByRole('button', { name: 'Change game' }));
     fireEvent.click(screen.getByRole('button', { name: 'Play this one' }));
-    expect(send.mock.calls).toEqual([[{ type: 'choose-game', game: 'sketch' }]]);
+    const choice = { type: 'choose-game', game: 'sketch' };
+    expect(send.mock.calls).toEqual([[choice]]);
+
+    // The old game cannot be started while the change is on its way.
+    expect(screen.queryByRole('button', { name: 'Start the show' })).toBeNull();
+    // A tap that got lost can be made again.
+    fireEvent.click(screen.getByRole('button', { name: 'One moment…' }));
+    expect(send.mock.calls).toEqual([[choice], [choice]]);
+
+    update({ view: { ...tv, game: 'sketch' } });
     expect(screen.getByRole('button', { name: 'Start the show' })).toBeDefined();
+    expect(screen.getByText('Sketchy Lines')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change game' }));
+    expect(screen.getByRole('button', { name: 'Play this one' })).toBeDefined();
   });
 
   test('can be backed out of', () => {
@@ -139,10 +160,10 @@ describe('choosing a game', () => {
     expect(start.disabled).toBe(true);
   });
 
-  test('a phone says which game is next, once it is not Bagheads', () => {
+  test('a phone says which game is next', () => {
     const phone = lobby({ role: 'player', id: 'Jo' }, threePlayers);
     show({ view: phone });
-    expect(screen.queryByText('Bagheads')).toBeNull();
+    expect(screen.getByText('Bagheads')).toBeDefined();
     cleanup();
     show({ view: { ...phone, game: 'sketch' } });
     expect(screen.getByText('Sketchy Lines')).toBeDefined();
