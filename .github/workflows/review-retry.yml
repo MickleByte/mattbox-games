@@ -8,8 +8,8 @@ on:
 permissions:
   actions: write
   contents: read
-  issues: write
-  pull-requests: read
+  # For the needs-human label.
+  pull-requests: write
 
 concurrency: review-retry
 
