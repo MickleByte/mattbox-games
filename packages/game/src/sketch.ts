@@ -22,7 +22,7 @@ export const sketch: Game = {
   submitVote: () => {
     throw new Refusal('too-late');
   },
-  view: (room, me, clocks) => sketchView(room, me, clocks, waitingFor(room)),
+  view: sketchView,
 };
 
 type Making = PhaseNamed<'sketching' | 'captioning'>;

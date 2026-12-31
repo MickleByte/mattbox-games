@@ -43,8 +43,11 @@ type Matchup = { round: number; number: number; of: number; prompt: string };
 type Turn = Clock & {
   turn: number;
   of: number;
-  /** Only a count. Knowing who missed a turn can give away who took it. */
-  finished: { in: number; needed: number };
+  /**
+   * How many are in, out of everyone who started the show. It never says who, and does not change
+   * when a player is removed. Knowing who missed a turn can give away who made something.
+   */
+  finished: { in: number; of: number };
 };
 
 export type PhaseView =
