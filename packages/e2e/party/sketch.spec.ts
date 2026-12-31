@@ -18,9 +18,10 @@ const send = (phone: Page) => phone.getByRole('button', { name: 'Send it' });
 test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who never draws and someone removed', async ({
   openRoom,
 }) => {
-  test.setTimeout(420_000);
+  test.setTimeout(540_000);
   const { tv, phones, code } = await openRoom(NAMES, {
-    query: '?try=sketch&sketch=20&caption=30&link=4&vote=8&reveal=20',
+    // The clocks for the reveal and the pick are the real ones, so a slow phone has as long as ever.
+    query: '?try=sketch&sketch=20&caption=30&reveal=20',
   });
   const phone = (i: number): Page => {
     const page = phones[i];
@@ -151,7 +152,7 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
     if (i === REMOVED) {
       // Nobody to tap, and nobody to pick. The chain runs by itself and still says who made what.
       await expect(tv.getByRole('heading', { name: 'No favourite this time' })).toBeVisible({
-        timeout: 45_000,
+        timeout: 100_000,
       });
       shown.push(...(await readBoard()));
       continue;
@@ -176,7 +177,7 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
     const offered = await Promise.all((await picks.all()).map(readPick));
     if (i === NEVER_DRAWS) {
       await expect(tv.getByRole('heading', { name: 'No favourite this time' })).toBeVisible({
-        timeout: 20_000,
+        timeout: 40_000,
       });
     } else {
       if (i === DOUBLE_TAPS) await picks.last().dblclick();

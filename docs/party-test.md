@@ -2,7 +2,7 @@
 
 ## Automated: eight players
 
-`npm run party` plays a full game with eight players in about three minutes. Along the way players refresh, close the tab, wander off, double-tap everything, send an answer with one second to go and leave another unsent until the clock runs out. It checks that no answer is lost, everyone's vote counts once, and the scoreboard adds up.
+`npm run party` plays a full game with eight players in about four minutes. Along the way players refresh, close the tab, wander off, double-tap everything, send an answer with one second to go and leave another unsent until the clock runs out. It checks that no answer is lost, everyone's vote counts once, and the scoreboard adds up.
 
 It plays Sketchy Lines with eight players at the same time. There, someone never draws or picks, someone is removed, and phones and the TV refresh or close part-way. It checks that every sketch and line sent turns up once, under the right name, and that the scores add up.
 
