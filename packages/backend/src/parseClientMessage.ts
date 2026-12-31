@@ -30,11 +30,10 @@ const isToken = (value: unknown): value is string =>
 const isCount = (value: unknown): value is number => Number.isInteger(value);
 
 function toMessage(fields: Fields): ClientMessage | null {
-  const { type, id, code, name, token, timers, isSeated, step, prompt, text, choice, player } =
-    fields;
+  const { type, id, code, name, token, timers, seat, step, prompt, text, choice, player } = fields;
   switch (type) {
     case 'ping':
-      return isText(id) ? { type, id, isSeated: isSeated === true } : null;
+      return isText(id) ? { type, id, seat: isToken(seat) ? seat : null } : null;
     case 'create':
       // The game checks the values; here we only make sure there is an object to look at.
       return isToken(token) ? { type, token, timers: isObject(timers) ? timers : {} } : null;

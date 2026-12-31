@@ -241,7 +241,8 @@ export class ShowClient {
       return;
     }
     this.pingId = String(Number(this.pingId) + 1);
-    this.post({ type: 'ping', id: this.pingId, isSeated: this.isSeated });
+    const seat = this.isSeated ? (this.seat?.token ?? null) : null;
+    this.post({ type: 'ping', id: this.pingId, seat });
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
       socket.close();

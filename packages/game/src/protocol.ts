@@ -8,8 +8,8 @@ import type { RoomView } from './view';
  * showing, so that a message about an earlier phase does no harm.
  */
 export type ClientMessage =
-  /** `isSeated` is whether this screen thinks it has a seat. The backend tells it if it is wrong. */
-  | { type: 'ping'; id: string; isSeated: boolean }
+  /** `seat` is the token of the seat this screen thinks it has. The backend tells it if it is wrong. */
+  | { type: 'ping'; id: string; seat: string | null }
   /**
    * The screen makes up the token for its own seat. If the answer gets lost, it asks again with the
    * same token and gets the same seat.

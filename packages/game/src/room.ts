@@ -20,8 +20,11 @@ export type Player = Seat & {
   name: string;
   monster: number;
   score: number;
-  /** Removed by the host mid-show. Kept until it ends, because their answers may still be shown. */
-  gone?: boolean;
+  /**
+   * The step at which the host removed them mid-show. They are kept until it ends, because their
+   * answers may still be shown.
+   */
+  goneSince?: number;
 };
 
 export type Room = {
@@ -38,7 +41,8 @@ export type Room = {
 
 export type Member = { role: 'host' } | { role: 'player'; id: string };
 
-export const activePlayers = (room: Room) => room.players.filter(({ gone }) => !gone);
+export const activePlayers = (room: Room) =>
+  room.players.filter(({ goneSince }) => goneSince === undefined);
 
 export function createRoom(room: Pick<Room, 'code' | 'timers' | 'host'>): Room {
   return { ...room, players: [], phase: { name: 'lobby' }, step: 0, deck: null, usedPrompts: [] };
