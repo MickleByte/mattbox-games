@@ -69,11 +69,12 @@ export function createHandler(dependencies: Dependencies) {
     throw new Error(`Gave up saving room ${code}`);
   }
 
-  async function sendView({ room, version }: StoredRoom, member: Member): Promise<void> {
+  /** Returns the connection if it turns out to have gone. */
+  async function sendView({ room, version }: StoredRoom, member: Member): Promise<string | null> {
     const { connectionId } = seatOf(room, member);
-    if (connectionId) {
-      await send(connectionId, { type: 'view', version, view: viewFor(room, member, now()) });
-    }
+    if (!connectionId) return null;
+    const view = viewFor(room, member, now());
+    return (await send(connectionId, { type: 'view', version, view })) ? null : connectionId;
   }
 
   async function broadcast(stored: StoredRoom): Promise<void> {
@@ -83,9 +84,27 @@ export function createHandler(dependencies: Dependencies) {
     ];
     // One broken connection must not stop everyone else hearing the news.
     const results = await Promise.allSettled(members.map((member) => sendView(stored, member)));
+    const gone: string[] = [];
     for (const result of results) {
       if (result.status === 'rejected') console.error('Could not send a view', result.reason);
+      else if (result.value) gone.push(result.value);
     }
+    // A screen that drops out while it is still joining is missed by the disconnect event.
+    if (gone.length > 0) await emptySeats(stored.room.code, gone);
+  }
+
+  async function emptySeats(code: string, connectionIds: string[]): Promise<void> {
+    let changed = false;
+    const stored = await changeRoom(code, (room) => {
+      let next = room;
+      for (const connectionId of connectionIds) {
+        const member = memberByConnection(next, connectionId);
+        if (member) next = setConnection(next, member, null);
+      }
+      changed = next !== room;
+      return next;
+    });
+    if (changed) await broadcast(stored);
   }
 
   async function seat(connectionId: string, stored: StoredRoom, member: Member): Promise<void> {
@@ -242,13 +261,7 @@ export function createHandler(dependencies: Dependencies) {
     const code = await store.removeConnection(connectionId);
     if (!code) return;
     try {
-      let changed = false;
-      const stored = await changeRoom(code, (room) => {
-        const member = memberByConnection(room, connectionId);
-        changed = member !== null;
-        return member ? setConnection(room, member, null) : room;
-      });
-      if (changed) await broadcast(stored);
+      await emptySeats(code, [connectionId]);
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
     }
