@@ -218,7 +218,6 @@ describe('what each screen is sent', () => {
           name: room.phase.name,
           turn: turn + 1,
           of: turnsIn(chainsIn(room)),
-          finished: { in: 0, of: 6 },
           yours: { ...from, sent: false },
           remainingMs: expect.any(Number),
           movesOnInMs: expect.any(Number),
@@ -247,42 +246,28 @@ describe('what each screen is sent', () => {
     }
   });
 
-  test('everyone sees how many are done, and nobody sees who', () => {
-    // With three players, knowing who missed a turn tells the others who made what they get next.
-    let room = takeTurns(sketchingWith(3), { except: ['p0'] });
-    const counts: unknown[] = [];
-    const check = () => {
-      const tv = viewFor(room, { role: 'host' }, 0).phase;
-      const phones = everyone(room).map((id) => seenBy(room, id));
-      const { finished } = tv as { finished: unknown };
-      for (const phone of phones) expect(phone).toMatchObject({ finished });
-      expect(JSON.stringify([tv, ...phones])).not.toMatch(/"p\d"/);
-      counts.push(finished);
-    };
-    // Whoever has the chain that p0 missed has nothing to do, and nobody hears about it.
-    check();
-    const [first = '', last = ''] = waitingFor(room);
-    room = takeTurn(room, first);
-    expect(seenBy(room, first)).toMatchObject({ yours: { sent: true } });
-    check();
-    room = takeTurn(room, last);
-    check();
-    expect(counts).toEqual([
-      { in: 0, of: 3 },
-      { in: 1, of: 3 },
-      { in: 0, of: 3 },
-    ]);
+  test('nobody hears who has sent something, or how many have', () => {
+    let room = sketchingWith(4);
+    const screens = () => [
+      viewFor(room, { role: 'host' }, 0).phase,
+      ...everyone(room).map((id) => seenBy(room, id)),
+    ];
+    const before = screens();
+    // Only p0's own phone changes.
+    room = takeTurn(room, 'p0');
+    const after = screens();
+    expect(after[1]).toMatchObject({ yours: { sent: true } });
+    expect(after.toSpliced(1, 1)).toEqual(before.toSpliced(1, 1));
+    room = removePlayer(takeTurn(room, 'p1'), 'p1', context());
+    expect(screens().toSpliced(1, 2)).toEqual(before.toSpliced(1, 2));
   });
 
-  test.each([
-    ['had sent something', 'p1'],
-    ['had not', 'p2'],
-  ])('removing a player does not show that they %s', (_, removed) => {
-    const room = takeTurn(takeTurn(sketchingWith(4), 'p0'), 'p1');
-    const finished = { in: 2, of: 4 };
-    expect(seenBy(room, 'p0')).toMatchObject({ finished });
-    const without = removePlayer(room, removed, context());
-    expect(seenBy(without, 'p0')).toMatchObject({ finished });
-    expect(viewFor(without, { role: 'host' }, 0).phase).toMatchObject({ finished });
+  test('nobody hears that someone has nothing to do', () => {
+    const missed = takeTurns(sketchingWith(4), { except: ['p0'] });
+    const everyoneSent = takeTurns(sketchingWith(4));
+    const tv = (room: Room) => viewFor(room, { role: 'host' }, 0).phase;
+    // How long is left differs, because one of the two turns ended early.
+    const clock = { remainingMs: expect.any(Number), movesOnInMs: expect.any(Number) };
+    expect(tv(missed)).toEqual({ ...tv(everyoneSent), ...clock });
   });
 });

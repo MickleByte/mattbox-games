@@ -10,12 +10,7 @@ export function sketchView(room: Room, me: string | null, { clock }: ClocksView)
     case 'captioning': {
       const { chains, turn } = phase;
       const task = me === null ? null : taskFor(chains, turn, me);
-      const place = {
-        turn: turn + 1,
-        of: turnsIn(chains),
-        finished: { in: chains.filter(({ links }) => links[turn]).length, of: chains.length },
-        ...clock,
-      };
+      const place = { turn: turn + 1, of: turnsIn(chains), ...clock };
       const { line, sketch } = task?.from ?? {};
       const sent = task?.sent ?? false;
       return phase.name === 'sketching'

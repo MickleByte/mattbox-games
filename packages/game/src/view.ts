@@ -39,16 +39,11 @@ export type ClocksView = { clock: Clock; revealClock: RevealClock };
 
 type Matchup = { round: number; number: number; of: number; prompt: string };
 
-/** One turn at the chains in Sketchy Lines. `turn` counts from 1. */
-type Turn = Clock & {
-  turn: number;
-  of: number;
-  /**
-   * How many are in, out of everyone who started the show. It never says who, and does not change
-   * when a player is removed. Knowing who missed a turn can give away who made something.
-   */
-  finished: { in: number; of: number };
-};
+/**
+ * One turn at the chains in Sketchy Lines. `turn` counts from 1. It does not say who has finished, or
+ * how many: once somebody misses a turn, that can give away who made what is passed on.
+ */
+type Turn = Clock & { turn: number; of: number };
 
 export type PhaseView =
   | { name: 'lobby' }
