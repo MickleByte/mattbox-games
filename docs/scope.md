@@ -57,6 +57,18 @@ A **line** is words and a **sketch** is a drawing. A **chain** is a starting pro
 - Names come out after each chain, not after the last one, because finding out is half the fun. So a sharp player can work out some of the later ones: everyone adds one thing at every step, and nobody gets the same chain twice. With three players, the first chain gives away the rest. That is part of the game, and nothing is sent that says so.
 - Most points wins. Ties are joint wins.
 
+### How long it takes
+
+Worked out from the clocks. Nobody has timed a game with real people yet, so whether the timers are right is still open: see [the party test](party-test.md).
+
+| Players | Making the chains, at most | Reveal, at an easy pace | Whole game | If every clock runs out |
+| ------- | -------------------------- | ----------------------- | ---------- | ----------------------- |
+| 3       | 3 minutes                  | 1 to 2 minutes          | 3 to 5     | 7                       |
+| 5       | 5 minutes                  | 3 minutes               | 6 to 8     | 14                      |
+| 8       | 5 minutes                  | 5 minutes               | 8 to 10    | 19                      |
+
+An easy pace is four seconds a step, eight to pick and nine to see who made what. Bagheads with eight players takes 13 minutes if every clock runs out. More players make only the reveal longer, because everyone works at once.
+
 ### Leaving early
 
 - The host can skip ahead, end the show, or remove a player. What a removed player already sent stays in its chain, and nobody waits for them. Their own chain is still revealed, by the clock and with no pick.

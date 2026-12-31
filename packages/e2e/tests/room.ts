@@ -41,4 +41,12 @@ export const test = base.extend<{
   },
 });
 
+/** Opens the game again in the same browser, like someone who closed the tab by mistake. */
+export async function comeBack(old: Page, code: string, name: string): Promise<Page> {
+  const phone = await old.context().newPage();
+  await phone.goto(`/?room=${code}`);
+  await phone.getByRole('button', { name: `Rejoin ${code} as ${name}` }).click();
+  return phone;
+}
+
 export { expect };

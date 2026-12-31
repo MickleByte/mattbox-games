@@ -2,7 +2,9 @@
 
 ## Automated: eight players
 
-`npm run party` plays a full game with eight players in about three minutes. Along the way players refresh, close the tab, wander off, double-tap everything, send an answer with one second to go and leave another unsent until the clock runs out. It checks that no answer is lost, everyone's vote counts once, and the scoreboard adds up.
+`npm run party` plays a full game with eight players in about four minutes. Along the way players refresh, close the tab, wander off, double-tap everything, send an answer with one second to go and leave another unsent until the clock runs out. It checks that no answer is lost, everyone's vote counts once, and the scoreboard adds up.
+
+It plays Sketchy Lines with eight players at the same time. There, someone never draws or picks, someone is removed, and phones and the TV refresh or close part-way. It checks that every sketch and line sent turns up once, under the right name, and that the scores add up.
 
 It runs against the local stack. To use a deployed one, set its address:
 
@@ -26,3 +28,14 @@ The automated test uses Chromium pretending to be an iPhone, so it cannot find p
 8. **Listen** from the back of the room, and set the volume in the host menu.
 9. **Read** the TV from the furthest seat.
 10. Check that the TV or laptop **does not go to sleep** during a round.
+
+For Sketchy Lines, also:
+
+1. **Draw** with a finger, right up to the edges of the pad. The page does not scroll, zoom or go back, and the line keeps up with your finger.
+2. **Rest your palm** on the screen while you draw, and use a second finger. Neither spoils the drawing.
+3. **Turn** the phone on its side and back. The drawing is still there.
+4. **Lock** the phone halfway through a drawing, then unlock it and carry on.
+5. **Leave a drawing unsent** until the clock stops. It gets passed on.
+6. **Tap through** your own chain while you watch the TV. It keeps up with you.
+7. **Time a whole game**, and note where people wait or run out of time. Change the timers if it drags, and put the real times in [the rules](scope.md#how-long-it-takes).
+8. **Play one game with three people**, with only two things to pick from. Is it still fun?

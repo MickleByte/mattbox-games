@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../tests/room';
+import { comeBack, expect, test } from '../tests/room';
 
 const NAMES = ['Jo', 'Dan', 'Priya', 'Theo', 'Maximilian W', 'Ash', 'Lou', 'Sam'];
 /** Who does what, by position in NAMES. Everyone else behaves. */
@@ -18,14 +18,6 @@ async function type(phone: Page, nth: number, text: string) {
 }
 
 const send = (phone: Page) => phone.getByRole('button', { name: 'Send it' }).click();
-
-/** Opens the game again in the same browser, like someone who closed the tab by mistake. */
-async function comeBack(old: Page, code: string, name: string): Promise<Page> {
-  const phone = await old.context().newPage();
-  await phone.goto(`/?room=${code}`);
-  await phone.getByRole('button', { name: `Rejoin ${code} as ${name}` }).click();
-  return phone;
-}
 
 const wordsOn = async (tv: Page) => (await tv.locator('.answer-text').allInnerTexts()).map(tidy);
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
