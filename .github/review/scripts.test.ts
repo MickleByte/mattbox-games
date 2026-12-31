@@ -15,6 +15,7 @@ let runs: {
   run_attempt: number;
   display_title: string;
   head_sha: string;
+  updated_at: string;
 }[];
 let rerun: string[];
 let head: string;
@@ -138,6 +139,7 @@ const run = (id: number, number: number, change = {}) => ({
   run_attempt: 1,
   display_title: `Review #${number}`,
   head_sha: 'abc',
+  updated_at: '2026-12-31T00:00:00Z',
   ...change,
 });
 
@@ -253,20 +255,25 @@ test('one that GitHub refuses to run again does not hold up the others', async (
   expect(rerun).toEqual(['12/rerun-failed-jobs']);
 });
 
-test('asks for a person after twelve attempts without a verdict', async () => {
-  await report('', '2.12');
+test('goes on asking for a verdict, and never gives up on reporting one', async () => {
+  refuseComments = true;
+  await expect(report('', '2.1', '2.12')).rejects.toThrow('503');
   runs = [run(2, 7, { run_attempt: 12 })];
   await retry();
-  expect(rerun).toEqual([]);
-  expect(labels).toEqual(['needs-human']);
+  refuseComments = false;
+  await report('', '2.1', '2.13');
+  runs = [run(2, 7, { run_attempt: 13 })];
+  await retry();
+  expect(rerun).toEqual(['2/rerun-failed-jobs', '2/rerun']);
 });
 
-test('still reports a verdict that only came on the twelfth attempt', async () => {
-  await report('', '2.11');
-  refuseComments = true;
-  await expect(report(pass, '2.12')).rejects.toThrow('503');
-  runs = [run(2, 7, { run_attempt: 12 })];
+test('those that keep failing do not hold up the others', async () => {
+  pulls = [pull(1), pull(2), pull(3)];
+  runs = [
+    run(11, 1, { updated_at: '2026-12-31T00:15:00Z' }),
+    run(12, 2, { updated_at: '2026-12-31T00:15:00Z' }),
+    run(13, 3),
+  ];
   await retry();
-  expect(rerun).toEqual(['2/rerun-failed-jobs']);
-  expect(labels).toEqual([]);
+  expect(rerun[0]).toContain('13/');
 });
