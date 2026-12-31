@@ -7,12 +7,15 @@ import { viewFor } from './view';
 const skipOn = (room: Room) => skip(room, room.step, context());
 const names = (room: Room) => activePlayers(room).map(({ id }) => id);
 
-/** Every player who can act does, apart from the one named. */
-function act(room: Room, idle = ''): Room {
+const HAS_NOTHING_TO_DO = ['reveal', 'scoreboard', 'final-reveal'];
+
+/** Every player who can act does, which has to be enough to move the show on. */
+function act(room: Room): Room {
+  if (HAS_NOTHING_TO_DO.includes(room.phase.name)) return skipOn(room);
   const { step } = room;
   let next = room;
   const isStillOn = () => next.step === step;
-  for (const { id } of activePlayers(room).filter((player) => player.id !== idle)) {
+  for (const { id } of activePlayers(room)) {
     const { phase } = room;
     if (phase.name === 'answering') {
       phase.matchups.forEach(({ authors }, prompt) => {
@@ -28,7 +31,8 @@ function act(room: Room, idle = ''): Room {
       next = submitVote(next, id, { step, choice }, context());
     }
   }
-  return next === room || next.step === step ? skipOn(next) : next;
+  expect(next.step).toBeGreaterThan(step);
+  return next;
 }
 
 /** Every stage of a whole game, from the first answers to the winner. */
@@ -89,7 +93,7 @@ describe('removing a player', () => {
   });
 
   test.each([4, 5, 8])('at any stage, the other players of %i can finish the game', (size) => {
-    for (const stage of stagesOf(startedWith(size))) {
+    for (const stage of stagesOf(startedWith(size)).slice(0, -1)) {
       for (const { id } of stage.players) {
         let room = removePlayer(stage, id, context());
         expect(names(room)).toHaveLength(size - 1);
@@ -128,6 +132,28 @@ describe('removing a player', () => {
     expect(removePlayer(reveal, 'p0', context()).step).toBe(reveal.step);
   });
 
+  test('does not give away whether they are on stage', () => {
+    const voting = stagesOf(startedWith(5)).find(({ phase }) => phase.name === 'voting');
+    if (!voting) throw new Error('No vote');
+    const before = viewFor(voting, { role: 'host' }, 0).phase;
+    expect(before).toMatchObject({ votesIn: 0, votesNeeded: 3 });
+    for (const { id } of voting.players) {
+      expect(viewFor(removePlayer(voting, id, context()), { role: 'host' }, 0).phase).toEqual(
+        before,
+      );
+    }
+  });
+
+  test('does not count them in later votes', () => {
+    const room = act(removePlayer(startedWith(5), 'p1', context()));
+    expect(viewFor(room, { role: 'host' }, 0).phase).toMatchObject({ votesNeeded: 2 });
+  });
+
+  test('does not change who won', () => {
+    const over = endGame(startedWith(4));
+    expect(removePlayer(over, 'p0', context())).toBe(over);
+  });
+
   test('ends the game when fewer than three are left', () => {
     expect(removePlayer(startedWith(3), 'p1', context()).phase.name).toBe('winner');
   });
@@ -135,6 +161,8 @@ describe('removing a player', () => {
   test('their old seat no longer works', () => {
     const room = removePlayer(startedWith(4), 'p1', context());
     expect(memberByToken(room, 'secret-1')).toBeNull();
+    // An older version, after a rollback, would not know that they were removed.
+    expect(room.players.map(({ token }) => token)).not.toContain('secret-1');
   });
 
   test('removing them twice changes nothing', () => {

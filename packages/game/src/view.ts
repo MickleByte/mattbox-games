@@ -3,7 +3,7 @@ import { sideOf } from './matchup';
 import { movesOnAt } from './phase';
 import { activePlayers, type Member, type Room } from './room';
 import { RULES } from './rules';
-import { isPlayed, matchupAt, waitingFor } from './show';
+import { isPlayed, matchupAt, votersFor, waitingFor } from './show';
 import { type Standing, standings } from './standings';
 
 export type PublicPlayer = {
@@ -82,12 +82,12 @@ export function viewFor(room: Room, member: Member, now: number): RoomView {
     you: member,
     step: room.step,
     hostConnected: room.host.connectionId !== null,
-    players: room.players.map(({ id, name, monster, connectionId, gone = false }) => ({
+    players: room.players.map(({ id, name, monster, connectionId, goneSince }) => ({
       id,
       name,
       monster,
       connected: connectionId !== null,
-      gone,
+      gone: goneSince !== undefined,
     })),
     phase: phaseView(room, member.role === 'player' ? member.id : null, now),
   };
@@ -135,7 +135,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
           ...place,
           answers: answers as [string, string],
           votesIn: Object.keys(votes).length,
-          votesNeeded: Object.keys(votes).length + waitingFor(room).length,
+          votesNeeded: votersFor(room, matchupAt(phase)),
           youWroteOne: me !== null && sideOf(matchups[index] ?? matchupAt(phase), me) !== null,
           yourVote: me ? (votes[me] ?? null) : null,
         };
@@ -143,7 +143,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
       const revealed = (side: Side): RevealedAnswer => ({
         text: answers[side],
         author: authors[side],
-        voters: votersFor(votes, side),
+        voters: whoVotedFor(votes, side),
         ...phase.results[side],
       });
       return { name: 'reveal', ...place, answers: [revealed(0), revealed(1)] };
@@ -186,7 +186,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
         answers: phase.entries.map(({ author, text }, i) => ({
           text,
           author,
-          voters: votersFor(phase.votes, i),
+          voters: whoVotedFor(phase.votes, i),
           points: phase.points[i] ?? 0,
           sweep: false,
         })),
@@ -205,7 +205,7 @@ function finished(room: Room): string[] {
     .filter((id) => !waiting.includes(id));
 }
 
-function votersFor(votes: Record<string, number>, choice: number): string[] {
+function whoVotedFor(votes: Record<string, number>, choice: number): string[] {
   return Object.entries(votes)
     .filter(([, vote]) => vote === choice)
     .map(([id]) => id);
