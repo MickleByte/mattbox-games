@@ -24,11 +24,11 @@ Mattbox is for 3 to 8 friends at a party, on ordinary phones and one TV. Block o
 
 ## What does not block
 
-Report these as non-blocking, even if they are real bugs:
+Report these as non-blocking, even if they are real bugs. Anything that leaks something private or is unsafe, as described above, still blocks however unlikely it is.
 
 - Something that needs split-second timing, or several unlikely steps in a row
-- Trouble only for a version that was never deployed, or for a page left open across a deploy or rollback, unless it loses data or gives someone access
-- A secret or gap that only affects a temporary test stack holding nothing private
+- Trouble only for a version that was never deployed, or for a page left open across a deploy or rollback, unless it loses data
+- A made-up password or a gap that only affects a temporary test stack holding nothing private
 - A gap in test coverage where the behaviour itself is right
 - Style, naming, small simplifications and ideas
 
