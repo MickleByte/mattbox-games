@@ -332,11 +332,13 @@ export function createHandler(dependencies: Dependencies) {
           return chooseGame(room, message.game);
         });
       case 'start': {
-        const game = gameIdOf(await checkHost(connectionId));
+        const current = gameIdOf(await checkHost(connectionId));
+        const game = message.game ?? current;
         const pack = await store.loadPrompts(game);
         return play(connectionId, (room, member, context) => {
           requireHost(member);
-          // If the game has just been changed, these are the wrong prompts. The host can tap again.
+          // If the game has just been changed, this is not the one that the host saw when they tapped.
+          // Nothing starts, and their TV is shown the right one.
           return gameIdOf(room) === game ? startShow(room, pack, context) : room;
         });
       }
