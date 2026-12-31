@@ -3,7 +3,7 @@ import { sideOf } from './matchup';
 import { movesOnAt } from './phase';
 import { activePlayers, type Member, type Room } from './room';
 import { RULES } from './rules';
-import { isPlayed, matchupAt, votersPerMatchup, waitingFor } from './show';
+import { hidesVotes, isPlayed, matchupAt, waitingFor } from './show';
 import { type Standing, standings } from './standings';
 
 export type PublicPlayer = {
@@ -46,8 +46,8 @@ export type PhaseView =
       Matchup & {
         name: 'voting';
         answers: [string, string];
-        votesIn: number;
-        votesNeeded: number;
+        /** Null when the count would give something away. */
+        votes: { in: number; needed: number } | null;
         youWroteOne: boolean;
         yourVote: Side | null;
       })
@@ -58,8 +58,7 @@ export type PhaseView =
       name: 'final-voting';
       prompt: string;
       answers: string[];
-      votesIn: number;
-      votesNeeded: number;
+      votes: { in: number; needed: number };
       yourAnswer: number | null;
       yourVote: number | null;
     })
@@ -93,6 +92,11 @@ export function viewFor(room: Room, member: Member, now: number): RoomView {
     })),
     phase: phaseView(room, member.role === 'player' ? member.id : null, now),
   };
+}
+
+function tally(room: Room, votes: object) {
+  const count = Object.keys(votes).length;
+  return { in: count, needed: count + waitingFor(room).length };
 }
 
 function phaseView(room: Room, me: string | null, now: number): PhaseView {
@@ -137,8 +141,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
           name: 'voting',
           ...place,
           answers: answers as [string, string],
-          votesIn: Object.keys(votes).length,
-          votesNeeded: votersPerMatchup(matchups),
+          votes: hidesVotes(room) ? null : tally(room, votes),
           youWroteOne: me !== null && sideOf(matchups[index] ?? matchupAt(phase), me) !== null,
           yourVote: me ? (votes[me] ?? null) : null,
         };
@@ -175,8 +178,7 @@ function phaseView(room: Room, me: string | null, now: number): PhaseView {
         name: 'final-voting',
         prompt: finalPrompt,
         answers: phase.entries.map(({ text }) => text),
-        votesIn: Object.keys(phase.votes).length,
-        votesNeeded: Object.keys(phase.votes).length + waitingFor(room).length,
+        votes: tally(room, phase.votes),
         yourAnswer: mine === -1 ? null : mine,
         yourVote: me ? (phase.votes[me] ?? null) : null,
         ...clock(phase.deadline),
