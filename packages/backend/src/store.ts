@@ -53,6 +53,8 @@ export type Store = {
    * has not passed to another TV's room since.
    */
   saveRoom(next: StoredRoom, previousVersion: number, now: number): Promise<boolean>;
+  /** Returns the room as it was at the end, or null if it has already gone. */
+  removeRoom(room: Room): Promise<Room | null>;
   /** Kept outside the room, which is saved on every tap and has to stay small. */
   saveDrawing(code: string, id: string, drawing: Drawing, now: number): Promise<void>;
   loadDrawing(code: string, id: string): Promise<Drawing | null>;
@@ -258,6 +260,26 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
         }),
       );
       return Attributes?.roomCode ?? null;
+    },
+
+    async removeRoom({ code, host }) {
+      try {
+        const { Attributes } = await db.send(
+          new DeleteCommand({
+            TableName,
+            Key: roomKey(code),
+            // The code may have passed to another TV's room.
+            ConditionExpression: '#room.#host.#token = :token',
+            ExpressionAttributeNames: { '#room': 'room', '#host': 'host', '#token': 'token' },
+            ExpressionAttributeValues: { ':token': host.token },
+            ReturnValues: 'ALL_OLD',
+          }),
+        );
+        return Attributes?.room ?? null;
+      } catch (error) {
+        if (isRefusedWrite(error)) return null;
+        throw error;
+      }
     },
 
     async saveDrawing(code, id, drawing, now) {

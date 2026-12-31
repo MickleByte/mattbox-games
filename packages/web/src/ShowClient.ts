@@ -6,6 +6,7 @@ import {
   type ServerMessage,
 } from '@mattbox/game';
 import { loadBackendUrl } from './backendUrl';
+import { dropLink } from './link';
 import { type Entry, type SavedSeat, seats } from './seats';
 
 export type ShowState = {
@@ -65,6 +66,8 @@ export class ShowClient {
   /** Drawings that this connection has asked for. */
   private readonly asked = new Set<string>();
   private askTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Set from asking to leave until this screen has left. */
+  private leaveTimer: ReturnType<typeof setTimeout> | undefined;
   private pingId = '';
   private pingedAt = 0;
   private askedAt = 0;
@@ -127,8 +130,26 @@ export class ShowClient {
   enter(entry: WithoutToken<Entry>): void {
     if (this.entry) return;
     this.update({ problem: null });
-    this.setEntry({ ...entry, token: createToken() });
+    const left = entry.type === 'join' ? seats.takeLeft(entry.code) : null;
+    this.setEntry({ ...entry, token: left?.token ?? createToken() });
     this.askForSeat();
+  }
+
+  /** Gives up a player's seat. It always works on this phone, even if the backend cannot be told. */
+  leave(): void {
+    if (!this.seat || this.leaveTimer) return;
+    seats.saveLeft(this.seat);
+    if (this.isSeated && this.post({ type: 'leave' })) {
+      this.leaveTimer = setTimeout(() => this.finishLeaving(), ASK_AGAIN_AFTER_MS);
+    } else {
+      this.finishLeaving();
+    }
+  }
+
+  /** A connection belongs to one room, so the next room needs another one. */
+  private finishLeaving(): void {
+    this.forgetSeat();
+    this.startAfresh();
   }
 
   /** Goes back to a seat, even if another tab has it. That takes a newer connection than its own. */
@@ -178,6 +199,8 @@ export class ShowClient {
   }
 
   private async connect(): Promise<void> {
+    // The connection dropped before the answer came. Asking for the seat back would undo it.
+    if (this.leaveTimer) this.forgetSeat();
     clearTimeout(this.retryTimer);
     const attempt = ++this.attempt;
     if (this.state.connection !== 'offline') this.update({ connection: 'connecting' });
@@ -231,7 +254,6 @@ export class ShowClient {
 
   private retry(): void {
     this.socket = null;
-    this.isSeated = false;
     this.isSeated = false;
     this.cancelTimeUp();
     clearTimeout(this.connectTimer);
@@ -300,6 +322,9 @@ export class ShowClient {
         this.showProblem(message.message);
         return;
       }
+      case 'left':
+        this.finishLeaving();
+        return;
       case 'replaced':
         this.update({ connection: 'replaced' });
         this.socket?.close();
@@ -309,6 +334,9 @@ export class ShowClient {
   }
 
   private forgetSeat(): void {
+    clearTimeout(this.leaveTimer);
+    this.leaveTimer = undefined;
+    dropLink();
     if (this.seat) seats.clear(this.seat);
     this.seat = null;
     this.isSeated = false;

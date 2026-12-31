@@ -521,6 +521,94 @@ test('the clock allows for a slow connection, there and back', async () => {
   expect(client.getState().endsAt - performance.now()).toBeCloseTo(remainingMs - 200, -2);
 });
 
+describe('leaving', () => {
+  async function seated() {
+    const { client, first } = await start();
+    first.receive({ type: 'seated', ...seat });
+    first.receive({ type: 'view', version: 1, view: view('Jo') });
+    return { client, first };
+  }
+
+  test('forgets the seat once the backend knows, and starts afresh', async () => {
+    const { client, first } = await seated();
+    client.leave();
+    client.leave();
+    expect(first.sent).toEqual([{ type: 'leave' }]);
+    expect(client.getState().view).not.toBeNull();
+    first.receive({ type: 'left' });
+    expect(client.getState()).toMatchObject({ view: null, problem: null });
+    expect([seats.forThisTab(), seats.forThisBrowser()]).toEqual([null, null]);
+    const second = await socket(2);
+    second.open();
+    expect(second.sent).toEqual([]);
+  });
+
+  test('joining the same room again brings back the seat, but only once', async () => {
+    const { client, first } = await seated();
+    client.leave();
+    first.receive({ type: 'left' });
+    const second = await socket(2);
+    second.open();
+    client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+    expect(second.sent).toMatchObject([{ type: 'join', token: 'secret' }]);
+
+    // Every tab has its own.
+    sessionStorage.clear();
+    const otherTab = new ShowClient(null);
+    otherTab.start();
+    const third = await socket(3);
+    third.open();
+    otherTab.enter({ type: 'join', code: 'KVTR', name: 'Dan' });
+    expect(third.sent.at(-1)?.token).not.toBe('secret');
+  });
+
+  test('another room gets a new seat', async () => {
+    const { client, first } = await seated();
+    client.leave();
+    first.receive({ type: 'left' });
+    const second = await socket(2);
+    second.open();
+    client.enter({ type: 'join', code: 'BCDF', name: 'Jo' });
+    expect(second.sent.at(-1)?.token).not.toBe('secret');
+  });
+
+  test('works while the connection is down', async () => {
+    const { client, first } = await seated();
+    first.close();
+    client.leave();
+    expect(client.getState().view).toBeNull();
+    const second = await socket(2);
+    second.open();
+    expect(second.sent).toEqual([]);
+  });
+
+  test('does not take the seat back if the connection drops before the answer', async () => {
+    const { client, first } = await seated();
+    client.leave();
+    first.close();
+    const second = await socket(2);
+    second.open();
+    expect(client.getState().view).toBeNull();
+    expect(second.sent).toEqual([]);
+  });
+
+  test('does not wait for ever for an answer', async () => {
+    const { client } = await seated();
+    client.leave();
+    vi.advanceTimersByTime(ASK_AGAIN_AFTER_MS);
+    expect(client.getState().view).toBeNull();
+  });
+
+  test('drops the room from the link, so that the phone can join or host another', async () => {
+    window.history.replaceState(null, '', '/?room=KVTR&answer=5');
+    const { client, first } = await seated();
+    client.leave();
+    first.receive({ type: 'left' });
+    expect(window.location.search).toBe('?answer=5');
+    window.history.replaceState(null, '', '/');
+  });
+});
+
 describe('drawings', () => {
   const drawing: Drawing = [[0, 1, 'AAAA']];
   /** Someone's turn to describe a sketch. The version goes up each time, as it does for real. */

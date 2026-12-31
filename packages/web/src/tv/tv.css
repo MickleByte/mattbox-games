@@ -895,8 +895,8 @@
 .host-corner button {
   padding: 4px 12px 0;
   border-radius: 10px;
-  background: rgb(28 11 43 / 75%);
-  color: #fff;
+  background: #fff;
+  color: var(--ink);
   font-size: 1.5rem;
 }
 
@@ -950,8 +950,7 @@
   font-size: 1.5rem;
 }
 
-.host-menu button:not([class]),
-.host-close {
+.host-menu button:not([class]) {
   background: #fff;
   color: var(--ink);
 }
@@ -991,11 +990,6 @@
 .host-menu li span {
   flex: 1;
   padding-top: 5px;
-}
-
-.host-close {
-  width: 100%;
-  min-height: 56px;
 }
 
 .clock span {

@@ -78,6 +78,8 @@ function toMessage(fields: Fields): ClientMessage | null {
       return isGameId(game) ? { type, game } : null;
     case 'play-again':
     case 'end-game':
+    case 'leave':
+    case 'close-room':
       return { type };
     case 'remove':
       return isText(player) ? { type, player } : null;

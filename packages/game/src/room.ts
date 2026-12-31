@@ -22,8 +22,13 @@ export type Player = Seat & {
   name: string;
   monster: number;
   score: number;
-  /** Removed by the host mid-show. Kept until it ends, because their answers may still be shown. */
+  /** Out of the show, but kept until it ends, because their answers may still be shown. */
   gone?: boolean;
+  /**
+   * Went by choice, so they may come back until the next show. Once there is a winner they are not
+   * `gone`, because the result stands.
+   */
+  left?: boolean;
 };
 
 export type Room = {
@@ -67,7 +72,8 @@ export function memberByConnection(room: Room, connectionId: string): Member | n
 
 export function memberByToken(room: Room, token: string): Member | null {
   if (room.host.token === token) return { role: 'host' };
-  const player = activePlayers(room).find((p) => p.token === token);
+  // Someone who left can still use theirs. Someone who was removed has none.
+  const player = room.players.find((p) => p.token === token);
   return player ? { role: 'player', id: player.id } : null;
 }
 
@@ -107,14 +113,19 @@ const looks = (name: string) =>
     // Again, because an invisible character can keep a letter and its accent apart.
     .normalize('NFKC');
 
-/** Points a seat at a new connection, or at none when its screen has gone. */
+/**
+ * Points a seat at a new connection, or at none when its screen has gone. A player who had left is
+ * back in the show.
+ */
 export function setConnection(room: Room, member: Member, connection: Connection | null): Room {
   const change = connection ?? { connectionId: null };
   if (member.role === 'host') return { ...room, host: { ...room.host, ...change } };
   return {
     ...room,
     players: room.players.map((player) =>
-      player.id === member.id ? { ...player, ...change } : player,
+      player.id === member.id ? { ...(connection ? isBack(player) : player), ...change } : player,
     ),
   };
 }
+
+const isBack = ({ gone, left, ...player }: Player): Player => player;

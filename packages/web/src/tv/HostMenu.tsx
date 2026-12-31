@@ -26,6 +26,13 @@ const END_EARLY: Question = {
   detail: 'We’ll go back to the lobby, because there’s nothing to show yet.',
 };
 
+const CLOSE_ROOM: Question = {
+  ask: 'Close the room?',
+  detail: 'Everyone will be sent out, and this room can’t be opened again.',
+  yes: 'Close the room',
+  message: { type: 'close-room' },
+};
+
 /** For when someone has gone home, or everyone wants to get on with it. */
 export function HostMenu({ view, send }: Props) {
   const [isOpen, setOpen] = useState(false);
@@ -139,9 +146,14 @@ export function HostMenu({ view, send }: Props) {
                   ))}
                 </ul>
               )}
-              <button type="button" className="host-close" onClick={close}>
-                Back to the show
-              </button>
+              <div className="host-actions">
+                <button type="button" onClick={() => setQuestion(CLOSE_ROOM)}>
+                  Close the room
+                </button>
+                <button type="button" onClick={close}>
+                  Back to the show
+                </button>
+              </div>
             </>
           )}
         </dialog>

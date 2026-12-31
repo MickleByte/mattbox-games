@@ -44,6 +44,7 @@ The [prompt admin page](screens/sketchy-lines/6-admin-prompts.png) has a tab for
 - **Phone:** drawn at 390x844. Touch targets are at least 44px, and "Send it" must stay visible above the open keyboard.
 - **Eight players:** the screens show six. Every screen must also work with three and eight, and with 45-character answers and 12-character names.
 - **Buttons that run the show** ("Start the show", "Play again") are on the TV screen. The one exception is the reveal in Sketchy Lines, which the chain's starter runs from their phone.
+- **The way out:** "Leave" is at the top of every phone screen, away from anything a player taps in a hurry, and "Close the room" is in the TV's menu. Both ask first. The pictures were made before these.
 - Respect `prefers-reduced-motion`.
 
 ## Movement and sound
