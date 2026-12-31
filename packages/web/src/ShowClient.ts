@@ -106,6 +106,8 @@ export class ShowClient {
   /** Goes back to a seat, even if another tab has it. That takes a newer connection than its own. */
   takeSeat(seat: SavedSeat): void {
     this.seat = seat;
+    // At once, so that a refresh in the meantime carries on.
+    seats.save(seat);
     this.update({ problem: null });
     this.connect();
   }

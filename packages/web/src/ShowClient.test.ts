@@ -198,6 +198,11 @@ test('takes a seat from another tab over a new connection', async () => {
   expect(first.sent).toEqual([]);
   expect(second.sent).toMatchObject([{ type: 'rejoin' }]);
   expect(client.getState().connection).toBe('online');
+
+  // Refreshed before there was an answer.
+  FakeSocket.all = [];
+  const { first: refreshed } = await start();
+  expect(refreshed.sent).toMatchObject([{ type: 'rejoin', token: seat.token }]);
 });
 
 test('a lost seat goes back to the join form with a reason', async () => {
