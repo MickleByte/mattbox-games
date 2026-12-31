@@ -2,6 +2,7 @@ import { type PublicPlayer, RULES } from '@mattbox/game';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { read, write } from '../storage';
 import { useCountdown } from '../useCountdown';
+import { useVisibleHeight } from '../useVisibleHeight';
 import { PhoneFrame } from './PhoneFrame';
 
 type Draft = { id: string; text: string };
@@ -41,6 +42,8 @@ export function PhoneWriting({
   const [text, setText] = useState(() => savedDraft(draftId));
   useEffect(() => write(() => sessionStorage, DRAFT_KEY, { id: draftId, text }), [draftId, text]);
   const seconds = useCountdown(endsAt);
+  const form = useRef<HTMLFormElement>(null);
+  useVisibleHeight(form);
   const hasText = text.trim() !== '';
   const isUp = seconds === 0;
 
@@ -61,7 +64,7 @@ export function PhoneWriting({
 
   return (
     <PhoneFrame {...(prompt ? { title: prompt } : {})} me={me} corner={corner}>
-      <form className="writing-form" onSubmit={submit}>
+      <form ref={form} className="writing-form" onSubmit={submit}>
         {picture && <div className="writing-picture">{picture}</div>}
         <div className="phone-row">
           <label htmlFor="answer">{label}</label>
