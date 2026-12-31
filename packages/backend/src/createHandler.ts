@@ -206,7 +206,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   return async ({ requestContext, body }: SocketEvent): Promise<{ statusCode: number }> => {
     const { connectionId, eventType } = requestContext;
     if (eventType === 'CONNECT') {
-      await store.touchConnection(connectionId, now());
+      await store.addConnection(connectionId, now());
     } else if (eventType === 'DISCONNECT') {
       await disconnect(connectionId);
     } else {

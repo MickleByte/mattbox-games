@@ -15,8 +15,10 @@ const ROOM_TTL_SECONDS = 6 * 60 * 60;
 export type StoredRoom = { room: Room; version: number };
 
 export type Store = {
+  addConnection(connectionId: string, now: number): Promise<void>;
+  /** Keeps a connection from expiring. Does nothing if it has already been removed. */
   touchConnection(connectionId: string, now: number): Promise<void>;
-  /** Remembers which room a connection belongs to. */
+  /** Remembers which room a connection belongs to, unless it has already been removed. */
   bindConnection(connectionId: string, roomCode: string, now: number): Promise<void>;
   roomCodeFor(connectionId: string): Promise<string | null>;
   /** Forgets a connection, and returns the room it was in. */
@@ -33,20 +35,31 @@ const expiry = (now: number, seconds: number) => Math.floor(now / 1000) + second
 export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName: string): Store {
   const setOnConnection = async (connectionId: string, values: Record<string, unknown>) => {
     const names = Object.keys(values);
-    await db.send(
-      new UpdateCommand({
-        TableName,
-        Key: connectionKey(connectionId),
-        UpdateExpression: `SET ${names.map((name) => `#${name} = :${name}`).join(', ')}`,
-        ExpressionAttributeNames: Object.fromEntries(names.map((name) => [`#${name}`, name])),
-        ExpressionAttributeValues: Object.fromEntries(
-          names.map((name) => [`:${name}`, values[name]]),
-        ),
-      }),
-    );
+    try {
+      await db.send(
+        new UpdateCommand({
+          TableName,
+          Key: connectionKey(connectionId),
+          ConditionExpression: 'attribute_exists(pk)',
+          UpdateExpression: `SET ${names.map((name) => `#${name} = :${name}`).join(', ')}`,
+          ExpressionAttributeNames: Object.fromEntries(names.map((name) => [`#${name}`, name])),
+          ExpressionAttributeValues: Object.fromEntries(
+            names.map((name) => [`:${name}`, values[name]]),
+          ),
+        }),
+      );
+    } catch (error) {
+      // A socket can close while its last message is still being handled.
+      if ((error as Error).name !== 'ConditionalCheckFailedException') throw error;
+    }
   };
 
   return {
+    async addConnection(connectionId, now) {
+      const ttl = expiry(now, CONNECTION_TTL_SECONDS);
+      await db.send(new PutCommand({ TableName, Item: { ...connectionKey(connectionId), ttl } }));
+    },
+
     touchConnection: (connectionId, now) =>
       setOnConnection(connectionId, { ttl: expiry(now, CONNECTION_TTL_SECONDS) }),
 
