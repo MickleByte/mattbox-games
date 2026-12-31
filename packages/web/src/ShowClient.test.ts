@@ -579,6 +579,22 @@ describe('drawings', () => {
     expect(askedFor(first)).toEqual(['d1', 'd1']);
   });
 
+  test('that get no answer are asked for again, until one comes or they are not needed', async () => {
+    const { client, first } = await start();
+    first.receive(describing('d1'));
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
+    expect(askedFor(first)).toEqual(['d1', 'd1']);
+    first.receive({ type: 'drawing', id: 'd1', drawing });
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
+    expect(askedFor(first)).toEqual(['d1', 'd1']);
+    expect(client.getState().drawings).toEqual({ d1: drawing });
+
+    first.receive(describing('d2'));
+    first.receive(describing(null));
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
+    expect(askedFor(first)).toEqual(['d1', 'd1', 'd2']);
+  });
+
   test('are forgotten in the lobby', async () => {
     const { client, first } = await start();
     first.receive(describing('d1'));
