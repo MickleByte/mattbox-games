@@ -61,6 +61,8 @@ In Settings > Secrets and variables > Actions:
 
 In Settings > Environments, open `prod` (or create it) and allow deployments from the `main` branch only. Without this, a workflow changed in a PR could deploy to prod.
 
+This only limits GitHub. PR stacks sign in to AWS with the same role as prod, so code in a PR could still change prod on AWS if it set out to. Only people and agents who can push to this repository can do that, because PRs from forks never deploy. Separate roles are issue 32.
+
 ## Deploying by hand
 
 The pipeline does this. To do it yourself with your own AWS sign-in:
@@ -69,8 +71,18 @@ The pipeline does this. To do it yourself with your own AWS sign-in:
 npm run build && npm run deploy --workspace @mattbox/infra -- -c stage=pr-999
 ```
 
-Remove it, and everything in it, with the command below. CDK looks for the web build even when deleting, but does not mind it being empty.
+Remove it with the command below. CDK looks for the web build even when deleting, but does not mind it being empty.
 
 ```bash
 mkdir -p packages/web/dist && npm run destroy --workspace @mattbox/infra -- -c stage=pr-999
 ```
+
+## Clearing out old uploads
+
+CDK uploads each build to a bucket of its own, which all stacks share, and leaves it there when a stack is deleted. The files are small, so this takes a long time to cost anything. To delete the ones that no stack uses any more, and that are more than a day old:
+
+```bash
+npx --yes aws-cdk@2 gc aws://<account-id>/eu-west-2 --unstable=gc --type=s3 --created-buffer-days=1
+```
+
+It asks before it deletes anything.
