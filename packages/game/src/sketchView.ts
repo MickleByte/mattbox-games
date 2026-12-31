@@ -1,6 +1,6 @@
-import { taskFor, turnsIn } from './chain';
+import { type Chain, taskFor, turnsIn } from './chain';
 import { finishedIn } from './progress';
-import type { Room } from './room';
+import { activePlayers, type Room } from './room';
 import type { ClocksView, PhaseView } from './view';
 
 /** What a player may see of Sketchy Lines, or the TV if `me` is null. */
@@ -19,7 +19,7 @@ export function sketchView(
       const place = {
         turn: turn + 1,
         of: turnsIn(chains),
-        finished: finishedIn(room, waiting),
+        finished: sitsOut(room, chains, turn) ? null : finishedIn(room, waiting),
         ...clock,
       };
       const { line, sketch } = task?.from ?? {};
@@ -32,3 +32,7 @@ export function sketchView(
       throw new Error(`Sketchy Lines has no ${phase.name}`);
   }
 }
+
+/** Whether anyone has nothing to work from this turn. */
+const sitsOut = (room: Room, chains: Chain[], turn: number) =>
+  activePlayers(room).some(({ id }) => !taskFor(chains, turn, id));

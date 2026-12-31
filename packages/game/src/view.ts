@@ -40,7 +40,12 @@ export type ClocksView = { clock: Clock; revealClock: RevealClock };
 type Matchup = { round: number; number: number; of: number; prompt: string };
 
 /** One turn at the chains in Sketchy Lines. `turn` counts from 1. */
-type Turn = Clock & { turn: number; of: number; finished: string[] };
+type Turn = Clock & {
+  turn: number;
+  of: number;
+  /** Null while someone sits the turn out, because who that is hints at who made what. */
+  finished: string[] | null;
+};
 
 export type PhaseView =
   | { name: 'lobby' }
