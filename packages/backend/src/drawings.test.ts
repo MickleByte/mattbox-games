@@ -34,6 +34,11 @@ function given(phone: TestScreen): string {
   return phase.yours.sketch;
 }
 
+const hasSent = (phone: TestScreen) => {
+  const { phase } = phone.view();
+  return phase.name === 'sketching' && phase.yours?.sent;
+};
+
 test('drawings go to the next player, and nobody else', async () => {
   const { tv, phones } = await openSketch();
   await Promise.all(phones.map((phone, i) => draw(phone, drawingOf(i))));
@@ -64,7 +69,7 @@ test('IDs say nothing about who drew what', async () => {
 });
 
 test('the same drawing sent twice counts once', async () => {
-  const { tv, phones } = await openSketch();
+  const { phones } = await openSketch();
   const [jo] = phones as [TestScreen];
   const save = vi.spyOn(backend.store, 'saveDrawing');
   await draw(jo, drawingOf(1));
@@ -72,26 +77,26 @@ test('the same drawing sent twice counts once', async () => {
   expect(save).toHaveBeenCalledTimes(1);
   save.mockRestore();
   expect(jo.last('refused')).toBeUndefined();
-  expect(tv.view().phase).toMatchObject({ name: 'sketching', finished: { in: 1 } });
+  expect(phones.map(hasSent)).toEqual([true, false, false]);
 });
 
 test('two at the same moment count once', async () => {
-  const { tv, phones } = await openSketch();
+  const { phones } = await openSketch();
   const [jo] = phones as [TestScreen];
   await Promise.all([draw(jo, drawingOf(1)), draw(jo, drawingOf(2))]);
   expect(jo.last('refused')).toBeUndefined();
-  expect(tv.view().phase).toMatchObject({ finished: { in: 1 } });
+  expect(hasSent(jo)).toBe(true);
 });
 
 test('the room does not mention a drawing that could not be saved', async () => {
-  const { tv, phones } = await openSketch();
+  const { phones } = await openSketch();
   const [jo] = phones as [TestScreen];
   const save = vi.spyOn(backend.store, 'saveDrawing').mockRejectedValueOnce(new Error('down'));
   await expect(draw(jo, drawingOf(1))).rejects.toThrow('down');
   save.mockRestore();
-  expect(tv.view().phase).toMatchObject({ finished: { in: 0 } });
+  expect(hasSent(jo)).toBe(false);
   await draw(jo, drawingOf(1));
-  expect(tv.view().phase).toMatchObject({ finished: { in: 1 } });
+  expect(hasSent(jo)).toBe(true);
 });
 
 test('nothing is kept from someone who may not draw', async () => {
