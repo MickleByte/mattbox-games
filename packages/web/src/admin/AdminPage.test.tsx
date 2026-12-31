@@ -2,15 +2,18 @@ import type { ClientMessage, Prompt, ServerMessage } from '@mattbox/game';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AdminPage } from './AdminPage';
+import { REPLY_WITHIN_MS } from './useAdmin';
 
 class FakeSocket extends EventTarget {
   static OPEN = 1;
+  static count = 0;
   static latest: FakeSocket;
   readyState = 1;
   sent: ClientMessage[] = [];
   constructor() {
     super();
     FakeSocket.latest = this;
+    FakeSocket.count++;
   }
   send(data: string) {
     this.sent.push(JSON.parse(data));
@@ -27,7 +30,8 @@ const receive = (message: ServerMessage) =>
   });
 const list = (version: number, prompts: Prompt[], saved: string | null = null) =>
   receive({ type: 'prompts', version, from: 0, total: prompts.length, prompts, saved });
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const click = (name: string) => fireEvent.click(button(name));
 const texts = () => screen.queryAllByRole('listitem').map(({ textContent }) => textContent);
 const addBox = () => screen.getAllByLabelText<HTMLInputElement>('Prompt')[0] as HTMLInputElement;
 
@@ -38,17 +42,19 @@ function lastSave() {
 }
 
 beforeEach(async () => {
+  FakeSocket.count = 0;
   sessionStorage.setItem('mattbox-admin', 'token');
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('fetch', async () => Response.json({ wsUrl: 'ws://test' }));
   render(<AdminPage />);
-  await vi.waitFor(() => expect(FakeSocket.latest).toBeDefined());
+  await vi.waitFor(() => expect(FakeSocket.count).toBe(1));
   await act(async () => {
     FakeSocket.latest.dispatchEvent(new Event('open'));
   });
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   sessionStorage.clear();
   vi.unstubAllGlobals();
 });
@@ -91,13 +97,34 @@ test('an edit sends only what changed, and stays open until that is saved', asyn
   expect(editBox()).toBeUndefined();
 });
 
-test('what is typed while an earlier prompt is being added stays', async () => {
+test('nothing about a prompt can change while it is being saved', async () => {
   await list(1, BOOK);
   fireEvent.change(addBox(), { target: { value: 'First' } });
   click('Add prompt');
-  fireEvent.change(addBox(), { target: { value: 'Next idea' } });
-  await list(2, [prompt('First'), ...BOOK], lastSave().id);
-  expect(addBox().value).toBe('Next idea');
+  expect(addBox().disabled).toBe(true);
+  expect(button('Switch off “Two”').disabled).toBe(true);
+  await receive({ type: 'refused', reason: 'bad-message', message: 'No.' });
+  expect(addBox().disabled).toBe(false);
+  expect(addBox().value).toBe('First');
+  expect(screen.getByRole('alert').textContent).toBe('No.');
+});
+
+test('a save that gets no answer says so, keeps the draft and connects again', async () => {
+  await list(1, BOOK);
+  vi.useFakeTimers();
+  fireEvent.change(addBox(), { target: { value: 'My draft' } });
+  click('Add prompt');
+  const quiet = FakeSocket.latest;
+  await act(() => vi.advanceTimersByTimeAsync(REPLY_WITHIN_MS + 2000));
+  expect(FakeSocket.latest).not.toBe(quiet);
+  await act(async () => {
+    FakeSocket.latest.dispatchEvent(new Event('open'));
+  });
+  expect(FakeSocket.latest.sent).toEqual([{ type: 'admin-prompts', token: 'token' }]);
+  await list(1, BOOK);
+  expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+  expect(addBox().value).toBe('My draft');
+  expect(addBox().disabled).toBe(false);
 });
 
 test('a save counts even if a newer list overtakes the one that says so', async () => {
