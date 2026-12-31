@@ -176,7 +176,7 @@ describe('a turn of Sketchy Lines', () => {
       name: 'captioning',
       turn: 2,
       of: 3,
-      finished: { in: done, needed: 2 },
+      finished: { in: done, of: 3 },
       yours: null,
       remainingMs: 1000,
       movesOnInMs: 3000,
@@ -185,7 +185,7 @@ describe('a turn of Sketchy Lines', () => {
 
   test('the TV shows how many are done, and everyone who is playing', () => {
     show({ view: describing({ role: 'host' }, 1) });
-    expect(screen.getByText('Finished: 1 of 2')).toBeDefined();
+    expect(screen.getByText('Finished: 1 of 3')).toBeDefined();
     const names = screen.getAllByRole('listitem').map(({ textContent }) => textContent);
     expect(names).toEqual(['Jo', 'Dan', 'Priya']);
   });

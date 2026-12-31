@@ -24,7 +24,7 @@ export function TvMaking({ view, endsAt }: Props) {
         <strong>
           {turn < of ? 'Then it gets passed on. No peeking!' : 'Last step. Then we find out…'}
         </strong>
-        Finished: {finished.in} of {finished.needed}
+        Finished: {finished.in} of {finished.of}
       </p>
       <Cast players={stillIn(view.players)} art={({ monster }) => monsterArt(monster, 'calm')} />
     </TvFrame>
