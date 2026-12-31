@@ -8,6 +8,7 @@ import {
   createRoomCode,
   endGame,
   type Member,
+  markShown,
   memberByConnection,
   memberByToken,
   parseRoomCode,
@@ -309,6 +310,11 @@ export function createHandler(dependencies: Dependencies) {
         return play(connectionId, (room, member, context) => {
           requireHost(member);
           return skip(room, message.step, context);
+        });
+      case 'shown':
+        return play(connectionId, (room, member, context) => {
+          requireHost(member);
+          return markShown(room, message.step, context);
         });
       case 'end-game':
         return play(connectionId, (room, member) => {

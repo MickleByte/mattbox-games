@@ -580,20 +580,52 @@
   z-index: 1;
 }
 
-.host-button {
+.host-corner {
   position: fixed;
   z-index: 2;
   left: 12px;
   bottom: 12px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.host-corner button {
   padding: 4px 12px 0;
   border-radius: 10px;
   background: rgb(28 11 43 / 75%);
   color: #fff;
-  font-size: 1.125rem;
+  font-size: 1.5rem;
+}
+
+.host-sound {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.host-sound button {
+  min-width: 110px;
+}
+
+.host-sound label {
+  flex: 1;
+  font-size: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.host-sound input {
+  flex: 1;
+  height: 44px;
+  accent-color: var(--curtain);
 }
 
 .host-menu {
-  width: min(560px, calc(100vw - 32px));
+  width: min(880px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   padding: 24px 28px;
   border: 8px solid var(--gold);
@@ -614,7 +646,7 @@
 }
 
 .host-menu button {
-  font-size: 1.375rem;
+  font-size: 1.5rem;
 }
 
 .host-menu button:not([class]),
@@ -635,15 +667,19 @@
 }
 
 .host-menu ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0 24px;
   margin: 14px 0;
   padding: 0;
   list-style: none;
+  font-size: 1.5rem;
 }
 
 .host-menu li {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   padding: 2px 0;
 }
 
@@ -659,4 +695,136 @@
 .host-close {
   width: 100%;
   min-height: 56px;
+}
+
+.clock span {
+  display: inline-block;
+}
+
+/*
+ * Movement. Each keyframe uses `translate` and `scale` alone, because drawings already use
+ * `rotate` for their pose. Nothing here is needed to follow the game.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .arrives {
+    animation: arrive 0.45s cubic-bezier(0.3, 1.7, 0.5, 1) backwards;
+  }
+
+  .drops-in {
+    animation: drop-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+  }
+
+  .pops-up {
+    animation: pop-up 0.5s cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+  }
+
+  .flung {
+    animation: flung 0.6s ease-out backwards;
+  }
+
+  .rises {
+    animation: rise 0.7s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+  }
+
+  .fidgets {
+    animation: fidget 2.4s ease-in-out infinite;
+  }
+
+  .clock-urgent {
+    animation: urgent 0.8s ease-out;
+  }
+
+  .confetti {
+    animation: fall 4s linear infinite;
+  }
+
+  .scores li {
+    animation: slide-in 0.4s ease-out backwards;
+  }
+
+  .scores li:nth-child(n + 3) {
+    animation-delay: 0.1s;
+  }
+
+  .scores li:nth-child(n + 5) {
+    animation-delay: 0.2s;
+  }
+
+  .scores li:nth-child(n + 7) {
+    animation-delay: 0.3s;
+  }
+
+  .score-bar {
+    transform-origin: left;
+    animation: grow 1s 0.4s ease-out backwards;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    translate: 0 -160px;
+  }
+}
+
+@keyframes pop-up {
+  from {
+    translate: 0 70px;
+    scale: 0.7;
+  }
+}
+
+@keyframes flung {
+  from {
+    translate: -150px -260px;
+  }
+}
+
+@keyframes rise {
+  from {
+    translate: 0 520px;
+  }
+}
+
+@keyframes fidget {
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+@keyframes urgent {
+  from {
+    color: #fff;
+    scale: 1.35;
+  }
+}
+
+@keyframes fall {
+  from {
+    translate: 0 -480px;
+  }
+
+  to {
+    translate: 0 560px;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: -60px 0;
+  }
+}
+
+@keyframes grow {
+  from {
+    scale: 0 1;
+  }
 }

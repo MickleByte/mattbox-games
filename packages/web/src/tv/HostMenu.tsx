@@ -1,7 +1,8 @@
 import type { ClientMessage, PublicPlayer, RoomView } from '@mattbox/game';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Art, monsterArt } from '../Art';
 import { stillIn } from '../show';
+import { sounds } from '../sound/sounds';
 
 type Props = { view: RoomView; send: (message: ClientMessage) => void };
 type Question = { ask: string; detail: string; yes: string; message: ClientMessage };
@@ -24,6 +25,7 @@ const END: Question = {
 export function HostMenu({ view, send }: Props) {
   const [isOpen, setOpen] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
+  const sound = useSyncExternalStore(sounds.subscribe, sounds.getState);
   const { phase, step } = view;
   const players = stillIn(view.players);
   const isPlaying = phase.name !== 'lobby' && phase.name !== 'winner';
@@ -39,9 +41,16 @@ export function HostMenu({ view, send }: Props) {
 
   return (
     <>
-      <button type="button" className="host-button" onClick={() => setOpen(true)}>
-        Host menu
-      </button>
+      <div className="host-corner">
+        <button type="button" aria-label="Host menu" onClick={() => setOpen(true)}>
+          Menu
+        </button>
+        {!sound.ready && (
+          <button type="button" onClick={() => sounds.unlock()}>
+            Turn sound on
+          </button>
+        )}
+      </div>
       {isOpen && (
         <dialog
           className="host-menu"
@@ -81,6 +90,28 @@ export function HostMenu({ view, send }: Props) {
                   </button>
                 </div>
               )}
+              <div className="host-sound">
+                <button
+                  type="button"
+                  aria-pressed={sound.muted}
+                  onClick={() => sounds.change({ muted: !sound.muted })}
+                >
+                  {sound.muted ? 'Unmute' : 'Mute'}
+                </button>
+                <label>
+                  Volume
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={sound.volume}
+                    onChange={(event) =>
+                      sounds.change({ volume: Number(event.target.value), muted: false })
+                    }
+                  />
+                </label>
+              </div>
               {phase.name === 'winner' && <p>To remove someone, go back to the lobby first.</p>}
               {phase.name !== 'winner' && players.length > 0 && (
                 <ul>

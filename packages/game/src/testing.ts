@@ -2,7 +2,7 @@ import type { PromptPack } from './deck';
 import { movesOnAt, type Phase, type PhaseNamed } from './phase';
 import type { RandomInt } from './random';
 import { addPlayer, createRoom, type Room } from './room';
-import { type Context, startShow, timeUp } from './show';
+import { awaitsTv, type Context, markShown, startShow, timeUp } from './show';
 import { resolveTimers } from './timers';
 
 /** Repeatable "randomness", so a failing test fails the same way every time. */
@@ -48,6 +48,7 @@ export function authorsOnStage(room: Room): string[] {
 
 /** Lets the clock run out on the current phase. */
 export function expire(room: Room): Room {
+  if (awaitsTv(room)) return expire(markShown(room, room.step, context()));
   if (!('deadline' in room.phase)) throw new Error(`Stuck in ${room.phase.name}`);
   return timeUp(room, room.step, context(movesOnAt(room.phase.name, room.phase.deadline)));
 }

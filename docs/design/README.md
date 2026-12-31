@@ -21,6 +21,12 @@ Every player is a monster. When they finish writing, a paper bag goes over their
 - **Buttons that run the show** ("Start the show", "Play again") are on the TV screen.
 - Respect `prefers-reduced-motion`.
 
+## Movement and sound
+
+- Results wait for a beat: a drum roll, then the votes, then the bags come off. The beats are in `useBeats.ts`. The TV says when it is done, and only then are phones sent the result, so no phone gives it away.
+- Movement is in the last part of `tv.css`. It is switched off by `prefers-reduced-motion`.
+- Sound plays on the TV only. Every effect and tune is made in code in `packages/web/src/sound`, written for this game, so there are no audio files and nothing to license.
+
 ## Style
 
 Colours and fonts are variables in `packages/web/src/theme.css`. Shrikhand is for marquee signs only; Grandstander is for everything else.
