@@ -7,7 +7,14 @@ const fail = JSON.stringify({ verdict: 'fail', summary: 'Broken', findings: [fin
 
 let comments: { body: string; user: { login: string } }[];
 let labels: string[];
-let runs: { id: number; status: string; run_attempt: number; display_title: string }[];
+let pulls: { number: number; head: { sha: string; repo: { full_name: string } | null } }[];
+let runs: {
+  id: number;
+  status: string;
+  conclusion: string;
+  run_attempt: number;
+  display_title: string;
+}[];
 let rerun: string[];
 let head: string;
 let refuseComments: boolean;
@@ -16,7 +23,8 @@ function answer(method: string, path: string, body: { body: string; labels: stri
   if (method === 'GET') {
     if (path === 'pulls/7') return { head: { sha: head } };
     if (path === 'issues/7/comments') return comments;
-    if (path === 'issues') return [{ number: 7, pull_request: {} }, { number: 8 }];
+    if (path === 'pulls') return pulls;
+    if (/^issues\/\d+\/comments$/.test(path)) return [];
     if (path === 'actions/workflows/review.yml/runs') return { workflow_runs: runs };
   }
   if (method === 'POST' && path === 'issues/7/comments') {
@@ -25,17 +33,19 @@ function answer(method: string, path: string, body: { body: string; labels: stri
     return {};
   }
   if (method === 'POST' && path === 'issues/7/labels') return labels.push(...body.labels);
-  if (method === 'DELETE' && path === 'issues/7/labels/review-retry') {
-    labels = labels.filter((label) => label !== 'review-retry');
-    return {};
-  }
   if (method === 'POST' && path.endsWith('/rerun')) return rerun.push(path);
   throw new Error(`Unexpected ${method} ${path}`);
 }
 
+const pull = (number: number, repo = 'someone/something') => ({
+  number,
+  head: { sha: 'abc', repo: { full_name: repo } },
+});
+
 beforeEach(() => {
   comments = [];
   labels = [];
+  pulls = [pull(7)];
   runs = [];
   rerun = [];
   head = 'abc';
@@ -73,24 +83,15 @@ async function retry(): Promise<void> {
   await import('./retry.ts');
 }
 
-test('only a pass passes, and it clears the retry label', async () => {
-  labels = ['review-retry'];
+test('only a pass passes', async () => {
   expect(await report(fail)).toBe(false);
-  labels = ['review-retry'];
   expect(await report(pass, '2.1')).toBe(true);
-  expect(labels).toEqual([]);
   expect(comments).toHaveLength(2);
 });
 
-test.each(['', 'not json', '{"verdict":"pass"}'])('fails and retries on %j', async (review) => {
+test.each(['', 'not json', '{"verdict":"pass"}'])('fails on %j', async (review) => {
   expect(await report(review)).toBe(false);
-  expect(labels).toEqual(['review-retry']);
-});
-
-test('retries even if the comment cannot be posted', async () => {
-  refuseComments = true;
-  await expect(report('')).rejects.toThrow('503');
-  expect(labels).toEqual(['review-retry']);
+  expect(comments[0]?.body).toContain('Review unavailable');
 });
 
 test('a verdict on an older commit does not count', async () => {
@@ -107,21 +108,61 @@ test('asks for a person after three failed rounds in the same words', async () =
   expect(labels).toEqual(['needs-human']);
 });
 
-const run = { status: 'completed', run_attempt: 1 };
+const run = (id: number, number: number, change = {}) => ({
+  id,
+  status: 'completed',
+  conclusion: 'failure',
+  run_attempt: 1,
+  display_title: `Review #${number}`,
+  ...change,
+});
 
-test('retries this pull request, not another one on the same commit', async () => {
-  runs = [
-    { ...run, id: 1, display_title: 'Review #70' },
-    { ...run, id: 2, display_title: 'Review #7' },
-  ];
+test('runs the newest review again when it gave no verdict', async () => {
+  await report('');
+  runs = [run(1, 70), run(2, 7), run(3, 7)];
   await retry();
   expect(rerun).toEqual(['actions/runs/2/rerun']);
 });
 
-test('leaves a running review alone, and gives up after twelve attempts', async () => {
-  runs = [{ ...run, id: 2, display_title: 'Review #7', status: 'in_progress' }];
+test('runs it again even if nothing could be posted', async () => {
+  refuseComments = true;
+  await expect(report('')).rejects.toThrow('503');
+  runs = [run(2, 7)];
   await retry();
-  runs = [{ ...run, id: 2, display_title: 'Review #7', run_attempt: 12 }];
+  expect(rerun).toEqual(['actions/runs/2/rerun']);
+});
+
+test.each([pass, fail])('leaves a pull request with a verdict alone', async (review) => {
+  await report(review);
+  runs = [run(2, 7)];
+  await retry();
+  expect(rerun).toEqual([]);
+});
+
+test('a verdict on an earlier commit does not stop a retry', async () => {
+  await report(fail);
+  pulls = [{ ...pull(7), head: { ...pull(7).head, sha: 'newer' } }];
+  runs = [run(2, 7)];
+  await retry();
+  expect(rerun).toEqual(['actions/runs/2/rerun']);
+});
+
+test('leaves running and cancelled reviews and forks alone', async () => {
+  pulls = [pull(7), pull(8), pull(9, 'a/fork')];
+  runs = [run(1, 7, { status: 'in_progress' }), run(2, 8, { conclusion: 'cancelled' }), run(3, 9)];
+  await retry();
+  expect(rerun).toEqual([]);
+});
+
+test('runs at most two at once', async () => {
+  pulls = [pull(1), pull(2), pull(3)];
+  runs = [run(11, 1), run(12, 2), run(13, 3)];
+  await retry();
+  expect(rerun).toEqual(['actions/runs/11/rerun', 'actions/runs/12/rerun']);
+});
+
+test('asks for a person after twelve attempts', async () => {
+  runs = [run(2, 7, { run_attempt: 12 })];
   await retry();
   expect(rerun).toEqual([]);
   expect(labels).toEqual(['needs-human']);
