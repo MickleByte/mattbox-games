@@ -40,7 +40,10 @@ const isToken = (value: unknown): value is string =>
 const isCount = (value: unknown): value is number => Number.isInteger(value);
 
 /** An admin page from before there was a choice of game does not say which it means. */
-const toGame = (game: unknown): GameId => (isGameId(game) ? game : 'bagheads');
+function toGame(game: unknown): GameId | null {
+  if (game === undefined) return 'bagheads';
+  return isGameId(game) ? game : null;
+}
 
 function toPromptChange(value: unknown): Partial<Prompt> | null {
   if (!isObject(value)) return null;
@@ -93,15 +96,20 @@ function toMessage(fields: Fields): ClientMessage | null {
     case 'time-up':
     case 'shown':
       return isCount(step) ? { type, step } : null;
-    case 'admin-login':
-      return isText(password) ? { type, password, game: toGame(game) } : null;
-    case 'admin-prompts':
-      return isText(token) ? { type, token, game: toGame(game) } : null;
+    case 'admin-login': {
+      const about = toGame(game);
+      return isText(password) && about ? { type, password, game: about } : null;
+    }
+    case 'admin-prompts': {
+      const about = toGame(game);
+      return isText(token) && about ? { type, token, game: about } : null;
+    }
     case 'admin-save': {
+      const about = toGame(game);
       const checked = toPromptChange(change);
       const isAllowed = isText(token) && isText(id) && (replaces === null || isText(replaces));
-      if (!checked || !isAllowed) return null;
-      return { type, token, game: toGame(game), id, replaces, change: checked };
+      if (!checked || !isAllowed || !about) return null;
+      return { type, token, game: about, id, replaces, change: checked };
     }
     default:
       return null;

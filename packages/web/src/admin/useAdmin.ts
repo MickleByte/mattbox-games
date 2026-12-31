@@ -34,8 +34,6 @@ export function useAdmin() {
   const send = useRef<(message: ClientMessage) => void>(() => {});
   /** The game on screen, for when there is a new connection. */
   const current = useRef<GameId>('bagheads');
-  /** The games whose lists came over this connection. While it was down, any could have changed. */
-  const fresh = useRef(new Set<GameId>());
   const lastId = useRef(0);
 
   useEffect(() => {
@@ -62,7 +60,6 @@ export function useAdmin() {
     const drop = () => {
       if (isSaving) update({ problem: 'The connection dropped. Check whether that was saved.' });
       answered();
-      fresh.current.clear();
       update({ online: false });
       const old = socket;
       socket = null;
@@ -109,7 +106,6 @@ export function useAdmin() {
         list.prompts.push(...message.prompts);
         const { prompts } = list;
         if (prompts.length < total) return;
-        fresh.current.add(game);
         if (!stopped) setState((old) => ({ ...old, prompts: { ...old.prompts, [game]: prompts } }));
         answered();
       } else if (message.type === 'refused') {
@@ -165,7 +161,7 @@ export function useAdmin() {
       // A new connection asks for the game on screen, and shows any problem we had with the last.
       if (!state.online) return setState((old) => ({ ...old, game }));
       setState((old) => ({ ...old, game, problem: null }));
-      if (fresh.current.has(game)) return;
+      // Even if we have a list, because someone else may have changed it.
       const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
       send.current({ type: 'admin-prompts', token, game });
     },
