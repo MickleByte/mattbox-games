@@ -312,9 +312,9 @@ export function createHandler(dependencies: Dependencies) {
           return skip(room, message.step, context);
         });
       case 'shown':
-        return play(connectionId, (room, member) => {
+        return play(connectionId, (room, member, context) => {
           requireHost(member);
-          return markShown(room, message.step);
+          return markShown(room, message.step, context);
         });
       case 'end-game':
         return play(connectionId, (room, member) => {

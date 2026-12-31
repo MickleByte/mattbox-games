@@ -325,8 +325,8 @@ export class ShowClient {
 
   /** Reports that time is up as soon as the show can move on. */
   private scheduleTimeUp({ step, phase }: RoomView): void {
-    const wait =
-      'movesOnInMs' in phase ? phase.movesOnInMs + Math.random() * REPORT_SPREAD_MS : null;
+    const movesOnInMs = 'movesOnInMs' in phase ? phase.movesOnInMs : undefined;
+    const wait = movesOnInMs === undefined ? null : movesOnInMs + Math.random() * REPORT_SPREAD_MS;
     const at = performance.now() + (wait ?? 0);
     // Views can come at any moment, for example when someone reconnects. They must not put this off.
     if (wait !== null && this.timeUp?.step === step && this.timeUp.at <= at) return;
