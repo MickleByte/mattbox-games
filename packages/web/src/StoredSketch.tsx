@@ -1,0 +1,19 @@
+import { type Drawing, GRID } from '@mattbox/game';
+import { createContext, useContext } from 'react';
+import { Sketch } from './Sketch';
+
+/** The drawings this screen has been sent, by ID. */
+export const Drawings = createContext<Record<string, Drawing>>({});
+
+/** A drawing that a view mentions. Until it gets here, it says so. */
+export function StoredSketch({ id, label }: { id: string; label: string }) {
+  const drawing = useContext(Drawings)[id];
+  if (drawing) return <Sketch drawing={drawing} label={label} />;
+  return (
+    <Sketch drawing={[]} label={`${label}, still loading`}>
+      <text className="sketch-loading" x={GRID / 2} y={GRID / 2}>
+        Loading…
+      </text>
+    </Sketch>
+  );
+}

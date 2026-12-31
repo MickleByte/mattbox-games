@@ -5,6 +5,7 @@ import { JoinScreen } from './phone/JoinScreen';
 import { PhoneFrame } from './phone/PhoneFrame';
 import { PhoneShow } from './phone/PhoneShow';
 import type { ShowClient } from './ShowClient';
+import { Drawings } from './StoredSketch';
 import { seats } from './seats';
 import { playerById } from './show';
 import { sounds } from './sound/sounds';
@@ -24,7 +25,7 @@ function followLink(code: string): void {
 }
 
 export function App({ client }: { client: ShowClient }) {
-  const { connection, view, isEntering, problem } = useSyncExternalStore(
+  const { connection, view, drawings, isEntering, problem } = useSyncExternalStore(
     client.subscribe,
     client.getState,
   );
@@ -50,7 +51,9 @@ export function App({ client }: { client: ShowClient }) {
   return (
     <>
       {view ? (
-        <Show view={view} client={client} />
+        <Drawings value={drawings}>
+          <Show view={view} client={client} />
+        </Drawings>
       ) : (
         <Welcome client={client} isEntering={isEntering} />
       )}
@@ -99,10 +102,12 @@ function Welcome({ client, isEntering }: { client: ShowClient; isEntering: boole
   );
 }
 
+const TIMERS_IN_LINK = ['answer', 'vote', 'reveal', 'scoreboard', 'sketch', 'caption', 'link'];
+
 /** Lets tests, and impatient hosts, ask for a faster game: /?answer=10&vote=5 */
 function timersInLink(): Partial<Timers> {
   const query = new URLSearchParams(window.location.search);
-  const names = ['answer', 'vote', 'reveal', 'scoreboard'].filter((name) => query.has(name));
+  const names = TIMERS_IN_LINK.filter((name) => query.has(name));
   return Object.fromEntries(names.map((name) => [`${name}Seconds`, Number(query.get(name))]));
 }
 

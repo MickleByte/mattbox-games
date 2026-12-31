@@ -2,7 +2,10 @@ import type { PublicPlayer } from '@mattbox/game';
 import { Art, type ArtName } from '../Art';
 import { Fit } from '../Fit';
 
-type Props = { players: PublicPlayer[]; art: (player: PublicPlayer) => ArtName };
+type Props = {
+  players: PublicPlayer[];
+  art: (player: PublicPlayer) => ArtName;
+};
 
 /** Everyone lined up along the front of the stage. */
 export function Cast({ players, art }: Props) {

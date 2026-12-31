@@ -6,6 +6,7 @@ import type { TuneName } from '../sound/tunes';
 import { HostMenu } from './HostMenu';
 import { TvFinalReveal, TvFinalVoting } from './TvFinal';
 import { TvLobby } from './TvLobby';
+import { TvMaking } from './TvMaking';
 import { TvReveal, TvVoting } from './TvMatchup';
 import { TvScoreboard } from './TvScoreboard';
 import { TvWinner } from './TvWinner';
@@ -22,6 +23,8 @@ const MUSIC: Partial<Record<RoomView['phase']['name'], TuneName>> = {
   lobby: 'lobby',
   answering: 'writing',
   'final-answering': 'writing',
+  sketching: 'writing',
+  captioning: 'writing',
 };
 
 /** Sound comes from the TV only. */
@@ -71,6 +74,9 @@ function Scene({ view, endsAt, send, onShown }: SceneProps) {
   if (isIn(view, 'scoreboard')) return <TvScoreboard view={view} />;
   if (isIn(view, 'final-voting')) return <TvFinalVoting view={view} endsAt={endsAt} />;
   if (isIn(view, 'final-reveal')) return <TvFinalReveal {...{ view, endsAt, onShown }} />;
+  if (isIn(view, 'sketching') || isIn(view, 'captioning')) {
+    return <TvMaking view={view} endsAt={endsAt} />;
+  }
   if (isIn(view, 'winner')) {
     const onPlayAgain = () => send({ type: 'play-again' });
     return <TvWinner {...{ view, onShown, onPlayAgain }} />;

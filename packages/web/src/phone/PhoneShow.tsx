@@ -1,6 +1,8 @@
 import type { ClientMessage, PublicPlayer, RevealedAnswer, RoomView } from '@mattbox/game';
 import { monsterArt } from '../Art';
+import { StoredSketch } from '../StoredSketch';
 import { isIn, namesOf, place, playerById, points, type ViewOf } from '../show';
+import { PhoneDrawing } from './PhoneDrawing';
 import { PhoneLobby } from './PhoneLobby';
 import { PhoneMessage } from './PhoneMessage';
 import { PhoneVoting } from './PhoneVoting';
@@ -48,6 +50,42 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
         me={me}
         prompt={view.phase.prompt}
         corner="Final"
+        endsAt={endsAt}
+        isUpToDate={isUpToDate}
+        onAnswer={(text) => send({ type: 'answer', step, prompt: 0, text })}
+      />
+    );
+  }
+
+  if (isIn(view, 'sketching')) {
+    const { yours, turn, of } = view.phase;
+    if (!yours || yours.sent) return <PassedOn me={me} corner={`Step ${turn} of ${of}`} />;
+    return (
+      <PhoneDrawing
+        key={step}
+        draftId={`${code} ${me.id} ${step}`}
+        me={me}
+        prompt={yours.line}
+        endsAt={endsAt}
+        isUpToDate={isUpToDate}
+        onDraw={(drawing) => send({ type: 'draw', step, drawing })}
+      />
+    );
+  }
+
+  if (isIn(view, 'captioning')) {
+    const { yours, turn, of } = view.phase;
+    const corner = `Step ${turn} of ${of}`;
+    if (!yours) return <SitOut me={me} corner={corner} />;
+    if (yours.sent) return <PassedOn me={me} corner={corner} />;
+    return (
+      <PhoneWriting
+        key={step}
+        draftId={`${code} ${me.id} ${step}`}
+        me={me}
+        picture={<StoredSketch id={yours.sketch} label="The sketch you were passed" />}
+        label="What’s going on here?"
+        corner={corner}
         endsAt={endsAt}
         isUpToDate={isUpToDate}
         onAnswer={(text) => send({ type: 'answer', step, prompt: 0, text })}
@@ -138,6 +176,24 @@ const Done = (common: Common) => (
     title="Bag on. You’re done"
     art="bag-calm"
     note="Waiting for the others. No peeking."
+  />
+);
+
+const PassedOn = (common: Common) => (
+  <PhoneMessage
+    {...common}
+    title="Lovely. Passing it on"
+    art={monsterArt(common.me.monster, 'happy')}
+    note="Waiting for the others. No peeking."
+  />
+);
+
+const SitOut = (common: Common) => (
+  <PhoneMessage
+    {...common}
+    title="Sit this one out"
+    art={monsterArt(common.me.monster, 'calm')}
+    note="Nobody sketched anything for you to describe. Back in a moment."
   />
 );
 

@@ -31,6 +31,7 @@ function show(state: Partial<ShowState>) {
   let full: ShowState = {
     connection: 'online',
     view: null,
+    drawings: {},
     endsAt: 0,
     isUpToDate: true,
     isEntering: false,
@@ -185,6 +186,45 @@ test('the TV still shows who is away once the show is on', () => {
     },
   });
   expect(screen.getAllByText('Away')).toHaveLength(1);
+});
+
+describe('a turn of Sketchy Lines', () => {
+  const players = [player('Jo'), player('Dan'), player('Priya')];
+  const describing = (you: RoomView['you']): RoomView => ({
+    ...lobby(you, players),
+    game: 'sketch',
+    phase: {
+      name: 'captioning',
+      turn: 2,
+      of: 3,
+      yours: null,
+      remainingMs: 1000,
+      movesOnInMs: 3000,
+    },
+  });
+
+  test('the TV shows the step, and everyone who is playing', () => {
+    show({ view: describing({ role: 'host' }) });
+    expect(screen.getByText('2 of 3')).toBeDefined();
+    const names = screen.getAllByRole('listitem').map(({ textContent }) => textContent);
+    expect(names).toEqual(['Jo', 'Dan', 'Priya']);
+  });
+
+  test('a phone with nothing to describe says so', () => {
+    show({ view: describing({ role: 'player', id: 'Jo' }) });
+    expect(screen.getByRole('heading', { name: 'Sit this one out' })).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  test('a phone says when the sketch it was passed is still loading', () => {
+    const view = describing({ role: 'player', id: 'Jo' });
+    const phase = { ...view.phase, yours: { sketch: 'd1', sent: false } } as RoomView['phase'];
+    const { update } = show({ view: { ...view, phase } });
+    expect(screen.getByRole('img', { name: /still loading$/ }).textContent).toBe('Loading…');
+    update({ drawings: { d1: [] } });
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.getByRole('img', { name: 'The sketch you were passed' })).toBeDefined();
+  });
 });
 
 test('a phone in the lobby shows who has joined, and who is away', () => {

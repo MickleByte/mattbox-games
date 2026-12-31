@@ -1,7 +1,8 @@
 import { type PublicPlayer, RULES } from '@mattbox/game';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { read, write } from '../storage';
 import { useCountdown } from '../useCountdown';
+import { useVisibleHeight } from '../useVisibleHeight';
 import { PhoneFrame } from './PhoneFrame';
 
 type Draft = { id: string; text: string };
@@ -16,7 +17,10 @@ type Props = {
   /** Tells this box from every other, so that a refresh brings back what was in it. */
   draftId: string;
   me: PublicPlayer;
-  prompt: string;
+  /** What to write about: a prompt, or a picture. */
+  prompt?: string;
+  picture?: ReactNode;
+  label?: string;
   corner: string;
   endsAt: number;
   isUpToDate: boolean;
@@ -24,10 +28,22 @@ type Props = {
 };
 
 /** Give this a `key` per prompt, so that each one starts with its own box. */
-export function PhoneWriting({ draftId, me, prompt, corner, endsAt, isUpToDate, onAnswer }: Props) {
+export function PhoneWriting({
+  draftId,
+  me,
+  prompt,
+  picture,
+  label = 'Your answer',
+  corner,
+  endsAt,
+  isUpToDate,
+  onAnswer,
+}: Props) {
   const [text, setText] = useState(() => savedDraft(draftId));
   useEffect(() => write(() => sessionStorage, DRAFT_KEY, { id: draftId, text }), [draftId, text]);
   const seconds = useCountdown(endsAt);
+  const form = useRef<HTMLFormElement>(null);
+  useVisibleHeight(form);
   const hasText = text.trim() !== '';
   const isUp = seconds === 0;
 
@@ -47,10 +63,11 @@ export function PhoneWriting({ draftId, me, prompt, corner, endsAt, isUpToDate, 
   };
 
   return (
-    <PhoneFrame title={prompt} me={me} corner={corner}>
-      <form className="writing-form" onSubmit={submit}>
+    <PhoneFrame {...(prompt ? { title: prompt } : {})} me={me} corner={corner}>
+      <form ref={form} className="writing-form" onSubmit={submit}>
+        {picture && <div className="writing-picture">{picture}</div>}
         <div className="phone-row">
-          <label htmlFor="answer">Your answer</label>
+          <label htmlFor="answer">{label}</label>
           <span className="phone-clock" role="timer">
             {seconds}
           </span>

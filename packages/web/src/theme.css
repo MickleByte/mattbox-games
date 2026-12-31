@@ -85,6 +85,21 @@ button:disabled {
   background: #fff;
 }
 
+.sketch-loading {
+  fill: var(--ink);
+  font-size: 110px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  /* Most drawings get here before this shows. */
+  animation: sketch-loading 0.4s step-end backwards;
+}
+
+@keyframes sketch-loading {
+  from {
+    opacity: 0;
+  }
+}
+
 .marquee {
   padding: 16px 16px 14px;
   border: 9px solid var(--gold);

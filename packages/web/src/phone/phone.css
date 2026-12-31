@@ -172,6 +172,14 @@
   font: 900 2rem / 1.15 var(--body);
 }
 
+.writing-picture {
+  align-self: center;
+  width: min(312px, 100%);
+  padding: 9px;
+  border-radius: 16px;
+  background: #fff;
+}
+
 .counter {
   font-size: 1.25rem;
   text-align: right;
@@ -226,6 +234,41 @@
 
 .phone:has(textarea:focus) .button-gold {
   min-height: 60px;
+}
+
+/* The picture moves over, to make room beside it for what usually goes below. */
+.writing-form:has(.writing-picture):has(textarea:focus) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+}
+
+.writing-form:has(textarea:focus) > :not(.writing-picture, .phone-row) {
+  grid-column: 1 / -1;
+}
+
+.writing-form:has(textarea:focus) .writing-picture {
+  grid-area: 1 / 1;
+  /* What the keyboard leaves, less everything else on the screen. */
+  width: clamp(130px, var(--visible-height, 320px) - 190px, 224px);
+  padding: 7px;
+  border-radius: 14px;
+}
+
+.writing-form:has(textarea:focus) .writing-picture + .phone-row {
+  grid-area: 1 / 2;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-left: 6px;
+  line-height: 1.15;
+}
+
+.phone:has(textarea:focus) .writing-picture ~ .counter {
+  position: static;
+  grid-area: 1 / 2;
+  align-self: end;
+  line-height: 1;
 }
 
 .choices {
@@ -320,6 +363,7 @@
 .phone:has(.pad) .button-gold {
   flex: none;
   min-height: 72px;
+  margin-top: auto;
 }
 
 /* Pulling the page down while drawing must not refresh it, and two fingers must not zoom. */
@@ -330,7 +374,8 @@ html:has(.pad) {
 
 .pad {
   position: relative;
-  flex: 1 1 0;
+  /* As tall as the screen is wide, less the margins, if there is room. */
+  flex: 0 1 calc(min(100vw, 480px) - 40px);
   min-height: 160px;
   display: grid;
   place-items: center;

@@ -4,7 +4,7 @@ import { Art, monsterArt } from '../Art';
 import { Fit } from '../Fit';
 
 type Props = {
-  title: string;
+  title?: string;
   /** Who is holding this phone, once they have joined. */
   me?: PublicPlayer | undefined;
   corner?: ReactNode;
@@ -23,11 +23,13 @@ export function PhoneFrame({ title, me, corner, children }: Props) {
             <span>{corner}</span>
           </header>
         )}
-        <h1 className="marquee">
-          <Fit max={title.length > 24 ? 30 : 40} className="marquee-text">
-            {title}
-          </Fit>
-        </h1>
+        {title && (
+          <h1 className="marquee">
+            <Fit max={title.length > 24 ? 30 : 40} className="marquee-text">
+              {title}
+            </Fit>
+          </h1>
+        )}
         {children}
       </div>
     </main>
