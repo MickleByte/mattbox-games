@@ -77,6 +77,28 @@ describe('gives up in the end when', () => {
   });
 });
 
+test('a late config or answer cannot bring the page back after it has given up', async () => {
+  vi.useFakeTimers();
+  render(<App />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const backend = FakeSocket.last;
+  backend.dispatchEvent(new Event('open'));
+  const { id } = JSON.parse(backend.sent[0] ?? '');
+  await act(() => vi.advanceTimersByTimeAsync(READY_WITHIN_MS));
+  receive(backend, { type: 'pong', id });
+  expect(screen.getByRole('status').textContent).toContain('lost the stage');
+
+  cleanup();
+  Reflect.deleteProperty(FakeSocket, 'last');
+  let reply = (_: Response) => {};
+  vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (reply = resolve)));
+  render(<App />);
+  await act(() => vi.advanceTimersByTimeAsync(READY_WITHIN_MS));
+  reply(Response.json({ wsUrl: 'ws://backend' }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(FakeSocket.last).toBeUndefined();
+});
+
 test('says so when the connection drops', async () => {
   render(<App />);
   (await socket()).dispatchEvent(new Event('close'));
