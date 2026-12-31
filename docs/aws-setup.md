@@ -132,7 +132,7 @@ EOF
 - `mattbox-preview-cfn` builds those stacks. Everything it can name has to start with `mattbox-pr-`. AWS picks random names for the WebSocket API and the CloudFront distribution, so there it may use anything that is not tagged as prod's. Each prod deploy also bans it from prod's own two by name.
 - `mattbox-preview-limit` caps every role inside a PR stack. Without it, a PR could give itself a role that can do more.
 - CloudFront's origin access controls and header policies cannot be tagged. PR stacks may add and delete them, but not change them. AWS refuses to delete one that is in use, so prod's are safe.
-- The `application-autoscaling` permissions are only there because AWS insists on them to delete any table. They only cover tables, but cannot be limited to some of them. Nothing here uses autoscaling, prod included.
+- The `application-autoscaling` permissions are only there because AWS insists on them to delete any table. They only cover tables. AWS gives autoscaling targets random IDs, so they cannot be limited to PR stacks. They cannot harm prod, because its table is billed per request and has no autoscaling to delete. A test keeps it that way.
 - PR stacks upload to a bucket of their own. Files there are deleted after 30 days.
 
 ## 3. Add the repository secrets
