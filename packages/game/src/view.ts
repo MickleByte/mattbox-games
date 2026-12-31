@@ -42,6 +42,21 @@ type Matchup = { round: number; number: number; of: number; prompt: string };
 /** One turn at the chains in Sketchy Lines. `turn` counts from 1. */
 type Turn = Clock & { turn: number; of: number; finished: string[] };
 
+/** Without who made it, which nobody is told until the starter has picked a favourite. */
+export type BoardLink = { sketch: string } | { line: string };
+
+/** One chain, as far as it has got on the TV. */
+type Board = {
+  /** Which chain this is, counting from 1, of those with something in them. */
+  number: number;
+  of: number;
+  starter: string;
+  prompt: string;
+  links: BoardLink[];
+  /** How many links are still to come. */
+  left: number;
+};
+
 export type PhaseView =
   | { name: 'lobby' }
   | (Clock & {
@@ -82,6 +97,12 @@ export type PhaseView =
       /** The ID of the sketch to describe. Null for the TV, and for a player who has none. */
       yours: { sketch: string; sent: boolean } | null;
     })
+  | (Clock & Board & { name: 'unrolling' })
+  /** `choices` are places in `links`. The starter's own sketch is not one. */
+  | (Clock & Board & { name: 'picking'; choices: number[] })
+  /** `authors` are in the same order as `links`. */
+  | (RevealClock &
+      Board & { name: 'favourite'; authors: string[]; pick: number | null; points: number })
   | { name: 'winner'; standings: Standing[] }
   /** What phones get instead of a result that the TV is still building up to. */
   | { name: 'suspense' };

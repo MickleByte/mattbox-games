@@ -16,6 +16,7 @@ export const bagheads: Game = {
   moveOn,
   waitingFor,
   hidesVotes,
+  hasResult: () => true,
   revealMs,
   submitAnswer,
   submitVote,

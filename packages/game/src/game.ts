@@ -26,6 +26,10 @@ export type Game = {
    * always runs its full time.
    */
   hidesVotes(room: Room): boolean;
+  /** The one player who may move this phase on by hand, if there is one. */
+  leader?(room: Room): string | null;
+  /** Whether there is a result yet. A show that ends before then goes back to the lobby. */
+  hasResult(room: Room): boolean;
   /** How long a result gets on screen, or null when there is none on it. */
   revealMs(room: Room): number | null;
   /** These return the same room if there is nothing to change. */
