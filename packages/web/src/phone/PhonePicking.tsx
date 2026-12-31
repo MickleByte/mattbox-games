@@ -1,4 +1,5 @@
 import type { PublicPlayer } from '@mattbox/game';
+import { Fit } from '../Fit';
 import { StoredSketch } from '../StoredSketch';
 import type { ViewOf } from '../show';
 import { useCountdown } from '../useCountdown';
@@ -22,7 +23,7 @@ export function PhonePicking({ me, view, endsAt, onPick }: Props) {
   );
   return (
     <PhoneFrame title="Pick your favourite" me={me} corner={clock}>
-      <p className="picks-note">It started as “{prompt}”. Here’s what they did to it.</p>
+      <p className="picks-note">It started as “{prompt}”.</p>
       <div className="picks">
         {choices.map((choice, i) => {
           const link = links[choice];
@@ -33,13 +34,15 @@ export function PhonePicking({ me, view, endsAt, onPick }: Props) {
               {'sketch' in link ? (
                 <StoredSketch id={link.sketch} label="Sketch" />
               ) : (
-                <span className="choice-text">{link.line}</span>
+                <Fit max={22} className="picks-line">
+                  <span>{link.line}</span>
+                </Fit>
               )}
             </button>
           );
         })}
       </div>
-      <p className="phone-note">Whoever made it gets 1,000 points.</p>
+      <p className="picks-note">Whoever made it gets 1,000 points.</p>
     </PhoneFrame>
   );
 }
