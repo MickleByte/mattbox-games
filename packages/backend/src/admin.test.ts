@@ -1,4 +1,4 @@
-import { type Prompt, RULES } from '@mattbox/game';
+import { type GameId, type Prompt, RULES } from '@mattbox/game';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { startTestBackend, TEST_PASSWORD, type TestBackend } from '../local/testBackend';
 import { createAdmin } from './admin';
@@ -12,9 +12,9 @@ afterEach(() => backend.stop());
 
 const NEW: Prompt = { text: 'A brand new prompt', kind: 'normal', enabled: true };
 
-async function logIn(address?: string) {
+async function logIn(address?: string, game: GameId = 'bagheads') {
   const screen = await backend.connect(address);
-  await screen.send({ type: 'admin-login', password: TEST_PASSWORD });
+  await screen.send({ type: 'admin-login', password: TEST_PASSWORD, game });
   const token = screen.last('admin')?.token ?? '';
   /** The newest list, put back together from its pages. */
   const prompts = () => {
@@ -23,7 +23,7 @@ async function logIn(address?: string) {
     return all.slice(first).flatMap((page) => page.prompts);
   };
   const save = (replaces: string | null, change: Partial<Prompt>) =>
-    screen.send({ type: 'admin-save', token, id: 'save-1', replaces, change });
+    screen.send({ type: 'admin-save', token, game, id: 'save-1', replaces, change });
   return { ...screen, token, prompts, save };
 }
 
@@ -37,9 +37,16 @@ describe('getting in', () => {
   test('without a valid login, nothing can be read or changed', async () => {
     const screen = await backend.connect();
     for (const token of ['', 'made-up']) {
-      await screen.send({ type: 'admin-prompts', token });
+      await screen.send({ type: 'admin-prompts', token, game: 'bagheads' });
       expect(screen.last('refused')?.reason).toBe('admin-expired');
-      await screen.send({ type: 'admin-save', token, id: '1', replaces: null, change: NEW });
+      await screen.send({
+        type: 'admin-save',
+        token,
+        game: 'bagheads',
+        id: '1',
+        replaces: null,
+        change: NEW,
+      });
       expect(screen.last('refused')?.reason).toBe('admin-expired');
     }
     expect(screen.last('prompts')).toBeUndefined();
@@ -49,7 +56,7 @@ describe('getting in', () => {
   test('a login runs out', async () => {
     const admin = await logIn();
     backend.clock.now += 13 * 60 * 60 * 1000;
-    await admin.send({ type: 'admin-prompts', token: admin.token });
+    await admin.send({ type: 'admin-prompts', token: admin.token, game: 'bagheads' });
     expect(admin.last('refused')?.reason).toBe('admin-expired');
   });
 
@@ -63,7 +70,9 @@ describe('getting in', () => {
         newId: () => 'x',
         passwordHash,
       });
-      await expect(admin({ type: 'admin-prompts', token }, 'here')).rejects.toMatchObject({
+      await expect(
+        admin({ type: 'admin-prompts', token, game: 'bagheads' }, 'here'),
+      ).rejects.toMatchObject({
         reason: 'admin-expired',
       });
     }
@@ -71,7 +80,8 @@ describe('getting in', () => {
 
   test('guessing is cut off, even with many guesses at once, and even if one is right', async () => {
     const guesser = await backend.connect('203.0.113.9');
-    const guess = (password: string) => guesser.send({ type: 'admin-login', password });
+    const guess = (password: string) =>
+      guesser.send({ type: 'admin-login', password, game: 'bagheads' });
     await Promise.all(Array.from({ length: 12 }, (_, i) => guess(`guess ${i}`)));
     const reasons = guesser.inbox.map((message) => 'reason' in message && message.reason);
     expect(reasons.filter((why) => why === 'wrong-password')).toHaveLength(10);
@@ -115,6 +125,34 @@ describe('changing prompts', () => {
     expect((await backend.store.loadPrompts()).normal).toContain(text);
     expect(await backend.store.loadPrompts('sketch')).toEqual(before);
     expect(before.normal.length).toBeGreaterThanOrEqual(60);
+  });
+
+  test('works the same for Sketchy Lines, and leaves Bagheads alone', async () => {
+    const before = await backend.store.loadPrompts();
+    const admin = await logIn(undefined, 'sketch');
+    expect(admin.prompts().length).toBeGreaterThanOrEqual(60);
+    expect(admin.last('prompts')?.game).toBe('sketch');
+    await admin.save(null, { ...NEW, text: 'A snail on a skateboard' });
+    await admin.save('A snail on a skateboard', { text: 'Two snails on a skateboard' });
+    expect((await backend.store.loadPrompts('sketch')).normal).toContain(
+      'Two snails on a skateboard',
+    );
+    await admin.save('Two snails on a skateboard', { enabled: false });
+    expect((await backend.store.loadPrompts('sketch')).normal).not.toContain(
+      'Two snails on a skateboard',
+    );
+    expect(admin.prompts()).toContainEqual({
+      text: 'Two snails on a skateboard',
+      kind: 'normal',
+      enabled: false,
+    });
+    expect(await backend.store.loadPrompts()).toEqual(before);
+  });
+
+  test('one login opens both games', async () => {
+    const admin = await logIn();
+    await admin.send({ type: 'admin-prompts', token: admin.token, game: 'sketch' });
+    expect(admin.last('prompts')?.game).toBe('sketch');
   });
 
   test('a change of wording does not switch a prompt back on', async () => {

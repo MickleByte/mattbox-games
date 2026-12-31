@@ -58,10 +58,10 @@ export type Store = {
   loadDrawing(code: string, id: string): Promise<Drawing | null>;
   /** The prompts in use for a game. */
   loadPrompts(game?: GameId): Promise<PromptPack>;
-  /** Every prompt for Bagheads. The first call fills an empty database with the starter pack. */
-  loadPromptBook(): Promise<PromptBook>;
+  /** Every prompt for a game. The first call fills an empty database with its starter pack. */
+  loadPromptBook(game: GameId): Promise<PromptBook>;
   /** Saves only if nobody else has saved since `previousVersion`. */
-  savePromptBook(prompts: Prompt[], previousVersion: number): Promise<boolean>;
+  savePromptBook(game: GameId, prompts: Prompt[], previousVersion: number): Promise<boolean>;
   /** Counts a login attempt, and returns how many there have been lately. */
   countLogin(who: string, now: number): Promise<number>;
   forgetLogins(who: string, now: number): Promise<void>;
@@ -70,13 +70,12 @@ export type Store = {
 };
 
 const connectionKey = (connectionId: string) => ({ pk: `CONNECTION#${connectionId}`, sk: 'META' });
-const PROMPTS_KEY = { pk: 'PROMPTS', sk: 'META' };
 /**
  * Each game has its own item. Versions from before Sketchy Lines rewrite the whole Bagheads one, and
  * would drop anything else that was in it.
  */
 const BOOKS: Record<GameId, { Key: { pk: string; sk: string }; starter: PromptPack }> = {
-  bagheads: { Key: PROMPTS_KEY, starter: STARTER_PACK },
+  bagheads: { Key: { pk: 'PROMPTS', sk: 'META' }, starter: STARTER_PACK },
   sketch: { Key: { pk: 'PROMPTS', sk: 'SKETCH' }, starter: SKETCH_PACK },
 };
 /** Each 15-minute window has its own count, so that old attempts drop away. */
@@ -173,15 +172,15 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
   };
 
   return {
-    loadPromptBook: () => loadPromptBook('bagheads'),
+    loadPromptBook,
     loadPrompts: async (game = 'bagheads') => packOf((await loadPromptBook(game)).prompts),
 
-    async savePromptBook(prompts, previousVersion) {
+    async savePromptBook(game, prompts, previousVersion) {
       try {
         await db.send(
           new PutCommand({
             TableName,
-            Item: { ...PROMPTS_KEY, ...toItem(prompts), version: previousVersion + 1 },
+            Item: { ...BOOKS[game].Key, ...toItem(prompts), version: previousVersion + 1 },
             ConditionExpression:
               previousVersion === 0 ? 'attribute_not_exists(#version)' : '#version = :previous',
             ExpressionAttributeNames: { '#version': 'version' },

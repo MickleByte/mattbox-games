@@ -1,4 +1,4 @@
-import type { ClientMessage, Prompt, ServerMessage } from '@mattbox/game';
+import type { ClientMessage, GameId, Prompt, ServerMessage } from '@mattbox/game';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AdminPage } from './AdminPage';
@@ -28,8 +28,12 @@ const receive = (message: ServerMessage) =>
   act(async () => {
     FakeSocket.latest.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
   });
-const list = (version: number, prompts: Prompt[], saved: string | null = null) =>
-  receive({ type: 'prompts', version, from: 0, total: prompts.length, prompts, saved });
+const list = (
+  version: number,
+  prompts: Prompt[],
+  saved: string | null = null,
+  game: GameId = 'bagheads',
+) => receive({ type: 'prompts', game, version, from: 0, total: prompts.length, prompts, saved });
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const click = (name: string) => fireEvent.click(button(name));
 const texts = () => screen.queryAllByRole('listitem').map(({ textContent }) => textContent);
@@ -62,7 +66,7 @@ afterEach(() => {
 });
 
 test('shows the list once every page is here, and ignores pages of an older one', async () => {
-  const page = { type: 'prompts', total: 3, saved: null } as const;
+  const page = { type: 'prompts', game: 'bagheads', total: 3, saved: null } as const;
   await receive({ ...page, version: 2, from: 0, prompts: BOOK.slice(0, 2) });
   expect(texts()).toEqual([]);
   await receive({ ...page, version: 1, from: 0, prompts: [prompt('Old')] });
@@ -121,7 +125,9 @@ test('a save that gets no answer says so, keeps the draft and connects again', a
   await act(async () => {
     FakeSocket.latest.dispatchEvent(new Event('open'));
   });
-  expect(FakeSocket.latest.sent).toEqual([{ type: 'admin-prompts', token: 'token' }]);
+  expect(FakeSocket.latest.sent).toEqual([
+    { type: 'admin-prompts', token: 'token', game: 'bagheads' },
+  ]);
   await list(1, BOOK);
   expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
   expect(addBox().value).toBe('My draft');
@@ -132,7 +138,7 @@ test('a save counts even if a newer list overtakes the one that says so', async 
   await list(1, BOOK);
   fireEvent.change(addBox(), { target: { value: 'My draft' } });
   click('Add prompt');
-  const answer = { type: 'prompts', total: 3, saved: lastSave().id } as const;
+  const answer = { type: 'prompts', game: 'bagheads', total: 3, saved: lastSave().id } as const;
   await receive({ ...answer, version: 2, from: 0, prompts: BOOK.slice(0, 2) });
   await list(3, BOOK);
   await receive({ ...answer, version: 2, from: 2, prompts: BOOK.slice(2) });
@@ -173,4 +179,84 @@ test('an edit can be saved again after a rename whose answer got lost', async ()
     replaces: 'Second',
     change: { text: 'Third time lucky', kind: 'normal' },
   });
+});
+
+test('each game has a tab, which asks for the latest list and keeps what is half-typed', async () => {
+  expect(FakeSocket.latest.sent).toEqual([
+    { type: 'admin-prompts', token: 'token', game: 'bagheads' },
+  ]);
+  await list(1, BOOK);
+  fireEvent.change(addBox(), { target: { value: 'My draft' } });
+
+  click('Sketchy Lines');
+  expect(FakeSocket.latest.sent.at(-1)).toEqual({
+    type: 'admin-prompts',
+    token: 'token',
+    game: 'sketch',
+  });
+  await list(1, [prompt('A snail')], null, 'sketch');
+  expect(texts()).toEqual([expect.stringContaining('A snail')]);
+  // There is no final to pick for, and less room.
+  expect(screen.queryByRole('combobox', { name: 'Used in' })).toBeNull();
+  const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Prompt' });
+  expect(box.maxLength).toBe(45);
+  fireEvent.change(box, { target: { value: 'A cow' } });
+  click('Add prompt');
+  expect(lastSave()).toMatchObject({ game: 'sketch', replaces: null, change: { text: 'A cow' } });
+  await list(2, [prompt('A cow'), prompt('A snail')], lastSave().id, 'sketch');
+  expect(texts()).toHaveLength(2);
+
+  click('Bagheads');
+  // The one we have will do until then.
+  expect(texts()).toHaveLength(BOOK.length);
+  expect(FakeSocket.latest.sent.at(-1)).toMatchObject({ type: 'admin-prompts', game: 'bagheads' });
+  await list(2, [prompt('From someone else'), ...BOOK]);
+  expect(texts()).toHaveLength(BOOK.length + 1);
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Prompt' }).value).toBe('My draft');
+});
+
+test('a new connection asks for the game on screen', async () => {
+  await list(1, BOOK);
+  click('Sketchy Lines');
+  await list(1, [prompt('A snail')], null, 'sketch');
+  const first = FakeSocket.latest;
+  await act(async () => {
+    first.dispatchEvent(new Event('close'));
+  });
+  await vi.waitFor(() => expect(FakeSocket.latest).not.toBe(first), { timeout: 3000 });
+  await act(async () => {
+    FakeSocket.latest.dispatchEvent(new Event('open'));
+  });
+  expect(FakeSocket.latest.sent).toEqual([
+    { type: 'admin-prompts', token: 'token', game: 'sketch' },
+  ]);
+});
+
+test('a list from before the connection dropped is asked for again when it is opened', async () => {
+  await list(1, BOOK);
+  click('Sketchy Lines');
+  await list(1, [prompt('A snail')], null, 'sketch');
+  click('Bagheads');
+  await list(1, BOOK);
+  fireEvent.change(addBox(), { target: { value: 'Four' } });
+  click('Add prompt');
+  const first = FakeSocket.latest;
+  await act(async () => {
+    first.dispatchEvent(new Event('close'));
+  });
+  click('Sketchy Lines');
+  await vi.waitFor(() => expect(FakeSocket.latest).not.toBe(first), { timeout: 3000 });
+  await act(async () => {
+    FakeSocket.latest.dispatchEvent(new Event('open'));
+  });
+  await list(1, [prompt('A snail')], null, 'sketch');
+  expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+
+  click('Bagheads');
+  expect(FakeSocket.latest.sent).toEqual([
+    { type: 'admin-prompts', token: 'token', game: 'sketch' },
+    { type: 'admin-prompts', token: 'token', game: 'bagheads' },
+  ]);
+  await list(2, [prompt('Four'), ...BOOK]);
+  expect(texts()).toHaveLength(4);
 });

@@ -62,3 +62,32 @@ describe('saving a prompt', () => {
     expect(savePrompt(full, 'Prompt 1', prompt('Changed'))).toHaveLength(RULES.maxPrompts);
   });
 });
+
+describe('saving something to draw', () => {
+  const DRAW = Array.from({ length: 9 }, (_, i) => prompt(`Draw ${i}`));
+
+  test('is held to what fits above a drawing', () => {
+    const fits = 'x'.repeat(RULES.maxAnswerLength);
+    expect(savePrompt(DRAW, null, prompt(fits), 'sketch')[0]?.text).toBe(fits);
+    expect(() => savePrompt(DRAW, null, prompt(`${fits}x`), 'sketch')).toThrow(
+      reason('sketch-prompt-invalid'),
+    );
+  });
+
+  test('refuses the same thing twice, and anything for a final', () => {
+    expect(() => savePrompt(DRAW, null, prompt('draw 3!'), 'sketch')).toThrow(
+      reason('prompt-taken'),
+    );
+    expect(() => savePrompt(DRAW, null, prompt('New', { kind: 'final' }), 'sketch')).toThrow(
+      reason('bad-message'),
+    );
+  });
+
+  test('always leaves one for each of eight players', () => {
+    const eight = savePrompt(DRAW, 'Draw 0', { enabled: false }, 'sketch');
+    expect(packOf(eight).normal).toHaveLength(RULES.maxPlayers);
+    expect(() => savePrompt(eight, 'Draw 1', { enabled: false }, 'sketch')).toThrow(
+      reason('sketch-prompts-needed'),
+    );
+  });
+});

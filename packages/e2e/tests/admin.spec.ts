@@ -49,3 +49,33 @@ test('log in, then add, edit and switch off a prompt', async ({ page }) => {
   await page.getByLabel('Show', { exact: true }).selectOption('final');
   await expect(row.getByRole('button', { name: 'Switch off' })).toBeVisible();
 });
+
+test('add, edit and switch off something to draw', async ({ page }) => {
+  const text = `Test drawing ${Date.now()}`;
+  await page.goto('/?admin');
+  await expect(page.getByText('Connecting…')).toBeHidden();
+  await page.getByLabel('Password').fill(getPassword());
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByRole('button', { name: 'Sketchy Lines' }).click();
+  await expect(page.getByRole('heading', { name: 'Add something to draw' })).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Prompt' }).fill(text);
+  await page.getByRole('button', { name: 'Add prompt' }).click();
+  await page.getByRole('searchbox', { name: 'Search prompts' }).fill(text);
+  const row = page.getByRole('listitem');
+  await expect(row).toHaveCount(1);
+
+  await row.getByRole('button', { name: 'Edit' }).click();
+  const form = page.getByRole('region', { name: 'Edit a prompt' });
+  await form.getByRole('textbox', { name: 'Prompt' }).fill(`${text} edited`);
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(row).toContainText(`${text} edited`);
+
+  await row.getByRole('button', { name: 'Switch off' }).click();
+  await expect(row.getByRole('button', { name: 'Switch on' })).toBeVisible();
+
+  // Bagheads never hears of it.
+  await page.getByRole('button', { name: 'Bagheads' }).click();
+  await page.getByRole('searchbox', { name: 'Search prompts' }).fill(text);
+  await expect(row).toHaveCount(0);
+});

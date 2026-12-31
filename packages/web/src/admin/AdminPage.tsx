@@ -1,5 +1,13 @@
-import { cleanText, type Prompt, type PromptKind, RULES } from '@mattbox/game';
+import {
+  cleanText,
+  GAME_IDS,
+  type GameId,
+  PROMPT_RULES,
+  type Prompt,
+  type PromptKind,
+} from '@mattbox/game';
 import { type FormEvent, useState } from 'react';
+import { GAME_INFO } from '../games';
 import { PromptForm } from './PromptForm';
 import { useAdmin } from './useAdmin';
 
@@ -19,16 +27,39 @@ function matches({ text, kind, enabled }: Prompt, filter: Filter, search: string
 }
 
 export function AdminPage() {
-  const { online, busy, expired, prompts, problem, saved, logIn, save } = useAdmin();
+  const admin = useAdmin();
+  const { online, busy, expired, game, prompts, problem, saved, logIn, open, save } = admin;
+  const hasAny = Object.keys(prompts).length > 0;
   return (
     <main className="admin">
       <h1>Mattbox prompts</h1>
-      {(expired || !prompts) && <LogIn busy={busy} onLogIn={logIn} />}
-      {prompts && (
-        <div hidden={expired}>
-          <PromptList busy={busy} prompts={prompts} saved={saved} onSave={save} />
-        </div>
+      {(expired || !hasAny) && <LogIn busy={busy} onLogIn={logIn} />}
+      {hasAny && !expired && (
+        <nav className="admin-games" aria-label="Games">
+          {GAME_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={id === game}
+              disabled={busy}
+              onClick={() => open(id)}
+            >
+              {GAME_INFO[id].name}
+            </button>
+          ))}
+        </nav>
       )}
+      {/* Hidden rather than taken away, so that nothing half-typed is lost. */}
+      {GAME_IDS.map((id) => {
+        const list = prompts[id];
+        return (
+          list && (
+            <div key={id} hidden={expired || id !== game}>
+              <PromptList {...{ busy, saved }} game={id} prompts={list} onSave={save} />
+            </div>
+          )
+        );
+      })}
       {!online && (
         <p className="toast" role="status">
           Connecting…
@@ -69,6 +100,7 @@ function LogIn({ busy, onLogIn }: { busy: boolean; onLogIn: (password: string) =
 }
 
 type ListProps = {
+  game: GameId;
   /** While something is being saved. */
   busy: boolean;
   prompts: Prompt[];
@@ -78,7 +110,8 @@ type ListProps = {
   onSave: (replaces: string | null, change: Partial<Prompt>) => string;
 };
 
-function PromptList({ busy, prompts, saved, onSave }: ListProps) {
+function PromptList({ game, busy, prompts, saved, onSave }: ListProps) {
+  const { hasFinal, maxLength } = PROMPT_RULES[game];
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [editing, setEditing] = useState<Prompt | null>(null);
@@ -94,16 +127,17 @@ function PromptList({ busy, prompts, saved, onSave }: ListProps) {
   const saveEdit = (opened: Prompt, next: Pick<Prompt, 'text' | 'kind'>) => {
     // If the answer to an earlier save got lost, the prompt may already have its new wording.
     const name = names.find((text) => prompts.some((prompt) => prompt.text === text));
-    setNames([...names, cleanText(next.text, RULES.maxPromptLength) ?? next.text]);
+    setNames([...names, cleanText(next.text, maxLength) ?? next.text]);
     return onSave(name ?? opened.text, next);
   };
 
   return (
     <>
       <section className="admin-card">
-        <h2>Add a prompt</h2>
+        <h2>{game === 'sketch' ? 'Add something to draw' : 'Add a prompt'}</h2>
         <PromptForm
           key={added}
+          game={game}
           start={EMPTY}
           button="Add prompt"
           busy={busy}
@@ -111,6 +145,11 @@ function PromptList({ busy, prompts, saved, onSave }: ListProps) {
           saved={saved}
           onSaved={() => setAdded(added + 1)}
         />
+        {game === 'sketch' && (
+          <p className="admin-hint">
+            Up to {maxLength} characters, because it has to fit above a drawing on a phone.
+          </p>
+        )}
       </section>
       <section className="admin-tools">
         <input
@@ -125,11 +164,13 @@ function PromptList({ busy, prompts, saved, onSave }: ListProps) {
           value={filter}
           onChange={(event) => setFilter(event.target.value as Filter)}
         >
-          {Object.entries(FILTERS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
+          {Object.entries(FILTERS)
+            .filter(([value]) => hasFinal || value === 'all' || value === 'off')
+            .map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
         </select>
       </section>
       <p className="admin-count">
@@ -139,6 +180,7 @@ function PromptList({ busy, prompts, saved, onSave }: ListProps) {
       {editing && (
         <section className="admin-card admin-editing" aria-label="Edit a prompt">
           <PromptForm
+            game={game}
             start={editing}
             button="Save"
             busy={busy}

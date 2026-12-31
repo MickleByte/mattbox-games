@@ -94,3 +94,23 @@ describe('drawings', () => {
     parse.mockRestore();
   });
 });
+
+test('an admin page that does not say which game it means gets Bagheads', () => {
+  const ask = { type: 'admin-prompts', token: 'abc' };
+  expect(parseClientMessage(JSON.stringify(ask))).toEqual({ ...ask, game: 'bagheads' });
+  expect(parseClientMessage(JSON.stringify({ ...ask, game: 'sketch' }))).toEqual({
+    ...ask,
+    game: 'sketch',
+  });
+});
+
+test.each([
+  { type: 'admin-login', password: 'abc' },
+  { type: 'admin-prompts', token: 'abc' },
+  { type: 'admin-save', token: 'abc', id: '1', replaces: null, change: { text: 'A cow' } },
+])('$type about a game that does not exist is not taken to mean Bagheads', (message) => {
+  expect(parseClientMessage(JSON.stringify(message))).toEqual({ ...message, game: 'bagheads' });
+  for (const game of ['poker', 'toString', null, 1, '']) {
+    expect(parseClientMessage(JSON.stringify({ ...message, game }))).toBeNull();
+  }
+});
