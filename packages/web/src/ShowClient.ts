@@ -28,7 +28,6 @@ async function loadBackendUrl(): Promise<string> {
   return ((await response.json()) as { wsUrl: string }).wsUrl;
 }
 
-/** Keeps one screen connected to its room, through locked phones, refreshes and dropped wifi. */
 type Entry = Extract<ClientMessage, { type: 'create' | 'join' }>;
 type WithoutToken<T> = T extends unknown ? Omit<T, 'token'> : never;
 
@@ -38,6 +37,7 @@ const createToken = () =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
 
+/** Keeps one screen connected to its room, through locked phones, refreshes and dropped wifi. */
 export class ShowClient {
   private state: ShowState = { connection: 'connecting', view: null, endsAt: 0, problem: null };
   private readonly listeners = new Set<() => void>();
