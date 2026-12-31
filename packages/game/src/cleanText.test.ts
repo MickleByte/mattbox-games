@@ -6,6 +6,7 @@ test.each([
   ['Big\n\tJo', 'Big Jo'],
   ['J\u202eo\u200b', 'Jo'],
   ['Zoë 🎉', 'Zoë 🎉'],
+  ['Zoe\u0308', 'Zo\u00eb'],
   ['<b>Jo</b>', '<b>Jo</b>'],
 ])('cleans %j', (input, expected) => {
   expect(cleanText(input, 12)).toBe(expected);
