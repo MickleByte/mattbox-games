@@ -218,7 +218,7 @@ describe('what each screen is sent', () => {
           name: room.phase.name,
           turn: turn + 1,
           of: turnsIn(chainsIn(room)),
-          finished: { in: 0, needed: 6 },
+          finished: { in: 0, of: 6 },
           yours: { ...from, sent: false },
           remainingMs: expect.any(Number),
           movesOnInMs: expect.any(Number),
@@ -259,7 +259,7 @@ describe('what each screen is sent', () => {
       expect(JSON.stringify([tv, ...phones])).not.toMatch(/"p\d"/);
       counts.push(finished);
     };
-    // Whoever has the chain that p0 missed has nothing to do, so two are needed.
+    // Whoever has the chain that p0 missed has nothing to do, and nobody hears about it.
     check();
     const [first = '', last = ''] = waitingFor(room);
     room = takeTurn(room, first);
@@ -268,14 +268,21 @@ describe('what each screen is sent', () => {
     room = takeTurn(room, last);
     check();
     expect(counts).toEqual([
-      { in: 0, needed: 2 },
-      { in: 1, needed: 2 },
-      { in: 0, needed: 3 },
+      { in: 0, of: 3 },
+      { in: 1, of: 3 },
+      { in: 0, of: 3 },
     ]);
   });
 
-  test('someone who has been removed is not counted', () => {
-    const room = removePlayer(takeTurn(sketchingWith(4), 'p1'), 'p0', context());
-    expect(seenBy(room, 'p1')).toMatchObject({ finished: { in: 1, needed: 3 } });
+  test.each([
+    ['had sent something', 'p1'],
+    ['had not', 'p2'],
+  ])('removing a player does not show that they %s', (_, removed) => {
+    const room = takeTurn(takeTurn(sketchingWith(4), 'p0'), 'p1');
+    const finished = { in: 2, of: 4 };
+    expect(seenBy(room, 'p0')).toMatchObject({ finished });
+    const without = removePlayer(room, removed, context());
+    expect(seenBy(without, 'p0')).toMatchObject({ finished });
+    expect(viewFor(without, { role: 'host' }, 0).phase).toMatchObject({ finished });
   });
 });
