@@ -180,7 +180,7 @@
   background: #fff;
 }
 
-.chain-newest {
+.paper {
   align-self: center;
   width: 236px;
   aspect-ratio: 1;
@@ -192,7 +192,7 @@
   color: var(--ink);
 }
 
-.chain-newest p {
+.paper p {
   padding: 8px;
   font-size: 1.75rem;
   font-weight: 900;
@@ -200,6 +200,55 @@
   overflow-wrap: anywhere;
   text-align: center;
   text-wrap: balance;
+}
+
+.picks-note {
+  font-size: 1.25rem;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 10px;
+}
+
+.phone .picks button {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: 0;
+  display: grid;
+  place-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 6px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 1.375rem;
+  line-height: 1.12;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.picks .choice-text {
+  padding: 2px 6px 0;
+}
+
+.picks .choice-badge {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  width: 38px;
+  height: 38px;
+  font-size: 1.4375rem;
+  line-height: 43px;
+}
+
+/* Four choices need the room. */
+.phone:has(.picks) .awning {
+  display: none;
 }
 
 .phone-end {

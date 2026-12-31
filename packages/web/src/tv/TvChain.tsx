@@ -1,8 +1,15 @@
-import { playerById, type ViewOf } from '../show';
+import type { PublicPlayer } from '@mattbox/game';
+import { useEffect, useState } from 'react';
+import { Art, monsterArt } from '../Art';
+import { Fit } from '../Fit';
+import { playerById, points, type ViewOf } from '../show';
+import { sounds } from '../sound/sounds';
+import { FAVOURITE_BEATS, msUntil, useBeats } from '../useBeats';
 import { Board } from './Board';
+import { Clock } from './Clock';
 import { TvFrame } from './TvFrame';
 
-export const chainCorner = ({ number, of }: { number: number; of: number }) => ({
+const cornerFor = ({ number, of }: { number: number; of: number }) => ({
   label: 'Chain',
   value: `${number} of ${of}`,
 });
@@ -14,10 +21,89 @@ export function TvUnrolling({ view }: { view: ViewOf<'unrolling'> }) {
   return (
     <TvFrame
       title={`${playerById(players, starter).name}’s chain`}
-      corner={chainCorner(phase)}
+      corner={cornerFor(phase)}
       code={code}
     >
       <Board prompt={prompt} links={links} left={left} ringed={links.length - 1} />
     </TvFrame>
   );
 }
+
+/** The whole chain, with a number on everything that its starter may pick. */
+export function TvPicking({ view, endsAt }: { view: ViewOf<'picking'>; endsAt: number }) {
+  const { phase, players, code } = view;
+  const { starter, prompt, links, choices } = phase;
+  const { name } = playerById(players, starter);
+  const numberOf = (link: number) => choices.indexOf(link) + 1;
+  return (
+    <TvFrame title={`${name}, which one’s your favourite?`} corner={cornerFor(phase)} code={code}>
+      <Board
+        prompt={prompt}
+        links={links}
+        faded={[...links.keys()].filter((link) => !choices.includes(link))}
+        pin={(link) =>
+          choices.includes(link) ? (
+            <span className="badge badge-small board-number">{numberOf(link)}</span>
+          ) : (
+            <p className="board-credit">
+              <Fit max={24}>{name}’s own</Fit>
+            </p>
+          )
+        }
+      />
+      <Clock endsAt={endsAt} className="clock-side" />
+    </TvFrame>
+  );
+}
+
+type FavouriteProps = { view: ViewOf<'favourite'>; endsAt: number; onShown: () => void };
+
+/** The same board, now with who made each part, and who got the points. */
+export function TvFavourite({ view, endsAt, onShown }: FavouriteProps) {
+  const { phase, players, code } = view;
+  const { prompt, links, authors, pick } = phase;
+  const [lengthMs] = useState(() => msUntil(endsAt));
+  const beat = useBeats(FAVOURITE_BEATS, lengthMs);
+  const hasPick = pick !== null;
+  // With no favourite, there is nothing to build up to.
+  const isShown = !hasPick || beat >= FAVOURITE_BEATS.length;
+  useEffect(() => {
+    if (isShown) onShown();
+  }, [isShown, onShown]);
+  useEffect(() => {
+    // Returned so that the sound stops if the host skips ahead.
+    if (!isShown) return sounds.play('drumRoll', ((FAVOURITE_BEATS[0] ?? 0) * lengthMs) / 1000);
+    if (hasPick) return sounds.play('reveal');
+  }, [isShown, hasPick, lengthMs]);
+
+  const winner = hasPick ? playerById(players, authors[pick] ?? '') : null;
+  let title = 'No favourite this time';
+  if (winner) title = isShown ? `${winner.name} gets the points!` : 'And the favourite is…';
+  return (
+    <TvFrame title={title} corner={cornerFor(phase)} code={code}>
+      <Board
+        prompt={prompt}
+        links={links}
+        ringed={isShown ? pick : null}
+        {...(isShown && {
+          pin: (link: number) => (
+            <Credit player={playerById(players, authors[link] ?? '')} isWinner={link === pick} />
+          ),
+        })}
+      />
+      {isShown && winner && (
+        <div className="favourite-winner arrives">
+          <Art name={monsterArt(winner.monster, 'happy')} />
+          <p>+{points(phase.points)}</p>
+        </div>
+      )}
+    </TvFrame>
+  );
+}
+
+const Credit = ({ player, isWinner }: { player: PublicPlayer; isWinner: boolean }) => (
+  <p className={`board-credit ${isWinner ? 'board-credit-winner' : ''}`}>
+    <Art name={monsterArt(player.monster, isWinner ? 'happy' : 'calm')} />
+    <Fit max={24}>{player.name}</Fit>
+  </p>
+);

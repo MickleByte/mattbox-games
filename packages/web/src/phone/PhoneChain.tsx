@@ -1,6 +1,6 @@
 import type { PublicPlayer } from '@mattbox/game';
-import { StoredSketch } from '../StoredSketch';
 import type { ViewOf } from '../show';
+import { Paper } from './Paper';
 import { PhoneFrame } from './PhoneFrame';
 
 type Props = { me: PublicPlayer; view: ViewOf<'unrolling'>; onNext: () => void };
@@ -10,16 +10,9 @@ export function PhoneChain({ me, view, onNext }: Props) {
   const { prompt, links, left } = view.phase;
   const total = links.length + left;
   const newest = links.at(-1);
-  const isLine = newest && 'line' in newest;
   return (
     <PhoneFrame title="Your chain, your show" me={me} corner={`${links.length} of ${total}`}>
-      <div className="chain-newest">
-        {newest && 'sketch' in newest ? (
-          <StoredSketch id={newest.sketch} label="On the big screen now" />
-        ) : (
-          <p>{isLine ? newest.line : prompt}</p>
-        )}
-      </div>
+      <Paper link={newest ?? { line: prompt }} label="On the big screen now" />
       <p className="phone-note">
         {links.length > 1 || !newest ? 'On the big screen now.' : `It started as “${prompt}”.`}
       </p>
