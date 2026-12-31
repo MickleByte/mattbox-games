@@ -1,8 +1,11 @@
-# MVP scope
+# Scope
 
-A party game for 3-8 people in one room. A TV or laptop shows the host screen, and players join from a phone browser with a room code. Players write funny answers to prompts, two answers go head to head, and everyone else votes.
+Party games for 3-8 people in one room. A TV or laptop shows the host screen, and players join from a phone browser with a room code. The host chooses the game in the lobby.
 
-**Out of scope:** drawing game, player accounts, saved history, audience mode, voice narration, matchmaking, remote play.
+- **Bagheads:** players write funny answers to prompts, two answers go head to head, and everyone else votes.
+- **Sketchy Lines:** players draw a prompt, the next player says what they see, someone else draws that, and so on. It is being built, and stays hidden until it is finished. The technical design is in [sketchy-lines.md](sketchy-lines.md).
+
+**Out of scope:** player accounts, saved history, audience mode, voice narration, matchmaking, remote play.
 
 ## Architecture
 
@@ -18,7 +21,7 @@ A party game for 3-8 people in one room. A TV or laptop shows the host screen, a
 - **Seats:** a private token in the browser lets a phone or TV take its place again after a refresh or a lost connection.
 - **One UI build** serves every environment. The backend URL comes from a runtime config file.
 
-## Game rules
+## Bagheads rules
 
 - Two normal rounds, then a final.
 - **Normal round:** as many prompts as players. Each prompt goes to two players, and each player gets two prompts.
@@ -29,3 +32,31 @@ A party game for 3-8 people in one room. A TV or laptop shows the host screen, a
 - **Final:** everyone answers the same prompt, then votes for one answer that is not their own. Points are tripled. Ties are joint wins.
 - The host can skip ahead, end the show, or remove a player. Answers a removed player already sent still count, and nobody waits for them. For the rest of that round the vote count is hidden and each vote runs its full time, because either could give away who wrote what. With fewer than three players left, the show goes to the winner.
 - Default timers are 90 seconds to answer and 20 to vote. All timers are configurable so tests run quickly.
+
+## Sketchy Lines rules
+
+A **line** is words and a **sketch** is a drawing. A **chain** is a starting prompt and everything that grew from it.
+
+### Making the chains
+
+- Everyone gets a different starting prompt and sketches it. That starts their chain.
+- Each chain then passes to someone new at every step, who writes a line for the sketch or sketches the line. They see only the step before theirs. Everyone works at once, on a different chain each.
+- A full chain is the starting prompt and its first sketch, then line, sketch, line, sketch from other players. That is five steps, each by a different person.
+- With three or four players, a chain has as many steps as there are players. Nobody works on the same chain twice.
+- The passing order is shuffled, so a chain does not always pass between the same two people.
+- 75 seconds to sketch and 40 to write a line. Whatever is on the phone when time runs out is sent, two seconds early as in Bagheads.
+- If someone sends nothing, the next player gets the latest sketch or line that the chain does have. The starting prompt counts as a line. If they need a sketch and there is none, they sit that step out.
+
+### The reveal
+
+- One chain at a time. The TV shows it as one board, in order: the starting prompt, then every sketch and line. It opens on the starting prompt and the first sketch, with an empty space for each step to come.
+- The player who started the chain fills the next space from their phone. After 15 seconds it fills by itself, so a dead phone cannot stall the show.
+- A step that nobody sent has no space on the board.
+- Then they have 20 seconds to pick a favourite from the lines and sketches that other players made. They cannot pick the starting prompt or their own sketch. Its author gets 1,000 points. No pick, no points. If other players added nothing, there is no pick.
+- Until the pick, the TV says whose chain it is, and nothing about who made the rest. Then the same board shows who made each sketch and line, and who got the points.
+- Most points wins. Ties are joint wins.
+
+### Leaving early
+
+- The host can skip ahead, end the show, or remove a player. What a removed player already sent stays in its chain, and nobody waits for them. Their own chain is still revealed, by the clock and with no pick.
+- If the show ends, or drops below three players, before the first reveal, it goes back to the lobby. After that it goes to the winner, on the scores so far.
