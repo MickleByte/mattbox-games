@@ -20,6 +20,11 @@ import { STARTER_PACK } from './starterPack';
 const CONNECTION_TTL_SECONDS = 3 * 60 * 60;
 /** Counted from the last thing that happened in the room. */
 const ROOM_TTL_SECONDS = 6 * 60 * 60;
+/**
+ * A room's time starts again on every change, and a drawing's does not. So a drawing gets much longer,
+ * for a show that stops for dinner halfway.
+ */
+const DRAWING_TTL_SECONDS = 24 * 60 * 60;
 
 const LOGIN_WINDOW_SECONDS = 15 * 60;
 const ADMIN_TOKEN_TTL_SECONDS = 12 * 60 * 60;
@@ -248,7 +253,7 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
     },
 
     async saveDrawing(code, id, drawing, now) {
-      const ttl = expiry(now, ROOM_TTL_SECONDS);
+      const ttl = expiry(now, DRAWING_TTL_SECONDS);
       await db.send(new PutCommand({ TableName, Item: { ...drawingKey(code, id), drawing, ttl } }));
     },
 
