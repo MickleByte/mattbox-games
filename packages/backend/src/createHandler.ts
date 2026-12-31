@@ -1,10 +1,12 @@
 import {
+  activePlayers,
   addPlayer,
   type ClientMessage,
   type Connection,
   type Context,
   createRoom,
   createRoomCode,
+  endGame,
   type Member,
   memberByConnection,
   memberByToken,
@@ -13,9 +15,11 @@ import {
   type RandomInt,
   Refusal,
   type Room,
+  removePlayer,
   resolveTimers,
   seatOf,
   setConnection,
+  skip,
   startShow,
   submitAnswer,
   submitVote,
@@ -43,6 +47,13 @@ export type SocketEvent = {
 };
 
 const MAX_ATTEMPTS = 25;
+
+/** Says the seat is lost, because even a phone still running an older version understands that. */
+const REMOVED = {
+  type: 'refused',
+  reason: 'lost-seat',
+  message: 'The host has taken you out of this show.',
+} as const;
 
 export function createHandler({ store, send, now, randomInt, newId }: Dependencies) {
   /**
@@ -83,7 +94,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   async function broadcast(stored: StoredRoom): Promise<void> {
     const members: Member[] = [
       { role: 'host' },
-      ...stored.room.players.map(({ id }) => ({ role: 'player', id }) as const),
+      ...activePlayers(stored.room).map(({ id }) => ({ role: 'player', id }) as const),
     ];
     // One broken connection must not stop everyone else hearing the news.
     const results = await Promise.allSettled(members.map((member) => sendView(stored, member)));
@@ -114,13 +125,15 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
    * Runs on every ping. API Gateway does not promise to say when a screen goes away, but sending to
    * everyone finds out.
    */
-  async function checkRoom(connectionId: string, isSeated: boolean): Promise<void> {
+  async function checkRoom(connectionId: string, seat: string | null): Promise<void> {
     const code = await store.roomCodeFor(connectionId);
     const stored = code ? await store.loadRoom(code, now()) : null;
     if (!stored) return;
-    if (memberByConnection(stored.room, connectionId)) await broadcast(stored);
+    if (memberByConnection(stored.room, connectionId)) return broadcast(stored);
+    if (!seat) return;
     // It was told when it lost its seat, but the message may not have arrived.
-    else if (isSeated) await send(connectionId, { type: 'replaced' });
+    const isTaken = memberByToken(stored.room, seat) !== null;
+    await send(connectionId, isTaken ? { type: 'replaced' } : REMOVED);
   }
 
   /**
@@ -152,9 +165,9 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
   /** Tells a screen that it has its seat, or that a newer connection has it. */
   async function confirmSeat({ connectionId }: Connection, stored: StoredRoom): Promise<void> {
     const member = memberByConnection(stored.room, connectionId);
-    if (!member) return void (await send(connectionId, { type: 'replaced' }));
+    const token = member && seatOf(stored.room, member).token;
+    if (!token) return void (await send(connectionId, { type: 'replaced' }));
     const { code } = stored.room;
-    const { token } = seatOf(stored.room, member);
     await send(connectionId, { type: 'seated', code, token, role: member.role });
     await broadcast(stored);
   }
@@ -245,6 +258,18 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     else await sendView(stored, requireMember(stored.room, connectionId));
   }
 
+  async function remove(connectionId: string, playerId: string): Promise<void> {
+    let removed: string | null = null;
+    await play(connectionId, (room, member, context) => {
+      requireHost(member);
+      const next = removePlayer(room, playerId, context);
+      const player = room.players.find(({ id }) => id === playerId);
+      removed = next === room ? null : (player?.connectionId ?? null);
+      return next;
+    });
+    if (removed) await send(removed, REMOVED);
+  }
+
   async function receive(connection: Connection, body: string | undefined): Promise<void> {
     const { connectionId } = connection;
     const message = parseClientMessage(body);
@@ -253,7 +278,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
       case 'ping':
         await store.touchConnection(connectionId, now());
         await send(connectionId, { type: 'pong', id: message.id });
-        return checkRoom(connectionId, message.isSeated);
+        return checkRoom(connectionId, message.seat);
       case 'create':
         return create(connection, message);
       case 'join':
@@ -273,6 +298,18 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
           requireHost(member);
           return playAgain(room);
         });
+      case 'skip':
+        return play(connectionId, (room, member, context) => {
+          requireHost(member);
+          return skip(room, message.step, context);
+        });
+      case 'end-game':
+        return play(connectionId, (room, member) => {
+          requireHost(member);
+          return endGame(room);
+        });
+      case 'remove':
+        return remove(connectionId, message.player);
       case 'answer':
         return play(connectionId, (room, member, context) =>
           submitAnswer(room, requirePlayer(member), message, context),
