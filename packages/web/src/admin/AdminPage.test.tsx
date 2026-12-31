@@ -85,13 +85,13 @@ test('a draft is only cleared once it has been added', async () => {
   expect(addBox().value).toBe('');
 });
 
-test('an edit sends only what changed, and stays open until that is saved', async () => {
+test('an edit stays open until it is saved', async () => {
   await list(1, BOOK);
   click('Edit “Two”');
   const box = editBox();
   if (box) fireEvent.change(box, { target: { value: 'Second' } });
   click('Save');
-  expect(lastSave()).toMatchObject({ replaces: 'Two', change: { text: 'Second' } });
+  expect(lastSave()).toMatchObject({ replaces: 'Two', change: { text: 'Second', kind: 'normal' } });
   await list(2, BOOK, 'something else');
   expect(editBox()?.value).toBe('Second');
   await list(3, [prompt('Second')], lastSave().id);
@@ -154,4 +154,23 @@ test('an edit stays open when its prompt changes, and when the login runs out', 
   await list(2, BOOK);
   expect(screen.queryByLabelText('Password')).toBeNull();
   expect(editBox()?.value).toBe('Half a thought');
+});
+
+test('an edit can be saved again after a rename whose answer got lost', async () => {
+  await list(1, BOOK);
+  click('Edit “Two”');
+  const type = (value: string) => {
+    const box = editBox();
+    if (box) fireEvent.change(box, { target: { value } });
+  };
+  type('Second');
+  click('Save');
+  await receive({ type: 'refused', reason: 'bad-message', message: 'Lost.' });
+  await list(2, [prompt('One'), prompt('Second'), prompt('Three')]);
+  type('Third time lucky');
+  click('Save');
+  expect(lastSave()).toMatchObject({
+    replaces: 'Second',
+    change: { text: 'Third time lucky', kind: 'normal' },
+  });
 });
