@@ -25,8 +25,9 @@ export const seats = {
     this.saveForThisTab(seat);
     write(() => localStorage, KEY, seat);
   },
+  clearForThisTab: () => write(() => sessionStorage, KEY, null),
   clear({ token }: SavedSeat) {
-    write(() => sessionStorage, KEY, null);
+    this.clearForThisTab();
     // Another tab may have saved a different seat since.
     if (this.forThisBrowser()?.token === token) write(() => localStorage, KEY, null);
   },

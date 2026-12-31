@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   activePlayers,
   addPlayer,
+  leaverByToken,
   memberByConnection,
   memberByToken,
   type Room,
@@ -36,7 +37,7 @@ const scoreOf = (room: Room, id: string) => room.players.find((p) => p.id === id
 /** Joins again with the token that the phone kept. */
 function comeBack(room: Room, id = 'p0'): Room {
   const token = room.players.find((player) => player.id === id)?.token ?? '';
-  const member = memberByToken(room, token);
+  const member = leaverByToken(room, token);
   if (!member) throw new Error('No way back');
   return setConnection(room, member, { connectionId: 'again', connectedAt: 9 });
 }
@@ -127,6 +128,10 @@ describe.each(PHASES)('leaving during %s', (_, room) => {
     });
   });
 
+  test('only joining again brings them back, not a late request for the old seat', () => {
+    expect(memberByToken(leave(room), 'secret-0')).toBeNull();
+  });
+
   test('they are not in the next show unless they come back', () => {
     expect(names(playAgain(endGame(leave(room))))).not.toContain('p0');
   });
@@ -134,7 +139,7 @@ describe.each(PHASES)('leaving during %s', (_, room) => {
 
 test('leaving the lobby frees the place', () => {
   const room = leave(lobbyOf(8));
-  expect(memberByToken(room, 'secret-0')).toBeNull();
+  expect(leaverByToken(room, 'secret-0')).toBeNull();
   const seat = { token: 'secret-0', connectionId: 'again', connectedAt: 9 };
   expect(addPlayer(room, { ...seat, id: 'new', name: 'Player 0' }).players).toHaveLength(8);
 });
@@ -153,7 +158,8 @@ test('the show ends when fewer than three are left', () => {
 });
 
 test('someone removed by the host has no way back', () => {
-  expect(memberByToken(removePlayer(startedWith(4), 'p0', context()), 'secret-0')).toBeNull();
+  const room = removePlayer(startedWith(4), 'p0', context());
+  expect(leaverByToken(room, 'secret-0')).toBeNull();
 });
 
 test('someone who comes back can still do what they had not done', () => {

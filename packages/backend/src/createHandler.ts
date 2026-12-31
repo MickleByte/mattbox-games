@@ -11,6 +11,7 @@ import {
   endGame,
   gameIdOf,
   leadOn,
+  leaverByToken,
   leaveShow,
   type Member,
   markShown,
@@ -223,7 +224,7 @@ export function createHandler(dependencies: Dependencies) {
     await takeSeat(connection, (sit) =>
       changeRoom(parsed, (room) => {
         // A double tap, or a phone that never heard that it was in, must not take a second seat.
-        const known = memberByToken(room, token);
+        const known = memberByToken(room, token) ?? leaverByToken(room, token);
         if (known) return sit(room, known);
         if (memberByConnection(room, connection.connectionId)) return room;
         return addPlayer(room, { id, token, name, ...connection });

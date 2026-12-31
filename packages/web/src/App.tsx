@@ -35,6 +35,9 @@ export function App({ client }: { client: ShowClient }) {
         >
           Play here instead
         </button>
+        <button type="button" className="button-link" onClick={() => client.startOver()}>
+          Join or host another room
+        </button>
       </PhoneFrame>
     );
   }

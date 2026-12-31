@@ -60,6 +60,15 @@ describe('leaving', () => {
     expect(tv.view().players[0]?.connected).toBe(true);
   });
 
+  test('a late request for the old seat does not undo it', async () => {
+    const { tv, code, jo } = await openRoom();
+    await tv.send({ type: 'start' });
+    await jo.send({ type: 'leave' });
+    await jo.send({ type: 'rejoin', code, token: jo.seat().token });
+    expect(jo.last('refused')?.reason).toBe('lost-seat');
+    expect(tv.view().players[0]).toMatchObject({ connected: false, gone: true });
+  });
+
   test('nobody else can take the place that was left', async () => {
     const { tv, code, jo } = await openRoom();
     await tv.send({ type: 'start' });

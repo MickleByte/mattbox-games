@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './room';
+import { comeBack, expect, test } from './room';
 
 async function leave(phone: Page) {
   await phone.getByRole('button', { name: 'Leave', exact: true }).click();
@@ -57,6 +57,19 @@ test('the host closes a room and opens another, and so can a phone', async ({ op
   if (!jo) throw new Error('No Jo');
   await jo.getByRole('button', { name: 'Hosting?' }).click();
   await expect(jo.getByTestId('room-code')).toBeVisible();
+});
+
+test('a screen that was replaced can go to another room', async ({ openRoom }) => {
+  const { tv, phones, code } = await openRoom(['Jo']);
+  const [jo] = phones;
+  if (!jo) throw new Error('No Jo');
+  const newTab = await comeBack(jo, code, 'Jo');
+  await expect(newTab.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
+  await jo.getByRole('button', { name: 'Join or host another room' }).click();
+  await jo.getByRole('button', { name: 'Hosting?' }).click();
+  await expect(jo.getByTestId('room-code')).not.toHaveText(code);
+  await expect(tv.getByText('1 of 8')).toBeVisible();
+  await expect(newTab.getByRole('heading', { name: 'You’re in, Jo' })).toBeVisible();
 });
 
 test('a refreshed phone that cannot get through can still leave', async ({ openRoom }) => {

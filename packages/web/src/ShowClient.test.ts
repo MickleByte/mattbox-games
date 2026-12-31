@@ -603,6 +603,52 @@ describe('leaving', () => {
     expect(second.sent).toEqual([]);
   });
 
+  test('is sent even if the view came before news of the seat, which must not be saved', async () => {
+    seats.save(seat);
+    const { client, first } = await start();
+    first.receive({ type: 'view', version: 1, view: view('Jo') });
+    client.leave();
+    expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'leave']);
+    first.receive({ type: 'seated', ...seat });
+    first.receive({ type: 'view', version: 2, view: view('Jo') });
+    expect([seats.forThisTab(), seats.forThisBrowser()]).toEqual([null, null]);
+    vi.advanceTimersByTime(ASK_AGAIN_AFTER_MS - 1);
+    expect(first.sent.filter(({ type }) => type === 'rejoin')).toHaveLength(1);
+  });
+
+  test('waits for the seat if it is still being asked for', async () => {
+    seats.save(seat);
+    const { client, first } = await start();
+    client.leave();
+    expect(first.sent.map(({ type }) => type)).toEqual(['rejoin']);
+    first.receive({ type: 'seated', ...seat });
+    expect(first.sent.map(({ type }) => type)).toEqual(['rejoin', 'leave']);
+    first.receive({ type: 'left' });
+    expect(client.isReturning).toBe(false);
+    expect(seats.forThisTab()).toBeNull();
+  });
+
+  test('says nothing about a seat that had already gone', async () => {
+    const { client, first } = await seated();
+    client.leave();
+    first.receive({ type: 'refused', reason: 'too-late', message: 'Too late' });
+    expect(client.getState()).toMatchObject({ view: { code: 'KVTR' }, problem: null });
+    first.receive({ type: 'refused', reason: 'lost-seat', message: 'No seat' });
+    expect(client.getState()).toMatchObject({ view: null, problem: null });
+  });
+
+  test('a replaced screen can start over, and the other one keeps the seat', async () => {
+    const { client, first } = await seated();
+    first.receive({ type: 'replaced' });
+    client.startOver();
+    const second = await socket(2);
+    second.open();
+    expect(client.getState()).toMatchObject({ view: null, connection: 'online' });
+    expect(second.sent).toEqual([]);
+    expect(seats.forThisTab()).toBeNull();
+    expect(seats.forThisBrowser()).toMatchObject(seat);
+  });
+
   test('a refreshed phone that cannot connect can still leave', async () => {
     seats.save(seat);
     const client = new ShowClient(null);

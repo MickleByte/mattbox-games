@@ -142,11 +142,21 @@ export class ShowClient {
     // Before the answer, so that a refresh in between does not ask for the seat back.
     seats.clear(this.seat);
     dropLink();
-    if (this.isSeated && this.post({ type: 'leave' })) {
-      this.leaveTimer = setTimeout(() => this.finishLeaving(), ASK_AGAIN_AFTER_MS);
-    } else {
+    clearTimeout(this.askTimer);
+    if (this.socket?.readyState !== WebSocket.OPEN) {
       this.finishLeaving();
+      return;
     }
+    this.leaveTimer = setTimeout(() => this.finishLeaving(), ASK_AGAIN_AFTER_MS);
+    // A view can come before we hear of the seat. With neither yet, this waits for the seat.
+    if (this.isSeated || this.hasView) this.post({ type: 'leave' });
+  }
+
+  /** For a screen whose seat another one has taken. That one keeps it. */
+  startOver(): void {
+    seats.clearForThisTab();
+    this.seat = null;
+    this.finishLeaving();
   }
 
   /** A connection belongs to one room, so the next room needs another one. */
@@ -288,6 +298,13 @@ export class ShowClient {
   }
 
   private receive(message: ServerMessage): void {
+    if (this.leaveTimer) {
+      // Late news of the seat must not save it again.
+      if (message.type === 'seated') this.post({ type: 'leave' });
+      const isOut = message.type === 'refused' && message.reason === 'lost-seat';
+      if (isOut) this.finishLeaving();
+      if (['seated', 'view', 'refused'].includes(message.type)) return;
+    }
     switch (message.type) {
       case 'pong':
         // A late answer to an earlier ping says nothing about how things are now.

@@ -72,8 +72,13 @@ export function memberByConnection(room: Room, connectionId: string): Member | n
 
 export function memberByToken(room: Room, token: string): Member | null {
   if (room.host.token === token) return { role: 'host' };
-  // Someone who left can still use theirs. Someone who was removed has none.
-  const player = room.players.find((p) => p.token === token);
+  const player = activePlayers(room).find((p) => p.token === token && !p.left);
+  return player ? { role: 'player', id: player.id } : null;
+}
+
+/** Someone who left, and may come back. Someone who was removed has no token to find. */
+export function leaverByToken(room: Room, token: string): Member | null {
+  const player = room.players.find((p) => p.token === token && p.left);
   return player ? { role: 'player', id: player.id } : null;
 }
 
