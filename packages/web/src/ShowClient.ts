@@ -49,6 +49,8 @@ export class ShowClient {
   private seat: SavedSeat | null = seats.forThisTab();
   /** False until the backend has given this connection its seat. Playing before that is refused. */
   private isSeated = false;
+  /** False until this connection has been sent a view. That can happen before we hear of the seat. */
+  private hasView = false;
   /** Sent again until the backend answers it. Its token makes that safe. */
   private entry: Entry | null = seats.entry();
   private askTimer: ReturnType<typeof setTimeout> | undefined;
@@ -180,6 +182,7 @@ export class ShowClient {
     // The view that comes with the seat starts the clock again.
     this.cancelTimeUp();
     previous?.close();
+    this.hasView = false;
     this.update({ isUpToDate: false });
     // Events from a socket we have already given up on are ignored.
     const current = (handle: (event: MessageEvent) => void) => (event: Event) => {
@@ -227,7 +230,7 @@ export class ShowClient {
       return;
     }
     this.pingId = String(Number(this.pingId) + 1);
-    this.post({ type: 'ping', id: this.pingId });
+    this.post({ type: 'ping', id: this.pingId, isSeated: this.isSeated });
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
       socket.close();
@@ -244,6 +247,7 @@ export class ShowClient {
       case 'seated': {
         const { code, token, role } = message;
         this.isSeated = true;
+        this.update({ isUpToDate: this.hasView });
         this.setEntry(null);
         this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
         seats.save(this.seat);
@@ -252,30 +256,36 @@ export class ShowClient {
       case 'view':
         this.show(message.version, message.view);
         return;
-      case 'refused':
-        // Requests can be repeated or corrected, so this may be the answer to an earlier one.
-        if (message.token && message.token !== (this.entry ?? this.seat)?.token) return;
+      case 'refused': {
+        const isLost = message.reason === 'lost-seat' || message.reason === 'removed';
+        if (isLost) this.forgetSeat();
+        // A new connection for the next try, so that late answers to this one cannot reach it.
+        if (isLost || this.entry) this.startAfresh();
         this.setEntry(null);
-        if (message.reason === 'lost-seat' || message.reason === 'removed') {
-          this.seat = null;
-          this.isSeated = false;
-          this.cancelTimeUp();
-          seats.clear();
-          this.update({ view: null });
-          // The old connection may still have answers on the way, about the seat that has gone.
-          const old = this.socket;
-          this.socket = null;
-          old?.close();
-          this.connect();
-        }
         this.showProblem(message.message);
         return;
+      }
       case 'replaced':
         this.update({ connection: 'replaced' });
         this.socket?.close();
         this.socket = null;
         return;
     }
+  }
+
+  private forgetSeat(): void {
+    if (this.seat) seats.clear(this.seat);
+    this.seat = null;
+    this.isSeated = false;
+    this.cancelTimeUp();
+    this.update({ view: null });
+  }
+
+  private startAfresh(): void {
+    const old = this.socket;
+    this.socket = null;
+    old?.close();
+    this.connect();
   }
 
   private show(version: number, view: RoomView): void {
@@ -290,6 +300,7 @@ export class ShowClient {
     }
     const remainingMs = 'remainingMs' in view.phase ? view.phase.remainingMs : null;
     const endsAt = performance.now() + (remainingMs ?? 0);
+    this.hasView = true;
     this.update({ view, endsAt, isUpToDate: this.isSeated });
 
     this.scheduleTimeUp(view);

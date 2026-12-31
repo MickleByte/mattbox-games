@@ -48,6 +48,13 @@ test('a late message cannot bring back a connection that has closed', async () =
   expect((await db.send(new GetCommand({ TableName: 'test', Key }))).Item).toBeUndefined();
 });
 
+test('any other failure to keep a connection is reported', async () => {
+  const send = async () => Promise.reject(new Error('down'));
+  const store = dynamoStore({ send } as never, 'test');
+  await expect(store.touchConnection('c1', 0)).rejects.toThrow('down');
+  await expect(store.bindConnection('c1', 'KVTR', 0)).rejects.toThrow('down');
+});
+
 test('a slow save cannot overwrite a newer room that got the same code', async () => {
   const store = dynamoStore(db, 'test');
   const HOURS = 60 * 60 * 1000;

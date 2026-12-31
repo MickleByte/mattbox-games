@@ -21,9 +21,10 @@ export const seats = {
     write(() => sessionStorage, KEY, seat);
     write(() => localStorage, KEY, seat);
   },
-  clear() {
+  clear({ token }: SavedSeat) {
     write(() => sessionStorage, KEY, null);
-    write(() => localStorage, KEY, null);
+    // Another tab may have saved a different seat since.
+    if (this.forThisBrowser()?.token === token) write(() => localStorage, KEY, null);
   },
   /** What this tab has asked for and not had an answer to, so that a refresh can ask again. */
   entry: () => read<Entry>(() => sessionStorage, ENTRY_KEY),
