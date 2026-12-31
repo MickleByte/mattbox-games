@@ -125,15 +125,20 @@ test('a player who does nothing does not hold up the show', async ({ openRoom })
   await expect(winner).toContainText('2,000');
 });
 
-test('a phone that refreshes mid-round keeps the answer it sent', async ({ openRoom }) => {
+test('a phone that refreshes mid-round keeps the answer it sent, and the one being typed', async ({
+  openRoom,
+}) => {
   const { tv, phones } = await openRoom(['Jo', 'Dan', 'Priya']);
   await tv.getByRole('button', { name: 'Start the show' }).click();
   const [jo] = phones;
   if (!jo) throw new Error('No Jo');
   await write(jo, 'Already sent');
   await expect(jo.getByText('2 of 2', { exact: true })).toBeVisible();
+  await expect(jo.getByLabel('Your answer')).toHaveValue('');
+  await jo.getByLabel('Your answer').fill('Half a thought');
   await jo.reload();
   await expect(jo.getByText('2 of 2', { exact: true })).toBeVisible();
+  await expect(jo.getByLabel('Your answer')).toHaveValue('Half a thought');
 });
 
 test('“Send it” stays on screen above an open keyboard, however long the prompt', async ({

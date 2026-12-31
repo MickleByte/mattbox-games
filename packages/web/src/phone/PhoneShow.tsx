@@ -28,6 +28,7 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
     return (
       <PhoneWriting
         key={`${step} ${next.index}`}
+        draftId={`${code} ${me.id} ${step} ${next.index}`}
         me={me}
         prompt={next.prompt}
         corner={`${yours.indexOf(next) + 1} of ${yours.length}`}
@@ -43,6 +44,7 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
     return (
       <PhoneWriting
         key={step}
+        draftId={`${code} ${me.id} ${step}`}
         me={me}
         prompt={view.phase.prompt}
         corner="Final"

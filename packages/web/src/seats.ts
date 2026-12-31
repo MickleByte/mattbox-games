@@ -1,4 +1,5 @@
 import type { ClientMessage, Member } from '@mattbox/game';
+import { read, write } from './storage';
 
 /** Proof that this browser has a place in a room. */
 export type SavedSeat = { code: string; token: string; role: Member['role']; name?: string };
@@ -32,23 +33,3 @@ export const seats = {
   entry: () => read<Entry>(() => sessionStorage, ENTRY_KEY),
   saveEntry: (entry: Entry | null) => write(() => sessionStorage, ENTRY_KEY, entry),
 };
-
-/** Where a browser blocks storage, even naming it can throw. */
-type OpenStorage = () => Storage;
-
-function read<T>(open: OpenStorage, key: string): T | null {
-  try {
-    return JSON.parse(open().getItem(key) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-
-function write(open: OpenStorage, key: string, value: unknown) {
-  try {
-    if (value) open().setItem(key, JSON.stringify(value));
-    else open().removeItem(key);
-  } catch {
-    // Private browsing can refuse storage. The game still works until a refresh.
-  }
-}
