@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { comeBack, expect, test } from '../tests/room';
 import { drawLine, lines, pad, starterAmong, startSketch } from '../tests/sketch';
 
@@ -112,6 +112,7 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
     await expect(credits.first()).toBeVisible();
     const authors = (await credits.allInnerTexts()).map((text) => text.trim());
     await expect(spaces).toHaveCount(authors.length + 1);
+    await expect(spaces.filter({ hasText: 'Loading…' })).toHaveCount(0);
     return Promise.all(
       authors.map(async (author, i) => {
         const space = spaces.nth(i + 1);
@@ -121,6 +122,18 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
         return `${author}: ${text || NAMES.indexOf(author) + 1}`;
       }),
     );
+  }
+
+  /** What one of the buttons to pick from has on it, and who that must be by. */
+  async function readPick(pick: Locator): Promise<string> {
+    const sketch = pick.getByRole('img', { name: 'Sketch', exact: true });
+    await expect(sketch.or(pick.locator('.picks-line'))).toBeVisible();
+    if (await sketch.isVisible()) {
+      const count = await lines(sketch).count();
+      return `${byName(count - 1)}: ${count}`;
+    }
+    const text = (await pick.locator('.picks-line').innerText()).trim();
+    return `${text.split(' says ')[0]}: ${text}`;
   }
 
   // The last turn runs its full time first, because someone never draws.
@@ -160,8 +173,7 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
       await phone(i).reload();
       await expect(picks.first()).toBeVisible();
     }
-    // Everything that somebody else made, and nothing of their own.
-    const offered = await picks.count();
+    const offered = await Promise.all((await picks.all()).map(readPick));
     if (i === NEVER_DRAWS) {
       await expect(tv.getByRole('heading', { name: 'No favourite this time' })).toBeVisible({
         timeout: 20_000,
@@ -173,10 +185,10 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
     }
     const parts = await readBoard();
     shown.push(...parts);
-    const others = parts.map((part) => part.split(':')[0] ?? '').filter((name) => name !== starter);
-    expect(offered).toBe(others.length);
+    // In order, everything that somebody else made, and nothing of their own.
+    expect(offered).toEqual(parts.filter((part) => !part.startsWith(`${starter}: `)));
     if (i !== NEVER_DRAWS) {
-      const winner = others.at(-1) ?? '';
+      const winner = offered.at(-1)?.split(':')[0] ?? '';
       await expect(tv.locator('.board-credit-winner')).toHaveText(winner);
       if (scores.has(winner)) scores.set(winner, (scores.get(winner) ?? 0) + 1000);
     }

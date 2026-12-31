@@ -37,3 +37,5 @@ For Sketchy Lines, also:
 4. **Lock** the phone halfway through a drawing, then unlock it and carry on.
 5. **Leave a drawing unsent** until the clock stops. It gets passed on.
 6. **Tap through** your own chain while you watch the TV. It keeps up with you.
+7. **Time a whole game**, and note where people wait or run out of time. Change the timers if it drags, and put the real times in [the rules](scope.md#how-long-it-takes).
+8. **Play one game with three people**, with only two things to pick from. Is it still fun?
