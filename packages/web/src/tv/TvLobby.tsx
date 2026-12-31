@@ -1,4 +1,4 @@
-import { type ClientMessage, type RoomView, RULES } from '@mattbox/game';
+import { type ClientMessage, type GameId, type RoomView, RULES } from '@mattbox/game';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import { monsterArt } from '../Art';
@@ -18,23 +18,31 @@ type Props = { view: RoomView; send: (message: ClientMessage) => void };
 export function TvLobby({ view, send }: Props) {
   const { code, game, players } = view;
   const [isChoosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<GameId | null>(null);
   useSoundOnRise('join', players.length);
   const corner = { label: 'Players', value: `${players.length} of ${RULES.maxPlayers}` };
 
-  if (isChoosing) {
+  // Stays open until the room has changed, so that nobody can start the old game by mistake.
+  if (isChoosing && picked !== game) {
     return (
       <TvGames
         code={code}
         corner={corner}
         current={game}
+        picked={picked}
         onChoose={(choice) => {
-          if (choice !== game) send({ type: 'choose-game', game: choice });
-          setChoosing(false);
+          // Sent again if it is tapped again, in case the first one got lost.
+          if (choice !== game || picked) send({ type: 'choose-game', game: choice });
+          setPicked(choice);
         }}
       />
     );
   }
 
+  const chooseGame = () => {
+    setPicked(null);
+    setChoosing(true);
+  };
   const canStart = players.length >= RULES.minPlayers;
   return (
     <TvFrame title="Welcome to Mattbox" corner={corner} code={code}>
@@ -63,7 +71,7 @@ export function TvLobby({ view, send }: Props) {
           >
             {canStart ? 'Start the show' : missing(players.length)}
           </button>
-          <button type="button" className="button-quiet" onClick={() => setChoosing(true)}>
+          <button type="button" className="button-quiet" onClick={chooseGame}>
             Change game
           </button>
         </div>

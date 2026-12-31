@@ -15,7 +15,7 @@ test('the host picks the new game, then changes back and starts Bagheads', async
   await tv.getByRole('button', { name: 'Change game' }).click();
   await tv.getByRole('button', { name: 'Play this one' }).click();
   await expect(tv.getByText('Bagheads')).toBeVisible();
-  for (const phone of phones) await expect(phone.getByText('Sketchy Lines')).toBeHidden();
+  for (const phone of phones) await expect(phone.getByText('Bagheads')).toBeVisible();
   await tv.getByRole('button', { name: 'Start the show' }).click();
   for (const phone of phones) await expect(phone.getByLabel('Your answer')).toBeVisible();
 });

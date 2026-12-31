@@ -26,17 +26,20 @@ type Props = {
   code: string;
   corner: { label: string; value: string };
   current: GameId;
+  /** The one that the host has tapped, if any. */
+  picked: GameId | null;
   onChoose: (game: GameId) => void;
 };
 
 /** What the host picks tonight's game from. */
-export function TvGames({ code, corner, current, onChoose }: Props) {
+export function TvGames({ code, corner, current, picked, onChoose }: Props) {
   return (
     <TvFrame title="What’s on tonight?" corner={corner} code={code}>
       <ul className="posters">
         {(['bagheads', 'sketch'] as const).map((game) => {
           const { name, line } = GAME_INFO[game];
           const isOn = game === current;
+          const label = game === picked ? 'One moment…' : 'Play this one';
           return (
             <li key={game} className={isOn ? 'poster poster-on' : 'poster'}>
               <div className="poster-picture">{POSTERS[game]}</div>
@@ -47,7 +50,7 @@ export function TvGames({ code, corner, current, onChoose }: Props) {
                 aria-describedby={`poster-${game}`}
                 onClick={() => onChoose(game)}
               >
-                {isOn ? 'On tonight' : 'Play this one'}
+                {isOn ? 'On tonight' : label}
               </button>
             </li>
           );
