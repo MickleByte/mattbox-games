@@ -1,4 +1,4 @@
-import { createRoomCode } from '@mattbox/game';
+import { createRoomCode, RULES } from '@mattbox/game';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { startTestBackend, type TestBackend, type TestScreen } from '../local/testBackend';
 import { numbersFrom } from './numbersFrom';
@@ -121,6 +121,54 @@ describe('asking again because the answer got lost', () => {
     expect(jo.last('replaced')).toBeUndefined();
     await tv.disconnect();
     expect(jo.view().hostConnected).toBe(false);
+  });
+
+  test('an older connection hears that a newer one has the seat, and gets it once that has gone', async () => {
+    const { phones, code } = await backend.openRoom(['Jo']);
+    const token = phones[0]?.seat().token ?? '';
+    await phones[0]?.disconnect();
+    const older = await backend.connect();
+    const newer = await backend.connect();
+    await newer.send({ type: 'rejoin', code, token });
+    await older.send({ type: 'rejoin', code, token });
+    expect(older.last('replaced')).toBeDefined();
+    expect(older.last('seated')).toBeUndefined();
+
+    await newer.disconnect();
+    await older.send({ type: 'rejoin', code, token });
+    expect(older.seat().token).toBe(token);
+  });
+
+  test('a copied join that takes a seat tells the screen that had it', async () => {
+    const { code } = await backend.openRoom();
+    const first = await backend.connect();
+    const copy = await backend.connect();
+    await first.send({ type: 'join', code, name: 'Jo', token });
+    await copy.send({ type: 'join', code, name: 'Jo', token });
+    expect(copy.seat().token).toBe(token);
+    expect(first.last('replaced')).toBeDefined();
+  });
+
+  test('a screen that joins another room, or takes another seat, gives up the first', async () => {
+    const one = await backend.openRoom(['Jo']);
+    const two = await backend.openRoom(['Dan']);
+    const [jo] = one.phones;
+    await jo?.send({ type: 'join', code: two.code, name: 'Jo', token });
+    expect(one.tv.view().players).toMatchObject([{ name: 'Jo', connected: false }]);
+    expect(two.tv.view().players).toMatchObject([{ name: 'Dan' }, { name: 'Jo', connected: true }]);
+
+    await two.phones[0]?.send({ type: 'rejoin', code: two.code, token });
+    expect(two.tv.view().players).toMatchObject([{ connected: false }, { connected: true }]);
+    expect(jo?.last('replaced')).toBeDefined();
+  });
+
+  test('a refusal says which request it answers', async () => {
+    const { phones, code } = await backend.openRoom(['Jo']);
+    const other = await backend.connect();
+    await other.send({ type: 'join', code, name: 'Jo', token });
+    expect(other.last('refused')).toMatchObject({ reason: 'name-taken', token });
+    await phones[0]?.send({ type: 'start' });
+    expect(phones[0]?.last('refused')).not.toHaveProperty('token');
   });
 
   test('a TV gets the room it already has, with everyone still in it', async () => {
@@ -321,12 +369,37 @@ describe('playing', () => {
     expect(phone.view().phase).toMatchObject({ yours: [{ answered: true }, { answered: false }] });
   });
 
+  test('a report that time is up cannot overtake an answer that is being saved', async () => {
+    const { tv, phones } = await started(['A', 'B', 'C']);
+    const [phone] = phones;
+    if (!phone) throw new Error('No phone');
+    const { phase, step } = phone.view();
+    if (phase.name !== 'answering') throw new Error('Not answering');
+    const before = backend.clock.now;
+    const { saveRoom } = backend.store;
+    const save = vi.spyOn(backend.store, 'saveRoom').mockImplementationOnce(async (...saving) => {
+      // The TV reports the deadline as late as it can without moving the show on.
+      backend.clock.now += phase.remainingMs + RULES.graceMs + RULES.settleMs - 1;
+      await tv.send({ type: 'time-up', step });
+      return saveRoom(...saving);
+    });
+    const prompt = phase.yours[0]?.index ?? -1;
+    await phone.send({ type: 'answer', step, prompt, text: 'Just in time' });
+    save.mockRestore();
+    expect(phone.last('refused')).toBeUndefined();
+    expect(phone.view().phase).toMatchObject({ yours: [{ answered: true }, { answered: false }] });
+    backend.clock.now += 1;
+    await tv.send({ type: 'time-up', step });
+    backend.clock.now = before;
+    expect(tv.view().step).toBe(step + 1);
+  });
+
   test('when every screen reports that time is up, the show moves on once', async () => {
     const { tv, phones } = await started(['A', 'B', 'C', 'D']);
     await answerAtOnce(phones);
     const { step } = tv.view();
     const before = backend.clock.now;
-    backend.clock.now += 20_000;
+    backend.clock.now += 22_000;
     await Promise.all([tv, ...phones].map((screen) => screen.send({ type: 'time-up', step })));
     backend.clock.now = before;
     expect(tv.view()).toMatchObject({ step: step + 1, phase: { name: 'reveal', number: 1 } });
@@ -357,6 +430,18 @@ describe('playing', () => {
     const { phase: resumed } = again.view();
     if (resumed.name !== 'answering') throw new Error('Not answering');
     expect(resumed.yours.map(({ answered }) => answered)).toEqual([true, false]);
+  });
+
+  test('nobody but the seated host can make the backend load the prompts', async () => {
+    const { phones } = await backend.openRoom(['A', 'B', 'C']);
+    const stranger = await backend.connect();
+    const load = vi.spyOn(backend.store, 'loadPrompts');
+    await stranger.send({ type: 'start' });
+    await phones[0]?.send({ type: 'start' });
+    expect(stranger.last('refused')?.reason).toBe('lost-seat');
+    expect(phones[0]?.last('refused')?.reason).toBe('not-host');
+    expect(load).not.toHaveBeenCalled();
+    load.mockRestore();
   });
 
   test('the TV cannot answer or vote', async () => {

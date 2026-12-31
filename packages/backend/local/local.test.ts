@@ -3,12 +3,13 @@ import { once } from 'node:events';
 import { connect } from 'node:net';
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { createRoom, resolveTimers } from '@mattbox/game';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createHandler } from '../src/createHandler';
 import { apiGatewaySender, type Send } from '../src/sender';
+import { STARTER_PACK } from '../src/starterPack';
 import { dynamoStore } from '../src/store';
 import { startDatabase } from './database';
 import { startGateway } from './gateway';
@@ -68,6 +69,27 @@ test('a save based on an old version is refused', async () => {
   expect(await store.saveRoom({ room, version: 2 }, 1, 1000)).toBe(true);
   expect(await store.saveRoom({ room, version: 2 }, 1, 1000)).toBe(false);
   expect(await store.loadRoom('KVTR', 1000)).toEqual({ room, version: 2 });
+});
+
+test('a deployment fills an empty table with prompts, and leaves edited ones alone', async () => {
+  const { endpoint, region, credentials } = database.config;
+  vi.stubEnv('TABLE_NAME', TABLE);
+  vi.stubEnv('AWS_ENDPOINT_URL_DYNAMODB', endpoint);
+  vi.stubEnv('AWS_REGION', region);
+  vi.stubEnv('AWS_ACCESS_KEY_ID', credentials.accessKeyId);
+  vi.stubEnv('AWS_SECRET_ACCESS_KEY', credentials.secretAccessKey);
+  const { handler: fillPrompts } = await import('../src/fillPrompts');
+  const Key = { pk: 'PROMPTS', sk: 'META' };
+  const saved = async () => (await db.send(new GetCommand({ TableName: TABLE, Key }))).Item;
+
+  expect(await saved()).toBeUndefined();
+  await fillPrompts();
+  expect(await saved()).toEqual({ ...Key, ...STARTER_PACK });
+  const edited = { ...Key, normal: ['Only this'], final: ['And this'] };
+  await db.send(new PutCommand({ TableName: TABLE, Item: edited }));
+  await fillPrompts();
+  expect(await saved()).toEqual(edited);
+  vi.unstubAllEnvs();
 });
 
 test('a malformed connection ID is refused, and the server carries on', async () => {
@@ -168,11 +190,10 @@ test('a connection that closes during a message is only forgotten once that is d
 test('the local server never uses the AWS settings of whoever runs it', async ({
   onTestFinished,
 }) => {
-  const server = spawn(process.execPath, ['--import', 'tsx', 'local/server.ts'], {
+  const server = spawn(process.execPath, ['--import', 'tsx', 'local/server.ts', '0'], {
     cwd: new URL('..', import.meta.url),
     env: {
       ...process.env,
-      BACKEND_PORT: '0',
       AWS_PROFILE: 'work',
       AWS_ENDPOINT_URL: 'http://localhost:1',
       AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true',

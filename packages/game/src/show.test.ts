@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import type { Room } from './room';
+import { RULES } from './rules';
 import { playAgain, startShow, submitAnswer, submitVote, timeUp } from './show';
-import { authorsOnStage, context, lobbyOf, PACK, phaseOf, startedWith } from './testing';
+import { authorsOnStage, context, expire, lobbyOf, PACK, phaseOf, startedWith } from './testing';
 import { viewFor } from './view';
 
 const reason = (value: string) => expect.objectContaining({ reason: value });
@@ -9,12 +10,6 @@ const answer = (room: Room, id: string, prompt: number, text = `${id} on ${promp
   submitAnswer(room, id, { step: room.step, prompt, text }, context(now));
 const vote = (room: Room, id: string, choice: number, now = 0) =>
   submitVote(room, id, { step: room.step, choice }, context(now));
-
-/** Lets the clock run out on the current phase. */
-function expire(room: Room): Room {
-  const deadline = 'deadline' in room.phase ? room.phase.deadline : 0;
-  return timeUp(room, room.step, context(deadline));
-}
 
 /** Has each player answer their prompts, apart from those listed as idle. */
 function answerAll(room: Room, idle: string[] = []): Room {
@@ -94,11 +89,11 @@ describe('answering', () => {
 describe('the clock', () => {
   test('early, repeated and outdated reports are harmless', () => {
     const room = startedWith(3);
-    const { deadline } = phaseOf(room, 'answering');
-    expect(timeUp(room, room.step, context(deadline - 1))).toBe(room);
-    const moved = timeUp(room, room.step, context(deadline));
+    const isUp = phaseOf(room, 'answering').deadline + RULES.settleMs;
+    expect(timeUp(room, room.step, context(isUp - 1))).toBe(room);
+    const moved = timeUp(room, room.step, context(isUp));
     expect(moved.step).toBe(room.step + 1);
-    expect(timeUp(moved, room.step, context(deadline))).toBe(moved);
+    expect(timeUp(moved, room.step, context(isUp))).toBe(moved);
   });
 
   test('skips matchups that nobody answered', () => {

@@ -30,6 +30,7 @@ function show(state: Partial<ShowState>) {
     connection: 'online',
     view: null,
     endsAt: 0,
+    isUpToDate: true,
     isEntering: false,
     problem: null,
     ...state,

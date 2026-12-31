@@ -8,24 +8,26 @@ type Props = {
   prompt: string;
   corner: string;
   endsAt: number;
+  isUpToDate: boolean;
   onAnswer: (text: string) => void;
 };
 
 /** Give this a `key` per prompt, so that each one starts with an empty box. */
-export function PhoneWriting({ me, prompt, corner, endsAt, onAnswer }: Props) {
+export function PhoneWriting({ me, prompt, corner, endsAt, isUpToDate, onAnswer }: Props) {
   const [text, setText] = useState('');
   const seconds = useCountdown(endsAt);
   const hasText = text.trim() !== '';
   const isUp = seconds === 0;
 
-  // Whatever is in the box when time runs out goes in, rather than being lost.
+  // Whatever is in the box when time runs out goes in, rather than being lost. If we are cut off
+  // just then, it goes in when we are back.
   const sendDraft = useRef(() => {});
   sendDraft.current = () => {
     if (hasText) onAnswer(text);
   };
   useEffect(() => {
-    if (isUp) sendDraft.current();
-  }, [isUp]);
+    if (isUp && isUpToDate) sendDraft.current();
+  }, [isUp, isUpToDate]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

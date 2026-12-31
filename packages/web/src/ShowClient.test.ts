@@ -227,7 +227,7 @@ test('reports that time is up just after the clock reaches zero, for the phase i
   const { first } = await start();
   first.receive({ type: 'seated', ...seat });
   first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase: timed } });
-  vi.advanceTimersByTime(3_900);
+  vi.advanceTimersByTime(5_400);
   expect(first.sent).toEqual([]);
   vi.advanceTimersByTime(600);
   expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
@@ -251,16 +251,19 @@ test('after a drop, says nothing about time until it has its seat back', async (
   await vi.advanceTimersByTimeAsync(400);
   const second = await socket(2);
   second.open();
+  expect(client.getState().isUpToDate).toBe(false);
   // Well past the old clock, but the backend has not found the seat yet.
   await vi.advanceTimersByTimeAsync(8_000);
   client.send({ type: 'answer', step: 7, prompt: 0, text: 'Too keen' });
-  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin']);
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin']);
   expect(client.getState().problem).toContain('reconnecting');
 
   second.receive({ type: 'seated', ...seat });
+  expect(client.getState().isUpToDate).toBe(false);
   second.receive({ type: 'view', version: 2, view: playing });
-  await vi.advanceTimersByTimeAsync(5_000);
-  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'time-up']);
+  expect(client.getState().isUpToDate).toBe(true);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin', 'time-up']);
 });
 
 test('joining before the connection opens happens as soon as it does', async () => {
@@ -294,10 +297,52 @@ test.each([
   expect(asked).toHaveLength(3);
   expect(new Set(asked.map(({ token }) => token)).size).toBe(1);
 
-  again.receive({ type: 'refused', reason: 'name-taken', message: 'Taken' });
+  const token = asked[0]?.token ?? '';
+  again.receive({ type: 'refused', reason: 'name-taken', message: 'Taken', token });
   expect(refreshed.getState().isEntering).toBe(false);
   refreshed.enter(entry);
   expect(again.sent.at(-1)?.token).not.toBe(asked[0]?.token);
+});
+
+test('a late refusal of an earlier request leaves the corrected one alone', async () => {
+  const { client, first } = await start();
+  const refuse = (token = '') =>
+    first.receive({ type: 'refused', reason: 'name-taken', message: 'Taken', token });
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
+  const wrong = first.sent[0]?.token;
+  refuse(wrong);
+  client.enter({ type: 'join', code: 'KVTR', name: 'Joanna' });
+  refuse(wrong);
+  expect(client.getState()).toMatchObject({ isEntering: true, problem: null });
+  expect(seats.entry()).toMatchObject({ name: 'Joanna' });
+  refuse(first.sent.at(-1)?.token);
+  expect(client.getState()).toMatchObject({ isEntering: false, problem: 'Taken' });
+});
+
+test('a late refusal to start a show that has gone leaves a new request alone', async () => {
+  const { client, first } = await start();
+  const lost = { type: 'refused', reason: 'lost-seat', message: 'Join again.' } as const;
+  first.receive({ type: 'seated', ...seat });
+  first.receive(lost);
+  client.enter({ type: 'join', code: 'BCDF', name: 'Jo' });
+  first.receive(lost);
+  expect(client.getState().isEntering).toBe(true);
+  expect(seats.entry()).toMatchObject({ code: 'BCDF' });
+});
+
+test('works in a browser that blocks storage', async () => {
+  for (const name of ['sessionStorage', 'localStorage'] as const) {
+    vi.spyOn(window, name, 'get').mockImplementation(() => {
+      throw new DOMException('Denied', 'SecurityError');
+    });
+  }
+  const { client, first } = await start();
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 1, view: view('Jo') });
+  expect(client.getState().view?.players[0]?.name).toBe('Jo');
+  vi.restoreAllMocks();
 });
 
 test('a second request waits for the first, so one phone cannot be in two rooms', async () => {

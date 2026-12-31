@@ -1,8 +1,8 @@
 import type { PromptPack } from './deck';
-import type { Phase, PhaseNamed } from './phase';
+import { type Phase, type PhaseNamed, settleMsFor } from './phase';
 import type { RandomInt } from './random';
 import { addPlayer, createRoom, type Room } from './room';
-import { type Context, startShow } from './show';
+import { type Context, startShow, timeUp } from './show';
 import { resolveTimers } from './timers';
 
 /** Repeatable "randomness", so a failing test fails the same way every time. */
@@ -44,4 +44,10 @@ export function phaseOf<N extends Phase['name']>(room: Room, name: N): PhaseName
 export function authorsOnStage(room: Room): string[] {
   const { matchups, index } = phaseOf(room, 'voting');
   return matchups[index]?.authors.slice() ?? [];
+}
+
+/** Lets the clock run out on the current phase. */
+export function expire(room: Room): Room {
+  if (!('deadline' in room.phase)) throw new Error(`Stuck in ${room.phase.name}`);
+  return timeUp(room, room.step, context(room.phase.deadline + settleMsFor(room.phase)));
 }
