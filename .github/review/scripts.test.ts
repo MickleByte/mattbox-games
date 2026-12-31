@@ -19,6 +19,7 @@ let runs: {
 let rerun: string[];
 let head: string;
 let refuseComments: boolean;
+let refuseLabels: boolean;
 let expired: string;
 
 function answer(method: string, url: URL, body: { body: string; labels: string[] }): unknown {
@@ -40,7 +41,9 @@ function answer(method: string, url: URL, body: { body: string; labels: string[]
     comments.push({ body: body.body, user: { login: 'github-actions[bot]' } });
     return {};
   }
-  if (method === 'POST' && path === 'issues/7/labels') return labels.push(...body.labels);
+  if (method === 'POST' && path === 'issues/7/labels') {
+    return refuseLabels ? null : labels.push(...body.labels);
+  }
   if (method === 'POST' && path.endsWith('/rerun'))
     return path === expired ? null : rerun.push(path);
   throw new Error(`Unexpected ${method} ${path}`);
@@ -59,6 +62,7 @@ beforeEach(() => {
   rerun = [];
   head = 'abc';
   refuseComments = false;
+  refuseLabels = false;
   expired = '';
   vi.stubEnv('REPO', 'someone/something');
   vi.stubEnv('GITHUB_TOKEN', 'token');
@@ -82,7 +86,9 @@ afterEach(() => {
 async function report(review: string, round = '1.1', attempt = round): Promise<boolean> {
   vi.stubEnv('REVIEW', review);
   vi.stubEnv('ROUND', round);
-  vi.stubEnv('REPORT', attempt);
+  const [run = '', count = ''] = attempt.split('.');
+  vi.stubEnv('GITHUB_RUN_ID', run);
+  vi.stubEnv('GITHUB_RUN_ATTEMPT', count);
   vi.resetModules();
   await import('./report.ts');
   return process.exitCode === 0;
@@ -150,6 +156,27 @@ test.each([
   runs = [run(1, 7, { run_attempt: 2 })];
   await retry();
   expect(rerun).toEqual([]);
+});
+
+test('leaves a review alone that asked for changes before comments named the attempt', async () => {
+  const marker = '<!-- mattbox-review outcome=fail sha=abc round=1.1 -->';
+  comments = [{ body: `${marker}\n## Changes needed`, user: { login: 'github-actions[bot]' } }];
+  runs = [run(1, 7)];
+  await retry();
+  expect(rerun).toEqual([]);
+});
+
+test('runs a review again if it could not ask for a person', async () => {
+  await report(fail, '1.1');
+  await report(fail, '2.1');
+  refuseLabels = true;
+  await expect(report(fail, '3.1')).rejects.toThrow('503');
+  runs = [run(3, 7)];
+  await retry();
+  expect(rerun).toEqual(['actions/runs/3/rerun']);
+  refuseLabels = false;
+  await report(fail, '3.2');
+  expect(labels).toEqual(['needs-human']);
 });
 
 test.each(['success', 'cancelled'])(

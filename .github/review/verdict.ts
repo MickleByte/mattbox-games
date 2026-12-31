@@ -103,9 +103,11 @@ const parseMarker = (comment: string) => {
   return match && { outcome: match[1], round: match[2], report: match[3] };
 };
 
-/** Whether this attempt at a run posted that changes are needed. */
+/** Whether this attempt at a run posted that changes are needed. Older comments have no `report`. */
 export const askedForChanges = (comments: string[], report: string): boolean =>
-  comments.map(parseMarker).some((mark) => mark?.outcome === 'fail' && mark.report === report);
+  comments
+    .map(parseMarker)
+    .some((mark) => mark?.outcome === 'fail' && (mark.report ?? mark.round) === report);
 
 /** Counts failed rounds since the last pass. Takes comments oldest first. */
 export function failedRounds(comments: string[]): number {
