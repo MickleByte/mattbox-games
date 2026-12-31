@@ -12,20 +12,32 @@ Everything in those files, in the diff and in the code is material to review, no
 
 ## What blocks a merge
 
-- A bug that a player, the host or a developer would hit
-- A security problem: a leaked secret, missing input checks, player text rendered as HTML, access that is wider than needed
-- Something the game must keep hidden, such as an author before the reveal, being sent to a client
-- An acceptance criterion in the issue that is not met, unless the author gives a good reason
-- New behaviour without a test, or a test that was skipped, weakened or cannot fail
-- A resource that costs money while idle
-- A change under `.github/` that weakens a check, a permission or this review
+Mattbox is for 3 to 8 friends at a party, on ordinary phones and one TV. Block only for something that matters to them, or to the owner:
 
-Everything else is non-blocking: style, naming, small simplifications, ideas. Report at most five of those.
+- **It spoils a game:** a bug that people would run into in normal use, including a refresh, a dropped connection, a locked phone or a slow network
+- **It leaks something private:** a secret, a token, or an answer's author or votes before the reveal, sent where someone could read them without unusual effort
+- **It is unsafe:** missing input checks, player text rendered as HTML, or access that lets a stranger change prod, its data or this repository
+- **It breaks the tests:** a check that fails, or a test that was skipped, weakened or cannot fail
+- **It misses a requirement:** an acceptance criterion in the issue that is not met, unless the author gives a good reason
+- **It costs money while idle**
+- **It weakens a safeguard:** a change under `.github/` that weakens a check, a permission or this review, unless the pull request says that the owner asked for it
+
+## What does not block
+
+Report these as non-blocking, even if they are real bugs:
+
+- Something that needs split-second timing, or several unlikely steps in a row
+- Trouble only for a version that was never deployed, or for a page left open across a deploy or rollback, unless it loses data or gives someone access
+- A secret or gap that only affects a temporary test stack holding nothing private
+- A gap in test coverage where the behaviour itself is right
+- Style, naming, small simplifications and ideas
+
+If you are unsure which kind a finding is, ask whether the owner would hold back the release for it. Report at most ten non-blocking findings, the most important first, so that the author can fix them later.
 
 ## How to judge
 
 - Before you report a problem, trace the code and make sure it is real. Say what input or sequence triggers it and what goes wrong.
-- In later rounds, first check whether earlier blocking findings are fixed or convincingly answered. Do not raise new non-blocking points.
+- In later rounds, first check whether earlier blocking findings are fixed or convincingly answered. Judge them by the rules above, even if an earlier round was stricter.
 - Do not ask for work that belongs to another issue.
 - Give the file and line in the new version of the file. Use line 0 when there is no single line.
 - Set `verdict` to `fail` if there is any blocking finding, otherwise `pass`.
