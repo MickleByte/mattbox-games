@@ -26,7 +26,7 @@ function Grid({ count, children }: { count: number; children: ReactNode }) {
 
 export function TvFinalVoting({ view, endsAt }: { view: ViewOf<'final-voting'>; endsAt: number }) {
   const { phase, code } = view;
-  useSoundOnRise('vote', phase.votesIn);
+  useSoundOnRise('vote', phase.votes.in);
   return (
     <TvFrame title={phase.prompt} corner={CORNER} code={code}>
       <Grid count={phase.answers.length}>
@@ -46,7 +46,7 @@ export function TvFinalVoting({ view, endsAt }: { view: ViewOf<'final-voting'>; 
         <span>Pick your favourite</span>
         <Clock endsAt={endsAt} />
         <span>
-          {phase.votesIn} of {phase.votesNeeded} votes in
+          {phase.votes.in} of {phase.votes.needed} votes in
         </span>
       </div>
     </TvFrame>

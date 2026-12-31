@@ -40,7 +40,7 @@ function Bagged({ x }: { x: number }) {
 
 export function TvVoting({ view, endsAt }: { view: ViewOf<'voting'>; endsAt: number }) {
   const { phase, code } = view;
-  useSoundOnRise('vote', phase.votesIn);
+  useSoundOnRise('vote', phase.votes?.in ?? 0);
   return (
     <TvFrame title={phase.prompt} corner={cornerFor(phase)} code={code}>
       <Spotlights />
@@ -52,9 +52,11 @@ export function TvVoting({ view, endsAt }: { view: ViewOf<'voting'>; endsAt: num
       </div>
       <div className="centre centre-vote">
         <Clock endsAt={endsAt} />
-        <p>
-          {phase.votesIn} of {phase.votesNeeded} votes in
-        </p>
+        {phase.votes && (
+          <p>
+            {phase.votes.in} of {phase.votes.needed} votes in
+          </p>
+        )}
       </div>
       <p className="pill pill-vote">Vote on your phone</p>
     </TvFrame>

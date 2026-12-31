@@ -136,13 +136,6 @@ export function submitVote(
   return moveOnIfReady({ ...room, phase: { ...phase, matchups } }, context);
 }
 
-/**
- * How many votes each matchup of a round gets if everyone votes: all who were dealt in, less the two
- * on stage. It ignores removals, because a change would give away whether that player was on stage.
- */
-export const votersPerMatchup = (matchups: Matchup[]): number =>
-  new Set(matchups.flatMap(({ authors }) => authors)).size - 2;
-
 /** Who the show is held up by: players who have not finished answering, or not voted. */
 export function waitingFor(room: Room): string[] {
   const { phase } = room;
@@ -168,8 +161,18 @@ export function waitingFor(room: Room): string[] {
   }
 }
 
+/**
+ * Whether somebody was removed who was dealt into this round. Then the votes stay hidden and always
+ * run their full time. Who the show waits for would give away what the removed player wrote.
+ */
+export function hidesVotes({ players, phase }: Room): boolean {
+  if (phase.name !== 'voting') return false;
+  const dealtIn = new Set(phase.matchups.flatMap(({ authors }) => authors));
+  return players.some(({ id, gone }) => gone && dealtIn.has(id));
+}
+
 const moveOnIfReady = (room: Room, context: Context) =>
-  waitingFor(room).length === 0 ? moveOn(room, context) : room;
+  waitingFor(room).length === 0 && !hidesVotes(room) ? moveOn(room, context) : room;
 
 /** Checks that a message is for the phase we are in, and that its time is not up. */
 function current<N extends Phase['name']>(
