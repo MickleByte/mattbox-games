@@ -59,7 +59,7 @@ A **line** is words and a **sketch** is a drawing. A **chain** is a starting pro
 
 ### How long it takes
 
-Worked out from the clocks, not measured with people yet:
+Worked out from the clocks. Nobody has timed a game with real people yet, so whether the timers are right is still open: see [the party test](party-test.md).
 
 | Players | Making the chains, at most | Reveal, at an easy pace | Whole game | If every clock runs out |
 | ------- | -------------------------- | ----------------------- | ---------- | ----------------------- |
