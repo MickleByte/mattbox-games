@@ -23,7 +23,7 @@ jobs:
       environment: preview
       ref: ${{ github.sha }}
     secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_PREVIEW_ROLE_ARN }}
 
   # Every hour, in case the teardown of a closed pull request was missed.
   find-closed:
@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_PREVIEW_ROLE_ARN }}
           aws-region: eu-west-2
       - id: find
         env:
@@ -109,7 +109,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         if: steps.pr.outputs.state == 'closed'
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_PREVIEW_ROLE_ARN }}
           aws-region: eu-west-2
       # CDK reads the web build even when deleting, but does not mind it being empty.
       - run: |

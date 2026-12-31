@@ -4,7 +4,7 @@ Every deploy uses the same steps, in `deploy-and-test.yml`: build, deploy, smoke
 
 ## Pull requests
 
-`preview.yml` gives each PR its own stack, `mattbox-pr-<number>`. Its URL is the PR's "View deployment" link. The stack is deleted when the PR closes, and an hourly job deletes any that were missed, two hours after their PR closed. PRs from forks are never deployed.
+`preview.yml` gives each PR its own stack, `mattbox-pr-<number>`. Its URL is the PR's "View deployment" link. The stack is deleted when the PR closes, and an hourly job deletes any that were missed, two hours after their PR closed. PRs from forks are never deployed. PR stacks use an AWS role of their own, which cannot touch prod.
 
 ## Prod
 

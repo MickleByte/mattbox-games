@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import {
   CfnOutput,
@@ -15,12 +16,13 @@ import {
   HeadersReferrerPolicy,
   PriceClass,
   ResponseHeadersPolicy,
+  type ResponseSecurityHeadersBehavior,
   ViewerProtocolPolicy,
 } from 'aws-cdk-lib/aws-cloudfront';
 import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { AttributeType, Billing, TableV2 } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
-import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { Architecture, type CfnLayerVersion, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
@@ -29,7 +31,6 @@ import { Trigger } from 'aws-cdk-lib/triggers';
 import type { Construct } from 'constructs';
 
 const LOG_RETENTION = RetentionDays.THREE_DAYS;
-const WS_STAGE = 'live';
 const HELPER_LOGS = {
   'Custom::S3AutoDeleteObjectsCustomResourceProvider': 'EmptierLogs',
   'AWSCDK.TriggerCustomResourceProviderCustomResourceProvider': 'TriggerLogs',
@@ -39,6 +40,8 @@ export type MattboxStackProps = StackProps & {
   webDist: string;
   /** Holds on to the database even if the stack is deleted. */
   keepData?: boolean;
+  /** The API's stage. It is part of the address that phones connect to. */
+  socketStage?: string;
 };
 
 /** One complete copy of the game. Nothing in it costs money while idle. */
@@ -46,7 +49,7 @@ export class MattboxStack extends Stack {
   constructor(
     scope: Construct,
     id: string,
-    { webDist, keepData = false, ...props }: MattboxStackProps,
+    { webDist, keepData = false, socketStage = 'live', ...props }: MattboxStackProps,
   ) {
     super(scope, id, props);
 
@@ -89,7 +92,7 @@ export class MattboxStack extends Stack {
     });
     const live = new WebSocketStage(this, 'Live', {
       webSocketApi: api,
-      stageName: WS_STAGE,
+      stageName: socketStage,
       autoDeploy: true,
       throttle: { rateLimit: 100, burstLimit: 200 },
     });
@@ -116,7 +119,7 @@ export class MattboxStack extends Stack {
     // New permissions can take a few seconds to work. A new distribution takes minutes, so wait for it.
     new Trigger(this, 'FillPrompts', { handler: filler, executeAfter: [filler, distribution] });
 
-    new BucketDeployment(this, 'SiteFiles', {
+    const files = new BucketDeployment(this, 'SiteFiles', {
       destinationBucket: site,
       sources: [
         // The built config.json points at a local backend, so replace it with this stack's.
@@ -129,6 +132,10 @@ export class MattboxStack extends Stack {
       memoryLimit: 256,
       logGroup: this.logGroup('SiteFilesLogs'),
     });
+
+    // Named after its stack like everything else, so that PR stacks can be kept to their own.
+    const layer = files.node.findChild('AwsCliLayer').node.defaultChild as CfnLayerVersion;
+    layer.layerName = `${id}-aws-cli`;
 
     // CDK's own helpers would otherwise leave their logs behind.
     for (const [helper, logs] of Object.entries(HELPER_LOGS)) {
@@ -160,26 +167,34 @@ export class MattboxStack extends Stack {
     });
   }
 
+  /**
+   * PR stacks may add and delete these, but not change them, because AWS cannot tell theirs from
+   * prod's. So different headers get a different name, which makes them new ones.
+   */
   private securityHeaders(backendUrl: string): ResponseHeadersPolicy {
-    return new ResponseHeadersPolicy(this, 'SecurityHeaders', {
-      securityHeadersBehavior: {
-        contentSecurityPolicy: {
-          override: true,
-          contentSecurityPolicy: [
-            "default-src 'self'",
-            `connect-src 'self' ${backendUrl}`,
-            "img-src 'self' data:",
-            "style-src 'self' 'unsafe-inline'",
-            "frame-ancestors 'none'",
-            "base-uri 'none'",
-            "form-action 'self'",
-          ].join('; '),
-        },
-        contentTypeOptions: { override: true },
-        frameOptions: { frameOption: HeadersFrameOption.DENY, override: true },
-        referrerPolicy: { referrerPolicy: HeadersReferrerPolicy.NO_REFERRER, override: true },
-        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), override: true },
+    const headers = (connectTo: string): ResponseSecurityHeadersBehavior => ({
+      contentSecurityPolicy: {
+        override: true,
+        contentSecurityPolicy: [
+          "default-src 'self'",
+          `connect-src 'self' ${connectTo}`,
+          "img-src 'self' data:",
+          "style-src 'self' 'unsafe-inline'",
+          "frame-ancestors 'none'",
+          "base-uri 'none'",
+          "form-action 'self'",
+        ].join('; '),
       },
+      contentTypeOptions: { override: true },
+      frameOptions: { frameOption: HeadersFrameOption.DENY, override: true },
+      referrerPolicy: { referrerPolicy: HeadersReferrerPolicy.NO_REFERRER, override: true },
+      strictTransportSecurity: { accessControlMaxAge: Duration.days(365), override: true },
+    });
+    const version = createHash('sha256')
+      .update(JSON.stringify(headers('')))
+      .digest('hex');
+    return new ResponseHeadersPolicy(this, `SecurityHeaders${version.slice(0, 8)}`, {
+      securityHeadersBehavior: headers(backendUrl),
     });
   }
 }
