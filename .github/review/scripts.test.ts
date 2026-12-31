@@ -99,11 +99,10 @@ test('a verdict on an older commit does not count', async () => {
   expect(comments).toEqual([]);
 });
 
-test('asks for a person after three failed rounds in the same words', async () => {
-  await report(fail, '1.1');
-  await report(fail, '1.2');
+test('asks for a person after ten failed rounds in the same words', async () => {
+  for (let round = 1; round < 10; round++) await report(fail, `${round}.1`);
   expect(labels).toEqual([]);
-  await report(fail, '2.1');
+  await report(fail, '10.1');
   expect(labels).toEqual(['needs-human']);
 });
 

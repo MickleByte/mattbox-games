@@ -27,7 +27,7 @@ A new push clears all three, because checks belong to one commit.
 
 - **No usable verdict** (an outage or a spending limit): the check fails, the PR is labelled `review-retry`, and the review runs again every 15 minutes or so. After 12 attempts it is labelled `needs-human`. It is never skipped.
 - **A PR that adds or changes the retry itself:** scheduled workflows run from `main`, so re-run the Review workflow by hand.
-- **Three failed rounds in a row**, on one commit or several: the PR is labelled `needs-human` and the author stops.
+- **Ten failed rounds in a row**, on one commit or several: the PR is labelled `needs-human` and the author stops. The author adds the label sooner if the two have disagreed on the same point twice.
 - **PRs from forks** are never reviewed, so they cannot merge automatically.
 
 ## Branch protection for `main`

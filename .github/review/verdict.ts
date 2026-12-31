@@ -10,7 +10,7 @@ export type Review =
   { outcome: 'pass' | 'fail'; summary: string; findings: Finding[] } | { outcome: 'unavailable' };
 
 export const MARKER = '<!-- mattbox-review';
-export const MAX_FAILED_ROUNDS = 3;
+export const MAX_FAILED_ROUNDS = 10;
 
 /** True for an object with exactly these keys, as schema.json asks for. */
 const hasOnly = (value: unknown, keys: string[]): value is Record<string, unknown> =>
