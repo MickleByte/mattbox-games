@@ -1,8 +1,7 @@
 import type { PromptPack } from './deck';
-import type { Phase, PhaseNamed } from './phase';
+import { type Phase, type PhaseNamed, settleMsFor } from './phase';
 import type { RandomInt } from './random';
 import { addPlayer, createRoom, type Room } from './room';
-import { RULES } from './rules';
 import { type Context, startShow, timeUp } from './show';
 import { resolveTimers } from './timers';
 
@@ -50,5 +49,5 @@ export function authorsOnStage(room: Room): string[] {
 /** Lets the clock run out on the current phase. */
 export function expire(room: Room): Room {
   if (!('deadline' in room.phase)) throw new Error(`Stuck in ${room.phase.name}`);
-  return timeUp(room, room.step, context(room.phase.deadline + RULES.settleMs));
+  return timeUp(room, room.step, context(room.phase.deadline + settleMsFor(room.phase)));
 }

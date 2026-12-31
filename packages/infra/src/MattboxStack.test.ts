@@ -111,10 +111,11 @@ test('fills the prompt table during deployment, once the filler may write to it'
 test('lets each function do only what it needs with the table', () => {
   const allowed = Object.values(template.findResources('AWS::IAM::Policy'))
     .flatMap(({ Properties }) => Properties.PolicyDocument.Statement)
-    .map(({ Action }) => [Action].flat().filter((action) => action.startsWith('dynamodb:')))
-    .filter((actions) => actions.length > 0);
+    .map(({ Action, Condition }) => ({ actions: [Action].flat(), Condition }))
+    .filter(({ actions }) => actions.some((action) => action.startsWith('dynamodb:')));
   const verbs = (...names: string[]) => names.map((name) => `dynamodb:${name}Item`);
+  const onlyPrompts = { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['PROMPTS'] } };
   expect(allowed).toHaveLength(2);
-  expect(allowed).toContainEqual(verbs('Get', 'Put', 'Update', 'Delete'));
-  expect(allowed).toContainEqual(verbs('Get', 'Put'));
+  expect(allowed).toContainEqual({ actions: verbs('Get', 'Put', 'Update', 'Delete') });
+  expect(allowed).toContainEqual({ actions: verbs('Get', 'Put'), Condition: onlyPrompts });
 });

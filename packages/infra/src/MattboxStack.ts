@@ -19,6 +19,7 @@ import {
 } from 'aws-cdk-lib/aws-cloudfront';
 import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { AttributeType, Billing, TableV2 } from 'aws-cdk-lib/aws-dynamodb';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
@@ -59,7 +60,14 @@ export class MattboxStack extends Stack {
     );
 
     const filler = this.lambda('PromptFiller', 'fillPrompts.ts', table);
-    table.grant(filler, 'dynamodb:GetItem', 'dynamodb:PutItem');
+    filler.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['dynamodb:GetItem', 'dynamodb:PutItem'],
+        resources: [table.tableArn],
+        // The prompts, and nothing else in the table.
+        conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['PROMPTS'] } },
+      }),
+    );
 
     const route = (name: string) => ({
       integration: new WebSocketLambdaIntegration(name, backend),

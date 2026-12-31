@@ -1,4 +1,10 @@
-import { type ClientMessage, type RoomView, RULES, type ServerMessage } from '@mattbox/game';
+import {
+  type ClientMessage,
+  type RoomView,
+  RULES,
+  type ServerMessage,
+  settleMsFor,
+} from '@mattbox/game';
 import { type Entry, type SavedSeat, seats } from './seats';
 
 export type ShowState = {
@@ -259,6 +265,8 @@ export class ShowClient {
         this.show(message.version, message.view);
         return;
       case 'refused':
+        // Requests are repeated, so this may be the answer to one that has been corrected since.
+        if (message.token && message.token !== (this.entry ?? this.seat)?.token) return;
         this.setEntry(null);
         if (message.reason === 'lost-seat') {
           this.seat = null;
@@ -294,7 +302,8 @@ export class ShowClient {
     clearTimeout(this.timeUpTimer);
     if (remainingMs !== null) {
       // If this turns out to be early, the backend sends the view again and we try once more.
-      const wait = remainingMs + RULES.graceMs + RULES.settleMs + Math.random() * REPORT_SPREAD_MS;
+      const wait =
+        remainingMs + RULES.graceMs + settleMsFor(view.phase) + Math.random() * REPORT_SPREAD_MS;
       this.timeUpTimer = setTimeout(() => {
         if (this.isSeated) this.post({ type: 'time-up', step: view.step });
       }, wait);

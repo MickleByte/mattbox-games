@@ -14,6 +14,14 @@ export function roomInLink(): string | null {
   return parseRoomCode(new URLSearchParams(window.location.search).get('room') ?? '');
 }
 
+/** Someone who corrects the code from a link must still be in the right room after a refresh. */
+function followLink(code: string): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('room')) return;
+  url.searchParams.set('room', code);
+  window.history.replaceState(null, '', url);
+}
+
 export function App({ client }: { client: ShowClient }) {
   const { connection, view, isEntering, problem } = useSyncExternalStore(
     client.subscribe,
@@ -67,7 +75,10 @@ function Welcome({ client, isEntering }: { client: ShowClient; isEntering: boole
       roomInLink={roomInLink()}
       savedSeat={seats.forThisBrowser()}
       isEntering={isEntering}
-      onJoin={(code, name) => client.enter({ type: 'join', code, name })}
+      onJoin={(code, name) => {
+        followLink(code);
+        client.enter({ type: 'join', code, name });
+      }}
       onRejoin={(seat) => client.takeSeat(seat)}
       onHost={() => client.enter({ type: 'create', timers: timersInLink() })}
     />

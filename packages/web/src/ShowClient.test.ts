@@ -227,7 +227,7 @@ test('reports that time is up just after the clock reaches zero, for the phase i
   const { first } = await start();
   first.receive({ type: 'seated', ...seat });
   first.receive({ type: 'view', version: 1, view: { ...view('Jo'), step: 7, phase: timed } });
-  vi.advanceTimersByTime(4_400);
+  vi.advanceTimersByTime(5_400);
   expect(first.sent).toEqual([]);
   vi.advanceTimersByTime(600);
   expect(first.sent).toEqual([{ type: 'time-up', step: 7 }]);
@@ -262,7 +262,7 @@ test('after a drop, says nothing about time until it has its seat back', async (
   expect(client.getState().isUpToDate).toBe(false);
   second.receive({ type: 'view', version: 2, view: playing });
   expect(client.getState().isUpToDate).toBe(true);
-  await vi.advanceTimersByTimeAsync(5_000);
+  await vi.advanceTimersByTimeAsync(6_000);
   expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin', 'time-up']);
 });
 
@@ -301,6 +301,22 @@ test.each([
   expect(refreshed.getState().isEntering).toBe(false);
   refreshed.enter(entry);
   expect(again.sent.at(-1)?.token).not.toBe(asked[0]?.token);
+});
+
+test('a late refusal of an earlier request leaves the corrected one alone', async () => {
+  const { client, first } = await start();
+  const refuse = (token = '') =>
+    first.receive({ type: 'refused', reason: 'name-taken', message: 'Taken', token });
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
+  const wrong = first.sent[0]?.token;
+  refuse(wrong);
+  client.enter({ type: 'join', code: 'KVTR', name: 'Joanna' });
+  refuse(wrong);
+  expect(client.getState()).toMatchObject({ isEntering: true, problem: null });
+  expect(seats.entry()).toMatchObject({ name: 'Joanna' });
+  refuse(first.sent.at(-1)?.token);
+  expect(client.getState()).toMatchObject({ isEntering: false, problem: 'Taken' });
 });
 
 test('a second request waits for the first, so one phone cannot be in two rooms', async () => {

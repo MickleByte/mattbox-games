@@ -14,7 +14,6 @@ import {
   Refusal,
   type Room,
   resolveTimers,
-  type ServerMessage,
   seatOf,
   setConnection,
   startShow,
@@ -118,10 +117,10 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     if (stored && memberByConnection(stored.room, connectionId)) await broadcast(stored);
   }
 
-  /** Tells a screen that it has its seat. Says nothing if a newer connection has taken it since. */
+  /** Tells a screen that it has its seat, or that a newer connection has it. */
   async function confirmSeat({ connectionId }: Connection, stored: StoredRoom): Promise<void> {
     const member = memberByConnection(stored.room, connectionId);
-    if (!member) return;
+    if (!member) return void (await send(connectionId, { type: 'replaced' }));
     const { code } = stored.room;
     await store.bindConnection(connectionId, code, now());
     const { token } = seatOf(stored.room, member);
@@ -185,6 +184,14 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     await confirmSeat(connection, stored);
   }
 
+  /** Turns others away before doing any work for them. */
+  async function checkHost(connectionId: string): Promise<void> {
+    const code = await store.roomCodeFor(connectionId);
+    const stored = code && (await store.loadRoom(code, now()));
+    if (!stored) throw new Refusal('lost-seat');
+    requireHost(requireMember(stored.room, connectionId));
+  }
+
   /** Applies something a seated screen did, and tells everyone if it made a difference. */
   async function play(
     connectionId: string,
@@ -205,9 +212,8 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     else await sendView(stored, requireMember(stored.room, connectionId));
   }
 
-  async function receive(connection: Connection, body: string | undefined): Promise<void> {
+  async function receive(connection: Connection, message: ClientMessage | null): Promise<void> {
     const { connectionId } = connection;
-    const message = parseClientMessage(body);
     if (!message) throw new Refusal('bad-message');
     switch (message.type) {
       case 'ping':
@@ -221,6 +227,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
       case 'rejoin':
         return rejoin(connection, message);
       case 'start': {
+        await checkHost(connectionId);
         const pack = await store.loadPrompts();
         return play(connectionId, (room, member, context) => {
           requireHost(member);
@@ -262,24 +269,28 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     } else if (eventType === 'DISCONNECT') {
       await disconnect(connectionId);
     } else {
+      const message = parseClientMessage(body);
       try {
-        await receive({ connectionId, connectedAt }, body);
+        await receive({ connectionId, connectedAt }, message);
       } catch (error) {
         if (!(error instanceof Refusal)) throw error;
-        await send(connectionId, refusal(error));
+        const token = message && 'token' in message ? { token: message.token } : {};
+        await send(connectionId, { ...refusal(error), ...token });
       }
     }
     return { statusCode: 200 };
   };
 }
 
-/** Messages can overtake each other, so an older connection never takes a seat from a newer one. */
+/**
+ * Messages can overtake each other, so an older connection never takes a seat from a newer one. Once
+ * the newer one has gone, it may.
+ */
 function sitDown(room: Room, member: Member, connection: Connection): Room {
   const { connectionId, connectedAt } = seatOf(room, member);
   const isThere = connectionId === connection.connectionId;
-  return isThere || connectedAt > connection.connectedAt
-    ? room
-    : setConnection(room, member, connection);
+  const isNewer = connectionId !== null && connectedAt > connection.connectedAt;
+  return isThere || isNewer ? room : setConnection(room, member, connection);
 }
 
 function requireMember(room: Room, connectionId: string): Member {
@@ -297,6 +308,6 @@ function requirePlayer(member: Member): string {
   return member.id;
 }
 
-function refusal({ reason, message }: Refusal): ServerMessage {
-  return { type: 'refused', reason, message };
+function refusal({ reason, message }: Refusal) {
+  return { type: 'refused', reason, message } as const;
 }

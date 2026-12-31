@@ -77,6 +77,8 @@ const looks = (name: string) =>
   name
     .normalize('NFKC')
     .replace(INVISIBLE, '')
+    .replace(/\s+/g, ' ')
+    .trim()
     .toLocaleLowerCase('en')
     // Again, because an invisible character can keep a letter and its accent apart.
     .normalize('NFKC');

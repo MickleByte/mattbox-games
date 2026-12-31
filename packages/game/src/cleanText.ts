@@ -9,6 +9,12 @@ const HAS_INK = /[^\s\u2800\p{M}]/u;
 /** Tidies text a player typed, or returns null if it is empty or too long. */
 export function cleanText(input: string, maxLength: number): string | null {
   // The same letters can be spelt in more than one way. Settle on one, so lengths and names agree.
-  const text = input.normalize('NFC').replace(/\s+/g, ' ').replace(UNPRINTABLE, '').trim();
+  const text = input
+    .normalize('NFC')
+    .replace(/\s+/g, ' ')
+    .replace(UNPRINTABLE, '')
+    // Again, because an invisible character can keep two spaces apart.
+    .replace(/ +/g, ' ')
+    .trim();
   return HAS_INK.test(text.replace(INVISIBLE, '')) && text.length <= maxLength ? text : null;
 }
