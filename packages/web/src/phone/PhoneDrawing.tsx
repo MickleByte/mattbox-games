@@ -98,7 +98,10 @@ export function PhoneDrawing({ draftId, me, prompt, endsAt, isUpToDate, onDraw }
       point: pointAt(event),
       at: event.timeStamp,
     });
-  const up = (event: PointerEvent) => act({ type: 'up', pointer: event.pointerId });
+  const up = (event: PointerEvent) =>
+    act({ type: 'up', pointer: event.pointerId, point: pointAt(event) });
+  // When the browser takes a touch away, it does not say where it was.
+  const cancel = (event: PointerEvent) => act({ type: 'up', pointer: event.pointerId });
 
   return (
     <PhoneFrame title={prompt} me={me} corner={<Seconds>{seconds}</Seconds>}>
@@ -110,7 +113,7 @@ export function PhoneDrawing({ draftId, me, prompt, endsAt, isUpToDate, onDraw }
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
-          onPointerCancel={up}
+          onPointerCancel={cancel}
         >
           {line && <Line {...line} />}
         </Sketch>

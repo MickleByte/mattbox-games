@@ -40,6 +40,27 @@ test('a tap leaves a dot', () => {
   expect(strokes.map(pointsOf)).toEqual([[[500, 500]]]);
 });
 
+test('a quick flick reaches the place where the finger lifts', () => {
+  const pen = { colour: 0, width: 1 };
+  const down = { type: 'down', pointer: 1, point: [0, 0], at: 0, ...pen } as const;
+  const move = { type: 'move', pointer: 1, point: [300, 0], at: 5 } as const;
+  const up = { type: 'up', pointer: 1, point: [400, 0] } as const;
+  expect(play([down, move, up]).strokes.map(pointsOf)).toEqual([
+    [
+      [0, 0],
+      [400, 0],
+    ],
+  ]);
+  // Another finger that lifts elsewhere is not the end of it.
+  expect(play([down, { ...up, pointer: 2 }]).line?.points).toEqual([[0, 0]]);
+});
+
+test('a tap that lifts where it landed is still a dot', () => {
+  const [down] = line([[500, 500]]) as [PadAction];
+  const { strokes } = play([down, { type: 'up', pointer: 1, point: [500, 500] }]);
+  expect(strokes.map(pointsOf)).toEqual([[[500, 500]]]);
+});
+
 test('rubbing out goes over what is there', () => {
   const paper = COLOURS.indexOf('paper');
   const { strokes } = play([...line(CORNER), ...line(CORNER, { colour: paper, width: 2 })]);
@@ -91,10 +112,11 @@ test('a phone that reports 240 points a second is thinned to about 60', () => {
 test('a drawing fills up, but can always be sent', () => {
   let pad = EMPTY;
   let lines = 0;
-  // Zigzags, which cannot be thinned.
+  // Zigzags, which cannot be thinned. Each lifts a little further on, for one more point.
   const zigzag = Array.from({ length: 700 }, (_, i): Point => [i, (i % 2) * 1000]);
   while (!isFull(pad) && lines < 50) {
-    pad = play(line(zigzag), pad);
+    const lift = { type: 'up', pointer: 1, point: [900, 500] } as const;
+    pad = play([...line(zigzag).slice(0, -1), lift], pad);
     lines++;
   }
   expect(isFull(pad)).toBe(true);
