@@ -54,6 +54,16 @@
   text-wrap: balance;
 }
 
+.phone-tonight {
+  text-align: center;
+}
+
+.phone-tonight strong {
+  display: block;
+  color: var(--gold);
+  font: 400 2rem / 1.1 var(--display);
+}
+
 .phone-players {
   display: flex;
   flex-wrap: wrap;

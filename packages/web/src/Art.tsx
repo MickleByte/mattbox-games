@@ -14,7 +14,12 @@ export const MONSTERS = [
 
 export type Monster = (typeof MONSTERS)[number];
 export type Mood = 'calm' | 'happy' | 'sad';
-export type ArtName = `${Monster}-${Mood}` | `bag-${'calm' | 'flat' | 'sad'}` | 'tux' | 'tux-cheer';
+export type ArtName =
+  | `${Monster}-${Mood}`
+  | `bag-${'calm' | 'flat' | 'sad'}`
+  | `doodle-${'a' | 'b' | 'c'}`
+  | 'tux'
+  | 'tux-cheer';
 
 type Props = { name: ArtName; label?: string; className?: string; style?: CSSProperties };
 
