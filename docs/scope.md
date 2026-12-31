@@ -24,7 +24,7 @@ A party game for 3-8 people in one room. A TV or laptop shows the host screen, a
 - **Normal round:** as many prompts as players. Each prompt goes to two players, and each player gets two prompts.
 - Only players who did not write either answer vote.
 - Points are the share of votes x 1000, doubled in round two. Winning every vote, with at least two cast, adds a bonus.
-- Clocks on screen reach zero a second early, and anything still in a phone's answer box is sent then, so last-gasp answers count.
+- Clocks on screen reach zero two seconds early, and anything still in a phone's answer box is sent then, so last-gasp answers count.
 - A missing answer loses to a submitted one. If both are missing, the matchup is skipped.
 - **Final:** everyone answers the same prompt, then votes for one answer that is not their own. Points are tripled. Ties are joint wins.
 - The host can skip ahead, end the show, or remove a player. Answers a removed player already sent still count, and nobody waits for them. With fewer than three players left, the show goes to the winner.

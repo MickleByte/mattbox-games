@@ -13,8 +13,11 @@ export const RULES = {
   voteSeconds: 20,
   revealSeconds: 9,
   scoreboardSeconds: 9,
-  /** Clocks on screen reach zero this long before time is really up, so last-gasp answers count. */
-  graceMs: 1000,
+  /**
+   * Clocks on screen reach zero this long before time is really up, so that last-gasp answers count.
+   * It has to cover the trip to the phone as well as the trip back.
+   */
+  graceMs: 2000,
   /**
    * Then the show waits this long for answers and votes that made it to be saved. Saving one takes
    * a few hundredths of a second, even when it has to try again.
