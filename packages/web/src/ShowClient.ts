@@ -13,6 +13,8 @@ const PING_EVERY_MS = 60_000;
 const PONG_WITHIN_MS = 5_000;
 /** On a bad network, a browser can sit on a dead attempt for minutes. Trying again is quicker. */
 export const CONNECT_WITHIN_MS = 8_000;
+/** Tapping "Host" twice must not open two rooms. */
+export const DOUBLE_TAP_MS = 3_000;
 const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
 
 /** Each deployment serves its own config.json, so one build works everywhere. */
@@ -32,6 +34,7 @@ export class ShowClient {
   private version = 0;
   private failures = 0;
   private attempt = 0;
+  private createdAt = Number.NEGATIVE_INFINITY;
   private connectTimer: ReturnType<typeof setTimeout> | undefined;
   private pongTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -64,7 +67,13 @@ export class ShowClient {
 
   send(message: ClientMessage): void {
     this.update({ problem: null });
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      if (message.type === 'create') {
+        if (performance.now() - this.createdAt < DOUBLE_TAP_MS) return;
+        this.createdAt = performance.now();
+      }
+      this.socket.send(JSON.stringify(message));
+    }
     // On a slow network, people tap these before the connection is open. They go when it is.
     else if (message.type === 'create' || message.type === 'join') this.waiting = message;
     else this.update({ problem: 'Hang on, we’re reconnecting. Try again in a moment.' });
@@ -119,6 +128,7 @@ export class ShowClient {
       current(() => {
         clearTimeout(this.connectTimer);
         this.failures = 0;
+        this.createdAt = Number.NEGATIVE_INFINITY;
         this.update({ connection: 'online' });
         const { waiting } = this;
         this.waiting = null;

@@ -125,6 +125,18 @@ describe('coming back', () => {
     expect(again.view()).toMatchObject({ you: jo.view().you, phase: { name: 'playing' } });
   });
 
+  test('a phone that drops out while it is joining does not look connected for ever', async () => {
+    const { tv, code } = await backend.openRoom(['Jo']);
+    const dan = await backend.connect();
+    // The disconnect is handled first, when the backend does not know about the room yet.
+    await dan.disconnect();
+    await dan.send({ type: 'join', code, name: 'Dan' });
+    expect(tv.view().players).toMatchObject([
+      { name: 'Jo', connected: true },
+      { name: 'Dan', connected: false },
+    ]);
+  });
+
   test('the TV can come back too', async () => {
     const { tv, phones, code } = await backend.openRoom(['Jo']);
     await tv.disconnect();
