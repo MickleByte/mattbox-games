@@ -162,8 +162,10 @@ test('a new room starts counting versions again', async () => {
   first.receive({ type: 'view', version: 50, view: view('Old room') });
   first.receive({ type: 'refused', reason: 'lost-seat', message: 'Join again.' });
   client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
-  first.receive({ type: 'seated', ...seat, token: 'another' });
-  first.receive({ type: 'view', version: 2, view: view('New room') });
+  const second = await socket(2);
+  second.open();
+  second.receive({ type: 'seated', ...seat, token: 'another' });
+  second.receive({ type: 'view', version: 2, view: view('New room') });
   expect(client.getState().view?.players[0]?.name).toBe('New room');
 });
 
@@ -269,7 +271,7 @@ test('a late refusal of an earlier request leaves the corrected one alone', asyn
   expect(client.getState()).toMatchObject({ isEntering: false, problem: 'Taken' });
 });
 
-test('a late refusal to start a show that has gone leaves a new request alone', async () => {
+test('late answers about a lost seat cannot touch the next one', async () => {
   const { client, first } = await start();
   const lost = { type: 'refused', reason: 'lost-seat', message: 'Join again.' } as const;
   first.receive({ type: 'seated', ...seat });
@@ -277,7 +279,14 @@ test('a late refusal to start a show that has gone leaves a new request alone', 
   client.enter({ type: 'join', code: 'BCDF', name: 'Jo' });
   first.receive(lost);
   expect(client.getState().isEntering).toBe(true);
-  expect(seats.entry()).toMatchObject({ code: 'BCDF' });
+  const second = await socket(2);
+  second.open();
+  expect(second.sent).toMatchObject([{ type: 'join', code: 'BCDF' }]);
+  second.receive({ type: 'seated', ...seat, code: 'BCDF', token: 'next' });
+  second.receive({ type: 'view', version: 1, view: view('Jo') });
+  first.receive(lost);
+  expect(client.getState().view).not.toBeNull();
+  expect(seats.forThisTab()?.token).toBe('next');
 });
 
 test('works in a browser that blocks storage', async () => {

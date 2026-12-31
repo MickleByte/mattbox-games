@@ -19,10 +19,10 @@ export type Store = {
   /** Keeps a connection from expiring. Does nothing if it has already been removed. */
   touchConnection(connectionId: string, now: number): Promise<void>;
   /**
-   * Remembers which room a connection belongs to, unless it has already been removed. Returns the
-   * room it belonged to until now.
+   * Remembers which room a connection belongs to, unless it has already been removed. A connection
+   * belongs to one room for good, so this returns false if it already has another.
    */
-  bindConnection(connectionId: string, roomCode: string, now: number): Promise<string | null>;
+  bindConnection(connectionId: string, roomCode: string, now: number): Promise<boolean>;
   roomCodeFor(connectionId: string): Promise<string | null>;
   /** Forgets a connection, and returns the room it was in. */
   removeConnection(connectionId: string): Promise<string | null>;
@@ -39,27 +39,31 @@ const roomKey = (code: string) => ({ pk: `ROOM#${code}`, sk: 'META' });
 const expiry = (now: number, seconds: number) => Math.floor(now / 1000) + seconds;
 
 export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName: string): Store {
-  const setOnConnection = async (connectionId: string, values: Record<string, unknown>) => {
+  /** Returns false if the connection has been removed, or if `condition` does not hold. */
+  const setOnConnection = async (
+    connectionId: string,
+    values: Record<string, unknown>,
+    condition = 'attribute_exists(pk)',
+  ): Promise<boolean> => {
     const names = Object.keys(values);
     try {
-      const { Attributes } = await db.send(
+      await db.send(
         new UpdateCommand({
           TableName,
           Key: connectionKey(connectionId),
-          ConditionExpression: 'attribute_exists(pk)',
+          ConditionExpression: condition,
           UpdateExpression: `SET ${names.map((name) => `#${name} = :${name}`).join(', ')}`,
           ExpressionAttributeNames: Object.fromEntries(names.map((name) => [`#${name}`, name])),
           ExpressionAttributeValues: Object.fromEntries(
             names.map((name) => [`:${name}`, values[name]]),
           ),
-          ReturnValues: 'UPDATED_OLD',
         }),
       );
-      return Attributes;
+      return true;
     } catch (error) {
       // A socket can close while its last message is still being handled.
       if ((error as Error).name !== 'ConditionalCheckFailedException') throw error;
-      return undefined;
+      return false;
     }
   };
 
@@ -75,7 +79,10 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
 
     async bindConnection(connectionId, roomCode, now) {
       const ttl = expiry(now, CONNECTION_TTL_SECONDS);
-      return (await setOnConnection(connectionId, { roomCode, ttl }))?.roomCode ?? null;
+      const isFree = 'attribute_not_exists(#roomCode) OR #roomCode = :roomCode';
+      const condition = `attribute_exists(pk) AND (${isFree})`;
+      if (await setOnConnection(connectionId, { roomCode, ttl }, condition)) return true;
+      return (await this.roomCodeFor(connectionId)) === null;
     },
 
     async roomCodeFor(connectionId) {

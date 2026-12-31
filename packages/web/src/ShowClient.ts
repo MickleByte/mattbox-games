@@ -236,13 +236,19 @@ export class ShowClient {
         this.show(message.version, message.view);
         return;
       case 'refused':
-        if (this.isOutdated(message)) return;
+        // Requests can be repeated or corrected, so this may be the answer to an earlier one.
+        if (message.token && message.token !== (this.entry ?? this.seat)?.token) return;
         this.setEntry(null);
         if (message.reason === 'lost-seat') {
           this.seat = null;
           this.isSeated = false;
           seats.clear();
           this.update({ view: null });
+          // The old connection may still have answers on the way, about the seat that has gone.
+          const old = this.socket;
+          this.socket = null;
+          old?.close();
+          this.connect();
         }
         this.update({ problem: message.message });
         return;
@@ -252,13 +258,6 @@ export class ShowClient {
         this.socket = null;
         return;
     }
-  }
-
-  /** Requests can be repeated or corrected, so an answer may be to an earlier one. */
-  private isOutdated({ token, reason }: Extract<ServerMessage, { type: 'refused' }>): boolean {
-    if (token) return token !== (this.entry ?? this.seat)?.token;
-    // Only a request for a seat has a token, unless it was too garbled to read.
-    return this.entry !== null && reason !== 'bad-message';
   }
 
   private show(version: number, view: RoomView): void {

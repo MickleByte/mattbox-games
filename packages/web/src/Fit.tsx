@@ -4,7 +4,7 @@ type Props = ComponentProps<'div'> & { max: number; min?: number; wrapAt?: numbe
 
 /**
  * Text at `max` px, shrunk until it fits its box. The box needs a fixed width and height. Text that
- * is still too wide at `wrapAt` px gets `data-wrapped`, for the stylesheet to break its line.
+ * is still too wide at `wrapAt` px gets `data-wrapped`, for the stylesheet to give it more lines.
  */
 export function Fit({ max, min = 14, wrapAt, style, children, ...rest }: Props) {
   const box = useRef<HTMLDivElement>(null);
@@ -16,6 +16,8 @@ export function Fit({ max, min = 14, wrapAt, style, children, ...rest }: Props) 
       if (!element) return;
       let size = max;
       element.style.fontSize = `${size}px`;
+      // While measuring, a word that is too long must overflow rather than quietly break.
+      element.style.overflowWrap = 'normal';
       const overflows = () =>
         element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
       const shrinkTo = (smallest: number) => {
@@ -23,8 +25,13 @@ export function Fit({ max, min = 14, wrapAt, style, children, ...rest }: Props) 
       };
       element.toggleAttribute('data-wrapped', false);
       shrinkTo(wrapAt ?? min);
-      if (wrapAt && overflows()) element.toggleAttribute('data-wrapped', true);
-      shrinkTo(min);
+      if (wrapAt && overflows()) {
+        element.toggleAttribute('data-wrapped', true);
+        size = max;
+        element.style.fontSize = `${size}px`;
+        shrinkTo(min);
+      }
+      element.style.overflowWrap = 'anywhere';
     };
     fit();
     let mounted = true;

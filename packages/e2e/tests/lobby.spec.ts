@@ -69,8 +69,7 @@ test('names fit on the TV with eight players, and stay easy to read', async ({ o
     }),
   );
   expect(sizes[0]).toBe(32);
-  for (const i of [1, 2]) expect(sizes[i]).toBeGreaterThanOrEqual(24);
-  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(24);
 });
 
 test('a refreshed phone and TV both keep their place', async ({ openRoom }) => {

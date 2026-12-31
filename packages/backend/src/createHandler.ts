@@ -105,11 +105,17 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     if (changed) await broadcast(stored);
   }
 
-  /** API Gateway does not promise to say when a screen goes away. Sending to everyone finds out. */
+  /**
+   * Runs on every ping. API Gateway does not promise to say when a screen goes away, but sending to
+   * everyone finds out.
+   */
   async function noticeWhoIsAway(connectionId: string): Promise<void> {
     const code = await store.roomCodeFor(connectionId);
     const stored = code ? await store.loadRoom(code, now()) : null;
-    if (stored && memberByConnection(stored.room, connectionId)) await broadcast(stored);
+    if (!stored) return;
+    if (memberByConnection(stored.room, connectionId)) await broadcast(stored);
+    // It was told when it lost its seat, but the message may not have arrived.
+    else await send(connectionId, { type: 'replaced' });
   }
 
   /**
@@ -135,8 +141,11 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     const member = memberByConnection(stored.room, connectionId);
     if (!member) return void (await send(connectionId, { type: 'replaced' }));
     const { code } = stored.room;
-    const previous = await store.bindConnection(connectionId, code, now());
-    if (previous && previous !== code) await leave(connectionId, previous);
+    if (!(await store.bindConnection(connectionId, code, now()))) {
+      // It has a seat in another room. Our own screens open a new connection to change rooms.
+      await leave(connectionId, code);
+      throw new Refusal('bad-message');
+    }
     const { token } = seatOf(stored.room, member);
     await send(connectionId, { type: 'seated', code, token, role: member.role });
     await broadcast(stored);
