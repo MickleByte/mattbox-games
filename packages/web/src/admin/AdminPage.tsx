@@ -1,4 +1,4 @@
-import type { Prompt, PromptKind } from '@mattbox/game';
+import { cleanText, type Prompt, type PromptKind, RULES } from '@mattbox/game';
 import { type FormEvent, useState } from 'react';
 import { PromptForm } from './PromptForm';
 import { useAdmin } from './useAdmin';
@@ -82,8 +82,21 @@ function PromptList({ busy, prompts, saved, onSave }: ListProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [editing, setEditing] = useState<Prompt | null>(null);
+  /** Every wording that the prompt being edited may have by now. */
+  const [names, setNames] = useState<string[]>([]);
   const [added, setAdded] = useState(0);
   const shown = prompts.filter((prompt) => matches(prompt, filter, search));
+
+  const edit = (prompt: Prompt | null) => {
+    setEditing(prompt);
+    setNames(prompt ? [prompt.text] : []);
+  };
+  const saveEdit = (opened: Prompt, next: Pick<Prompt, 'text' | 'kind'>) => {
+    // If the answer to an earlier save got lost, the prompt may already have its new wording.
+    const name = names.find((text) => prompts.some((prompt) => prompt.text === text));
+    setNames([...names, cleanText(next.text, RULES.maxPromptLength) ?? next.text]);
+    return onSave(name ?? opened.text, next);
+  };
 
   return (
     <>
@@ -129,10 +142,10 @@ function PromptList({ busy, prompts, saved, onSave }: ListProps) {
             start={editing}
             button="Save"
             busy={busy}
-            onSave={(next) => onSave(editing.text, next)}
+            onSave={(next) => saveEdit(editing, next)}
             saved={saved}
-            onSaved={() => setEditing(null)}
-            onCancel={() => setEditing(null)}
+            onSaved={() => edit(null)}
+            onCancel={() => edit(null)}
           />
         </section>
       )}
@@ -148,7 +161,7 @@ function PromptList({ busy, prompts, saved, onSave }: ListProps) {
               type="button"
               disabled={editing !== null}
               aria-label={`Edit “${prompt.text}”`}
-              onClick={() => setEditing(prompt)}
+              onClick={() => edit(prompt)}
             >
               Edit
             </button>
