@@ -17,6 +17,14 @@ test('answers a ping', async () => {
   expect(screen.last('pong')).toEqual({ type: 'pong', id: '7' });
 });
 
+test('does not answer a ping if the connection could not be kept', async () => {
+  const screen = await backend.connect();
+  const touch = vi.spyOn(backend.store, 'touchConnection').mockRejectedValueOnce(new Error('down'));
+  await expect(screen.send({ type: 'ping', id: '7', isSeated: false })).rejects.toThrow('down');
+  touch.mockRestore();
+  expect(screen.last('pong')).toBeUndefined();
+});
+
 test('answers rubbish with a friendly refusal', async () => {
   const screen = await backend.connect();
   await screen.sendRaw('rubbish');
@@ -283,10 +291,19 @@ describe('coming back', () => {
 
   test('a phone that drops out while it is joining does not look connected for ever', async () => {
     const { tv, code } = await backend.openRoom(['Jo']);
+    const early = await backend.connect();
+    await early.disconnect();
+    await early.send({ type: 'join', code, name: 'Early' });
+
     const dan = await backend.connect();
-    // The disconnect is handled first, when the backend does not know about the room yet.
-    await dan.disconnect();
+    const { saveRoom } = backend.store;
+    const save = vi.spyOn(backend.store, 'saveRoom').mockImplementationOnce(async (...saving) => {
+      // The disconnect is handled just before the seat is saved.
+      await dan.disconnect();
+      return saveRoom(...saving);
+    });
     await dan.send({ type: 'join', code, name: 'Dan' });
+    save.mockRestore();
     expect(tv.view().players).toMatchObject([
       { name: 'Jo', connected: true },
       { name: 'Dan', connected: false },

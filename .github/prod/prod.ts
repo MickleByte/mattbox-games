@@ -20,16 +20,16 @@ export async function setStatus(sha: string, context: string, status: Status): P
   await api(`statuses/${sha}`, 'POST', { context, ...status });
 }
 
-async function stateOf(sha: string, context: string): Promise<State | undefined> {
-  const { statuses } = await api<{ statuses: { context: string; state: State }[] }>(
+async function readStatus(sha: string, context: string): Promise<Status | undefined> {
+  const { statuses } = await api<{ statuses: (Status & { context: string })[] }>(
     `commits/${sha}/status?per_page=100`,
   );
-  return statuses.find((status) => status.context === context)?.state;
+  return statuses.find((status) => status.context === context);
 }
 
 export async function readHead(): Promise<{ sha: string; state: State | undefined }> {
   const { sha } = await api<{ sha: string }>('commits/main');
-  return { sha, state: await stateOf(sha, 'prod') };
+  return { sha, state: (await readStatus(sha, 'prod'))?.state };
 }
 
 export async function markVerified(sha: string): Promise<void> {
@@ -41,7 +41,7 @@ export async function findLastGood(): Promise<string> {
   for (let page = 1; ; page++) {
     const commits = await api<{ sha: string }[]>(`commits?sha=main&per_page=100&page=${page}`);
     for (const { sha } of commits) {
-      if ((await stateOf(sha, VERIFIED)) === 'success') return sha;
+      if ((await readStatus(sha, VERIFIED))?.state === 'success') return sha;
     }
     if (commits.length < 100) return '';
   }
@@ -58,17 +58,31 @@ async function readGate() {
   return { deploying, broken: (await findBrokenIssue()) !== undefined };
 }
 
-/** Tells every open pull request whether prod is in a fit state to merge into. */
+/**
+ * Tells every open pull request whether prod is in a fit state to merge into.
+ *
+ * The pull requests are listed before prod is read. If something merges after that read, every
+ * commit in the list is out of date with `main` and cannot merge, whatever is written on it here.
+ */
 export async function updateGate(): Promise<void> {
+  let pulls = await apiList<Pull>('pulls?state=open');
   let prod = await readGate();
   for (;;) {
-    for (const { head, labels } of await apiList<Pull>('pulls?state=open')) {
+    for (const { head, labels } of pulls) {
       const isFix = labels.some(({ name }) => name === FIX_LABEL);
-      await setStatus(head.sha, 'prod-healthy', gateStatus({ ...prod, isFix }));
+      await changeStatus(head.sha, 'prod-healthy', gateStatus({ ...prod, isFix }));
     }
     // Another run may have written newer statuses while these went out. The last to write checks.
+    pulls = await apiList<Pull>('pulls?state=open');
     const now = await readGate();
     if (now.deploying === prod.deploying && now.broken === prod.broken) return;
     prod = now;
   }
+}
+
+/** GitHub takes at most 1000 statuses per commit and context, so this only writes changes. */
+async function changeStatus(sha: string, context: string, status: Status): Promise<void> {
+  const old = await readStatus(sha, context);
+  if (old?.state === status.state && old.description === status.description) return;
+  await setStatus(sha, context, status);
 }
