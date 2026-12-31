@@ -60,11 +60,11 @@ function Welcome({ client }: { client: ShowClient }) {
     <JoinScreen
       roomInLink={roomInLink()}
       savedSeat={seats.forThisBrowser()}
-      onJoin={(code, name) => client.send({ type: 'join', code, name })}
+      onJoin={(code, name) => client.enter({ type: 'join', code, name })}
       onRejoin={(seat) => client.takeSeat(seat)}
       onHost={() => {
         sounds.unlock();
-        client.send({ type: 'create', timers: timersInLink() });
+        client.enter({ type: 'create', timers: timersInLink() });
       }}
     />
   );
