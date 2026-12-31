@@ -7,7 +7,7 @@ type Props = {
   title: string;
   /** Who is holding this phone, once they have joined. */
   me?: PublicPlayer | undefined;
-  corner?: string;
+  corner?: ReactNode;
   children: ReactNode;
 };
 

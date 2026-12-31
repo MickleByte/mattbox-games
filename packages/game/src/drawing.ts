@@ -23,7 +23,7 @@ export type Drawing = Stroke[];
 const TOLERANCE = 2;
 const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const PACKED = /^(?:[\w-]{4})+$/;
-const PAPER = COLOURS.indexOf('paper');
+export const PAPER = COLOURS.indexOf('paper');
 
 /** Makes a stroke from where a finger went, leaving out the points that add nothing. */
 export function makeStroke(colour: number, width: number, points: readonly Point[]): Stroke {
@@ -38,6 +38,9 @@ export function pointsOf([, , points]: Stroke): Point[] {
 /** Every character in a drawing is a single byte. */
 export const drawingSize = (drawing: Drawing): number => JSON.stringify(drawing).length;
 
+/** Whether there is anything to see, or could be. */
+export const hasInk = (drawing: Drawing): boolean => drawing.some(([colour]) => colour !== PAPER);
+
 /** Checks a drawing from a phone. Returns null if it is malformed, too large or has no ink. */
 export function parseDrawing(input: unknown): Drawing | null {
   if (!Array.isArray(input)) return null;
@@ -47,8 +50,7 @@ export function parseDrawing(input: unknown): Drawing | null {
     if (!stroke) return null;
     drawing.push(stroke);
   }
-  const hasInk = drawing.some(([colour]) => colour !== PAPER);
-  return hasInk && drawingSize(drawing) <= MAX_DRAWING_BYTES ? drawing : null;
+  return hasInk(drawing) && drawingSize(drawing) <= MAX_DRAWING_BYTES ? drawing : null;
 }
 
 function parseStroke(input: unknown): Stroke | null {

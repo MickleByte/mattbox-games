@@ -291,3 +291,139 @@
 .choices button:disabled .choice-badge {
   background: var(--stage);
 }
+
+/* The pad takes whatever height is left, so that "Send it" is always in view. */
+.phone:has(.pad) {
+  height: 100dvh;
+}
+
+.phone:has(.pad) .awning {
+  display: none;
+}
+
+.phone:has(.pad) .phone-body {
+  gap: 12px;
+  min-height: 0;
+}
+
+.phone:has(.pad) .phone-bar {
+  flex: none;
+}
+
+.phone:has(.pad) .marquee {
+  flex: none;
+  height: 92px;
+  padding: 4px 12px;
+  border-width: 8px;
+}
+
+.phone:has(.pad) .button-gold {
+  flex: none;
+  min-height: 72px;
+}
+
+/* Pulling the page down while drawing must not refresh it, and two fingers must not zoom. */
+html:has(.pad) {
+  overscroll-behavior: none;
+  touch-action: pan-y;
+}
+
+.pad {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 160px;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+.pad .sketch {
+  width: min(100cqw, 100cqh);
+  border-radius: 16px;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pad-full {
+  position: absolute;
+  bottom: 8px;
+  max-width: calc(min(100cqw, 100cqh) - 16px);
+  padding: 8px 14px 4px;
+  border-radius: 12px;
+  background: var(--ink);
+  font-size: 1.125rem;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+
+.inks,
+.pens {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.phone .inks button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 3px solid var(--stage);
+  border-radius: 50%;
+}
+
+.phone .inks [aria-pressed="true"] {
+  border: 5px solid #fff;
+  box-shadow: 0 0 0 3px var(--gold);
+}
+
+.phone .pens button {
+  flex: 1;
+  min-height: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #5b2f78;
+  color: #fff;
+}
+
+.phone .pens [aria-pressed="true"] {
+  background: #fff;
+  color: var(--ink);
+}
+
+.pens svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* A small phone, with the browser's own bars taking their share. */
+@media (max-height: 700px) {
+  .phone:has(.pad) .phone-body {
+    gap: 8px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .phone:has(.pad) .phone-bar {
+    height: 44px;
+  }
+
+  .phone:has(.pad) .phone-bar .art {
+    height: 44px;
+  }
+
+  .phone:has(.pad) .marquee {
+    height: 72px;
+    border-width: 6px;
+  }
+
+  .phone:has(.pad) .button-gold {
+    min-height: 60px;
+  }
+}
