@@ -347,8 +347,8 @@
 
 .writing-form:has(textarea:focus) .writing-picture {
   grid-area: 1 / 1;
-  /* What a keyboard and the browser's bars tend to leave. Safari does not say how much that is. */
-  width: clamp(130px, 100dvh - 500px, 224px);
+  /* What the keyboard leaves, less everything else on the screen. */
+  width: clamp(130px, var(--visible-height, 320px) - 190px, 224px);
   padding: 7px;
   border-radius: 14px;
 }

@@ -348,7 +348,15 @@ export class ShowClient {
   private fetchDrawings(view: RoomView): void {
     for (const id of drawingsIn(view)) {
       if (this.state.drawings[id] || this.asked.has(id)) continue;
-      if (this.post({ type: 'get-drawing', id })) this.asked.add(id);
+      if (!this.post({ type: 'get-drawing', id })) continue;
+      this.asked.add(id);
+      const { socket } = this;
+      setTimeout(() => {
+        // A new connection has asked for itself.
+        if (this.socket !== socket || this.state.drawings[id]) return;
+        this.asked.delete(id);
+        if (this.state.view) this.fetchDrawings(this.state.view);
+      }, ASK_AGAIN_AFTER_MS);
     }
   }
 
