@@ -71,6 +71,8 @@ function toMessage(fields: Fields): ClientMessage | null {
     case 'choose-game':
       return isGameId(game) ? { type, game } : null;
     case 'start':
+      if (game === undefined) return { type };
+      return isGameId(game) ? { type, game } : null;
     case 'play-again':
     case 'end-game':
       return { type };

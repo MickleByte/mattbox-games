@@ -162,3 +162,12 @@ test('only the TV chooses the game', async () => {
   await phones[0]?.send({ type: 'choose-game', game: 'sketch' });
   expect(phones[0]?.last('refused')?.reason).toBe('not-host');
 });
+
+test('a show starts only if it is the one that the TV was showing', async () => {
+  const { tv } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
+  await tv.send({ type: 'choose-game', game: 'sketch' });
+  await tv.send({ type: 'start', game: 'bagheads' });
+  expect(tv.view()).toMatchObject({ game: 'sketch', phase: { name: 'lobby' } });
+  await tv.send({ type: 'start', game: 'sketch' });
+  expect(tv.view().phase.name).toBe('sketching');
+});
