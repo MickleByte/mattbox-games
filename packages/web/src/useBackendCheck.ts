@@ -13,10 +13,17 @@ export function useBackendCheck(): BackendStatus {
   useEffect(() => {
     let connection: Connection | undefined;
     let stopped = false;
-    const update = (next: BackendStatus) => {
-      if (!stopped) setStatus(next);
+    const stop = () => {
+      stopped = true;
+      clearTimeout(deadline);
+      connection?.close();
     };
-    const deadline = setTimeout(() => update('lost'), READY_WITHIN_MS);
+    const lose = () => {
+      if (stopped) return;
+      stop();
+      setStatus('lost');
+    };
+    const deadline = setTimeout(lose, READY_WITHIN_MS);
     loadBackendUrl()
       .then((url) => {
         if (stopped) return;
@@ -24,19 +31,15 @@ export function useBackendCheck(): BackendStatus {
         connection = connect(url, {
           onOpen: () => connection?.send({ type: 'ping', id }),
           onMessage: (message) => {
-            if (message.type !== 'pong' || message.id !== id) return;
+            if (stopped || message.type !== 'pong' || message.id !== id) return;
             clearTimeout(deadline);
-            update('ready');
+            setStatus('ready');
           },
-          onClose: () => update('lost'),
+          onClose: lose,
         });
       })
-      .catch(() => update('lost'));
-    return () => {
-      stopped = true;
-      clearTimeout(deadline);
-      connection?.close();
-    };
+      .catch(lose);
+    return stop;
   }, []);
 
   return status;
