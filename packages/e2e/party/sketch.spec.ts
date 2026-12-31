@@ -128,7 +128,8 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
   /** What one of the buttons to pick from has on it, and who that must be by. */
   async function readPick(pick: Locator): Promise<string> {
     const sketch = pick.getByRole('img', { name: 'Sketch', exact: true });
-    await expect(sketch.or(pick.locator('.picks-line'))).toBeVisible();
+    // As long as there is to pick.
+    await expect(sketch.or(pick.locator('.picks-line'))).toBeVisible({ timeout: 20_000 });
     if (await sketch.isVisible()) {
       const count = await lines(sketch).count();
       return `${byName(count - 1)}: ${count}`;
@@ -161,12 +162,18 @@ test('eight players of Sketchy Lines, with refreshes, a closed tab, someone who 
     expect(await starterAmong(staying.map(phone))).toBe(phone(i));
     const next = phone(i).getByRole('button', { name: 'Show the next one' });
     const finish = phone(i).getByRole('button', { name: 'Finish the chain' });
+    const total = (await spaces.count()) - 1;
+    /** The TV can hear of a step first. A tap meant for the step before it would not count. */
+    const phoneIsAt = (step: number) =>
+      expect(phone(i).getByText(`${step} of ${total}`, { exact: true })).toBeVisible();
     for (let left = await empty.count(); left > 0; left--) {
+      await phoneIsAt(total - left);
       // The second tap of two must not skip a step.
       if (i === DOUBLE_TAPS) await next.dblclick();
       else await next.click();
       await expect(empty).toHaveCount(left - 1);
     }
+    await phoneIsAt(total);
     await finish.click();
     const picks = phone(i).locator('.picks button');
     await expect(picks.first()).toBeVisible();
