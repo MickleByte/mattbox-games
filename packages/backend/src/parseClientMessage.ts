@@ -1,4 +1,10 @@
-import { type ClientMessage, isGameId, type Prompt, parseDrawing } from '@mattbox/game';
+import {
+  type ClientMessage,
+  type GameId,
+  isGameId,
+  type Prompt,
+  parseDrawing,
+} from '@mattbox/game';
 
 const MAX_MESSAGE_BYTES = 4096;
 /** Room for the biggest drawing. API Gateway closes a connection that sends 32 KB at once. */
@@ -32,6 +38,9 @@ const isToken = (value: unknown): value is string =>
   typeof value === 'string' && /^[\w-]{16,64}$/.test(value);
 
 const isCount = (value: unknown): value is number => Number.isInteger(value);
+
+/** An admin page from before there was a choice of game does not say which it means. */
+const toGame = (game: unknown): GameId => (isGameId(game) ? game : 'bagheads');
 
 function toPromptChange(value: unknown): Partial<Prompt> | null {
   if (!isObject(value)) return null;
@@ -83,13 +92,14 @@ function toMessage(fields: Fields): ClientMessage | null {
     case 'shown':
       return isCount(step) ? { type, step } : null;
     case 'admin-login':
-      return isText(password) ? { type, password } : null;
+      return isText(password) ? { type, password, game: toGame(game) } : null;
     case 'admin-prompts':
-      return isText(token) ? { type, token } : null;
+      return isText(token) ? { type, token, game: toGame(game) } : null;
     case 'admin-save': {
       const checked = toPromptChange(change);
       const isAllowed = isText(token) && isText(id) && (replaces === null || isText(replaces));
-      return checked && isAllowed ? { type, token, id, replaces, change: checked } : null;
+      if (!checked || !isAllowed) return null;
+      return { type, token, game: toGame(game), id, replaces, change: checked };
     }
     default:
       return null;

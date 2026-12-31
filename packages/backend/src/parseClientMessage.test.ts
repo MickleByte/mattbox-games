@@ -93,3 +93,12 @@ describe('drawings', () => {
     parse.mockRestore();
   });
 });
+
+test('an admin page that does not say which game it means gets Bagheads', () => {
+  const ask = { type: 'admin-prompts', token: 'abc' };
+  expect(parseClientMessage(JSON.stringify(ask))).toEqual({ ...ask, game: 'bagheads' });
+  expect(parseClientMessage(JSON.stringify({ ...ask, game: 'sketch' }))).toEqual({
+    ...ask,
+    game: 'sketch',
+  });
+});

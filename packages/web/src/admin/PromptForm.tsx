@@ -1,7 +1,8 @@
-import { type Prompt, type PromptKind, RULES } from '@mattbox/game';
+import { type GameId, PROMPT_RULES, type Prompt, type PromptKind } from '@mattbox/game';
 import { type FormEvent, useEffect, useState } from 'react';
 
 type Props = {
+  game: GameId;
   start: Prompt;
   button: string;
   /** While something is being saved. Nothing can be changed until it is known how that went. */
@@ -15,7 +16,9 @@ type Props = {
   onCancel?: () => void;
 };
 
-export function PromptForm({ start, button, busy, onSave, saved, onSaved, onCancel }: Props) {
+export function PromptForm(props: Props) {
+  const { game, start, button, busy, onSave, saved, onSaved, onCancel } = props;
+  const { hasFinal, maxLength } = PROMPT_RULES[game];
   const [text, setText] = useState(start.text);
   const [kind, setKind] = useState<PromptKind>(start.kind);
   const [sent, setSent] = useState<string | null>(null);
@@ -38,20 +41,22 @@ export function PromptForm({ start, button, busy, onSave, saved, onSaved, onCanc
         aria-label="Prompt"
         value={text}
         disabled={isLocked}
-        maxLength={RULES.maxPromptLength}
+        maxLength={maxLength}
         onChange={(event) => setText(event.target.value)}
         autoComplete="off"
         required
       />
-      <select
-        aria-label="Used in"
-        value={kind}
-        disabled={isLocked}
-        onChange={(event) => setKind(event.target.value as PromptKind)}
-      >
-        <option value="normal">Normal rounds</option>
-        <option value="final">Final</option>
-      </select>
+      {hasFinal && (
+        <select
+          aria-label="Used in"
+          value={kind}
+          disabled={isLocked}
+          onChange={(event) => setKind(event.target.value as PromptKind)}
+        >
+          <option value="normal">Normal rounds</option>
+          <option value="final">Final</option>
+        </select>
+      )}
       <button type="submit" className="button-gold" disabled={busy}>
         {button}
       </button>

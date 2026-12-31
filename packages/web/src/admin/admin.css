@@ -40,6 +40,32 @@
   font: 700 1.125rem / 1.2 var(--body);
 }
 
+.admin-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.admin .admin-games button {
+  min-height: 56px;
+  padding: 8px 22px 3px;
+  border-radius: 14px;
+  background: #5b2f78;
+  color: #fff;
+  font-size: 1.3125rem;
+}
+
+.admin .admin-games button[aria-pressed="true"] {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.admin-hint {
+  margin-top: 8px;
+  font-size: 1rem;
+}
+
 .admin-card {
   padding: 16px;
   border-radius: 16px;

@@ -15,10 +15,12 @@ const MESSAGES = {
   'too-many-tries': 'Too many tries. Wait 15 minutes and try again.',
   'admin-expired': 'Please log in again.',
   'prompt-invalid': 'A prompt needs 1 to 90 characters.',
+  'sketch-prompt-invalid': 'Something to draw needs 1 to 45 characters.',
   'prompt-taken': 'There’s already a prompt like that.',
   'prompt-gone': 'Someone else has changed that prompt. Have another look.',
   'prompts-full': 'That’s the limit: 600 prompts.',
   'prompts-needed': 'A full game needs at least 16 normal prompts and one final.',
+  'sketch-prompts-needed': 'A full game needs at least eight things to draw.',
   'bad-message': 'That didn’t work. Refresh and try again.',
 } as const;
 

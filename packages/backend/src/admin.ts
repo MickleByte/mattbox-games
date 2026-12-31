@@ -1,5 +1,6 @@
 import {
   type AdminMessage,
+  type GameId,
   type Prompt,
   Refusal,
   type ServerMessage,
@@ -45,11 +46,15 @@ export function createAdmin({ store, now, newId, passwordHash }: AdminDependenci
     return token;
   }
 
-  async function save(replaces: string | null, change: Partial<Prompt>): Promise<PromptBook> {
+  async function save(
+    game: GameId,
+    replaces: string | null,
+    change: Partial<Prompt>,
+  ): Promise<PromptBook> {
     for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt++) {
-      const book = await store.loadPromptBook();
-      const prompts = savePrompt(book.prompts, replaces, change);
-      if (await store.savePromptBook(prompts, book.version)) {
+      const book = await store.loadPromptBook(game);
+      const prompts = savePrompt(book.prompts, replaces, change, game);
+      if (await store.savePromptBook(game, prompts, book.version)) {
         return { prompts, version: book.version + 1 };
       }
     }
@@ -57,22 +62,27 @@ export function createAdmin({ store, now, newId, passwordHash }: AdminDependenci
   }
 
   return async (message: AdminMessage, address: string): Promise<ServerMessage[]> => {
+    const { game } = message;
     if (message.type === 'admin-login') {
       const token = await logIn(message.password, address);
-      return [{ type: 'admin', token }, ...pages(await store.loadPromptBook())];
+      return [{ type: 'admin', token }, ...pages(game, await store.loadPromptBook(game))];
     }
     if (!(await isLoggedIn(message.token))) throw new Refusal('admin-expired');
-    if (message.type === 'admin-prompts') return pages(await store.loadPromptBook());
-    return pages(await save(message.replaces, message.change), message.id);
+    if (message.type === 'admin-prompts') return pages(game, await store.loadPromptBook(game));
+    return pages(game, await save(game, message.replaces, message.change), message.id);
   };
 }
 
-function pages({ prompts, version }: PromptBook, saved: string | null = null): ServerMessage[] {
+function pages(
+  game: GameId,
+  { prompts, version }: PromptBook,
+  saved: string | null = null,
+): ServerMessage[] {
   const total = prompts.length;
   const starts = Array.from({ length: Math.max(1, Math.ceil(total / PROMPTS_PER_MESSAGE)) });
   return starts.map((_, page) => {
     const from = page * PROMPTS_PER_MESSAGE;
     const some = prompts.slice(from, from + PROMPTS_PER_MESSAGE);
-    return { type: 'prompts', version, from, total, prompts: some, saved };
+    return { type: 'prompts', game, version, from, total, prompts: some, saved };
   });
 }

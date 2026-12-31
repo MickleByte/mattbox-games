@@ -41,8 +41,9 @@ export type ClientMessage =
 
 /** Messages from the prompt admin panel. */
 export type AdminMessage =
-  | { type: 'admin-login'; password: string }
-  | { type: 'admin-prompts'; token: string }
+  /** Answered with the prompts for `game`, as well as a token. */
+  | { type: 'admin-login'; password: string; game: GameId }
+  | { type: 'admin-prompts'; token: string; game: GameId }
   /**
    * `replaces` is the text of the prompt being changed, or null to add a new one. `change` holds only
    * what is different, so that it cannot undo what someone else did to the rest.
@@ -50,6 +51,7 @@ export type AdminMessage =
   | {
       type: 'admin-save';
       token: string;
+      game: GameId;
       id: string;
       replaces: string | null;
       change: Partial<Prompt>;
@@ -68,12 +70,13 @@ export type ServerMessage =
   /** Private: proves who this is on every later request from the admin panel. */
   | { type: 'admin'; token: string }
   /**
-   * One page of the prompts, because the whole list can be more than a message may hold. `from` is
+   * One page of the prompts for a game, because the whole list can be more than a message may hold. `from` is
    * how many came in earlier pages, and `version` rises with every change. `saved` is the ID of the
    * `admin-save` that this answers.
    */
   | {
       type: 'prompts';
+      game: GameId;
       version: number;
       from: number;
       total: number;

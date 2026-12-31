@@ -1,4 +1,4 @@
-import type { ClientMessage, Prompt, ServerMessage } from '@mattbox/game';
+import type { ClientMessage, GameId, Prompt, ServerMessage } from '@mattbox/game';
 import { useEffect, useRef, useState } from 'react';
 import { loadBackendUrl } from '../backendUrl';
 
@@ -13,7 +13,9 @@ type State = {
   busy: boolean;
   /** The login has run out. What is on screen stays, so that nothing half-typed is lost. */
   expired: boolean;
-  prompts: Prompt[] | null;
+  game: GameId;
+  /** The lists we have so far. Each comes when its game is first opened. */
+  prompts: Partial<Record<GameId, Prompt[]>>;
   problem: string | null;
   saved: string[];
 };
@@ -24,11 +26,14 @@ export function useAdmin() {
     online: false,
     busy: false,
     expired: false,
-    prompts: null,
+    game: 'bagheads',
+    prompts: {},
     problem: null,
     saved: [],
   });
   const send = useRef<(message: ClientMessage) => void>(() => {});
+  /** The game on screen, for when there is a new connection. */
+  const current = useRef<GameId>('bagheads');
   const lastId = useRef(0);
 
   useEffect(() => {
@@ -37,7 +42,10 @@ export function useAdmin() {
     let retryTimer: ReturnType<typeof setTimeout>;
     let replyTimer: ReturnType<typeof setTimeout>;
     let isSaving = false;
-    let list = { version: 0, prompts: [] as Prompt[] };
+    const lists: Record<GameId, { version: number; prompts: Prompt[] }> = {
+      bagheads: { version: 0, prompts: [] },
+      sketch: { version: 0, prompts: [] },
+    };
     const update = (change: Partial<State>) => {
       if (!stopped) setState((old) => ({ ...old, ...change }));
     };
@@ -84,20 +92,21 @@ export function useAdmin() {
         sessionStorage.setItem(TOKEN_KEY, message.token);
         update({ expired: false });
       } else if (message.type === 'prompts') {
-        const { version, from, total, saved } = message;
+        const { game, version, from, total, saved } = message;
         // True whichever list this is, so it must not wait for the rest of it.
         if (saved && from === 0 && !stopped) {
           isSaving = false;
           setState((old) => ({ ...old, saved: [...old.saved, saved] }));
         }
         // An older list than the one we have can still be on its way.
-        if (version < list.version) return answered();
-        if (from === 0) list = { version, prompts: [] };
+        if (version < lists[game].version) return answered();
+        if (from === 0) lists[game] = { version, prompts: [] };
+        const list = lists[game];
         if (version !== list.version || from !== list.prompts.length) return;
         list.prompts.push(...message.prompts);
         const { prompts } = list;
         if (prompts.length < total) return;
-        update({ prompts });
+        if (!stopped) setState((old) => ({ ...old, prompts: { ...old.prompts, [game]: prompts } }));
         answered();
       } else if (message.type === 'refused') {
         answered();
@@ -122,7 +131,7 @@ export function useAdmin() {
           clearTimeout(replyTimer);
           update({ online: true });
           const token = sessionStorage.getItem(TOKEN_KEY);
-          if (token) post({ type: 'admin-prompts', token });
+          if (token) post({ type: 'admin-prompts', token, game: current.current });
         });
         opened.addEventListener('message', ({ data }) => {
           if (isCurrent()) receive(JSON.parse(data));
@@ -145,11 +154,19 @@ export function useAdmin() {
 
   return {
     ...state,
-    logIn: (password: string) => send.current({ type: 'admin-login', password }),
+    logIn: (password: string) =>
+      send.current({ type: 'admin-login', password, game: current.current }),
+    open: (game: GameId) => {
+      current.current = game;
+      setState((old) => ({ ...old, game, problem: null }));
+      if (state.prompts[game]) return;
+      const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
+      send.current({ type: 'admin-prompts', token, game });
+    },
     save: (replaces: string | null, change: Partial<Prompt>): string => {
       const id = String(++lastId.current);
       const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
-      send.current({ type: 'admin-save', token, id, replaces, change });
+      send.current({ type: 'admin-save', token, game: state.game, id, replaces, change });
       return id;
     },
   };
