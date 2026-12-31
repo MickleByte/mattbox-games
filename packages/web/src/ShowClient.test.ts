@@ -320,8 +320,9 @@ test('after a drop, says nothing about time until it has its seat back', async (
   expect(client.getState().isUpToDate).toBe(false);
   // Well past the old clock, but the backend has not found the seat yet.
   await vi.advanceTimersByTimeAsync(8_000);
+  second.receive({ type: 'pong', id: '1' });
   client.send({ type: 'answer', step: 7, prompt: 0, text: 'Too keen' });
-  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin']);
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'ping', 'rejoin']);
   expect(client.getState().problem).toContain('reconnecting');
 
   second.receive({ type: 'seated', ...seat });
@@ -329,7 +330,7 @@ test('after a drop, says nothing about time until it has its seat back', async (
   second.receive({ type: 'view', version: 2, view: playing });
   expect(client.getState().isUpToDate).toBe(true);
   await vi.advanceTimersByTimeAsync(6_000);
-  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin', 'time-up']);
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'ping', 'rejoin', 'time-up']);
 });
 
 test('after a drop, a view that overtakes the seat still counts', async () => {
