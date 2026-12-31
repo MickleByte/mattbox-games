@@ -295,6 +295,22 @@ test('after a drop, says nothing about time until it has its seat back', async (
   expect(second.sent.map(({ type }) => type)).toEqual(['rejoin', 'rejoin', 'time-up']);
 });
 
+test('after a drop, a view that overtakes the seat still counts', async () => {
+  const { client, first } = await start();
+  first.receive({ type: 'seated', ...seat });
+  first.receive({ type: 'view', version: 1, view: view('Jo') });
+  first.close();
+  await vi.advanceTimersByTimeAsync(400);
+  const second = await socket(2);
+  second.open();
+  second.receive({ type: 'view', version: 3, view: view('Jo') });
+  expect(client.getState().isUpToDate).toBe(false);
+  second.receive({ type: 'seated', ...seat });
+  expect(client.getState().isUpToDate).toBe(true);
+  second.receive({ type: 'view', version: 2, view: view('Older') });
+  expect(client.getState().view?.players[0]?.name).toBe('Jo');
+});
+
 test('joining before the connection opens happens as soon as it does', async () => {
   const client = new ShowClient(null);
   client.start();
@@ -326,27 +342,39 @@ test.each([
   expect(asked).toHaveLength(3);
   expect(new Set(asked.map(({ token }) => token)).size).toBe(1);
 
-  const token = asked[0]?.token ?? '';
-  again.receive({ type: 'refused', reason: 'name-taken', message: 'Taken', token });
+  again.receive({ type: 'refused', reason: 'name-taken', message: 'Taken' });
   expect(refreshed.getState().isEntering).toBe(false);
   refreshed.enter(entry);
-  expect(again.sent.at(-1)?.token).not.toBe(asked[0]?.token);
+  const next = await socket(2);
+  next.open();
+  expect(next.sent[0]?.type).toBe(entry.type);
+  expect(next.sent[0]?.token).not.toBe(asked[0]?.token);
 });
 
 test('a late refusal of an earlier request leaves the corrected one alone', async () => {
   const { client, first } = await start();
-  const refuse = (token = '') =>
-    first.receive({ type: 'refused', reason: 'name-taken', message: 'Taken', token });
+  const taken = { type: 'refused', reason: 'name-taken', message: 'Taken' } as const;
   client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
   await vi.advanceTimersByTimeAsync(ASK_AGAIN_AFTER_MS);
-  const wrong = first.sent[0]?.token;
-  refuse(wrong);
+  first.receive(taken);
+  expect(client.getState()).toMatchObject({ isEntering: false, problem: 'Taken' });
+
   client.enter({ type: 'join', code: 'KVTR', name: 'Joanna' });
-  refuse(wrong);
+  first.receive(taken);
   expect(client.getState()).toMatchObject({ isEntering: true, problem: null });
   expect(seats.entry()).toMatchObject({ name: 'Joanna' });
-  refuse(first.sent.at(-1)?.token);
-  expect(client.getState()).toMatchObject({ isEntering: false, problem: 'Taken' });
+  const second = await socket(2);
+  second.open();
+  expect(second.sent).toMatchObject([{ type: 'join', name: 'Joanna' }]);
+});
+
+test('losing a seat does not forget the one that another tab has since', async () => {
+  seats.save(seat);
+  const { first } = await start();
+  localStorage.setItem('mattbox-seat', JSON.stringify({ ...seat, code: 'BCDF', token: 'other' }));
+  first.receive({ type: 'refused', reason: 'lost-seat', message: 'Join again.' });
+  expect(seats.forThisTab()).toBeNull();
+  expect(seats.forThisBrowser()?.token).toBe('other');
 });
 
 test('late answers about a lost seat cannot touch the next one', async () => {
