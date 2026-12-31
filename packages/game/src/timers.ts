@@ -7,6 +7,7 @@ const TIMER_NAMES = [
   'scoreboardSeconds',
   'sketchSeconds',
   'captionSeconds',
+  'linkSeconds',
 ] as const;
 
 export type Timers = Record<(typeof TIMER_NAMES)[number], number>;

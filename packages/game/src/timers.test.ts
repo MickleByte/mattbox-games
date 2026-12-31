@@ -8,6 +8,7 @@ const DEFAULTS = {
   scoreboardSeconds: 9,
   sketchSeconds: 75,
   captionSeconds: 40,
+  linkSeconds: 15,
 };
 
 test('uses the normal timers unless asked', () => {

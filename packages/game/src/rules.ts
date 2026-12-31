@@ -18,6 +18,7 @@ export const RULES = {
   scoreboardSeconds: 9,
   sketchSeconds: 75,
   captionSeconds: 40,
+  linkSeconds: 15,
   /**
    * Clocks on screen reach zero this long before time is really up, so that last-gasp answers count.
    * Phones allow for the delay they have measured, so this only has to cover a sudden slowdown.
@@ -35,6 +36,8 @@ export const RULES = {
   sweepBonus: 250,
   sweepMinVotes: 2,
   finalMultiplier: 3,
+  /** For making the starter's favourite in Sketchy Lines. */
+  favouritePoints: 1000,
 } as const;
 
 export function canStart(playerCount: number): boolean {

@@ -22,10 +22,11 @@ export function startShow(room: Room, pack: PromptPack, context: Context): Room 
 }
 
 /** Back to the lobby with the same players, so that late friends can join too. */
-export function playAgain(room: Room): Room {
-  if (room.phase.name !== 'winner') return room;
-  return enter({ ...room, deck: null, players: activePlayers(room) }, { name: 'lobby' });
-}
+export const playAgain = (room: Room): Room =>
+  room.phase.name === 'winner' ? backToLobby(room) : room;
+
+const backToLobby = (room: Room): Room =>
+  enter({ ...room, deck: null, players: activePlayers(room) }, { name: 'lobby' });
 
 /** Moves on without waiting for the clock. */
 export function skip(room: Room, step: number, context: Context): Room {
@@ -49,9 +50,11 @@ export function markShown(room: Room, step: number, { now }: Context): Room {
 
 /** Goes straight to the winner, on the scores so far. */
 export function endGame(room: Room): Room {
-  const isPlaying = room.phase.name !== 'lobby' && room.phase.name !== 'winner';
-  return isPlaying ? enter(room, { name: 'winner' }) : room;
+  if (!isPlaying(room)) return room;
+  return gameOf(room).hasResult(room) ? enter(room, { name: 'winner' }) : backToLobby(room);
 }
+
+const isPlaying = ({ phase }: Room) => phase.name !== 'lobby' && phase.name !== 'winner';
 
 export function removePlayer(room: Room, playerId: string, context: Context): Room {
   // Once there is a winner, the result stands. They can be removed back in the lobby.
@@ -90,13 +93,18 @@ export function submitVote(room: Room, playerId: string, vote: Vote, context: Co
   return next === room ? room : moveOnIfReady(next, context);
 }
 
+/** Moves on because the player who runs this phase says so. A repeat does no harm. */
+export function leadOn(room: Room, playerId: string, step: number, context: Context): Room {
+  if (step !== room.step) return room;
+  if (gameOf(room).leader?.(room) !== playerId) throw new Refusal('bad-message');
+  return moveOn(room, context);
+}
+
 const moveOnIfReady = (room: Room, context: Context) =>
   waitingFor(room).length === 0 && !hidesVotes(room) ? moveOn(room, context) : room;
 
-function moveOn(room: Room, context: Context): Room {
-  const isPlaying = room.phase.name !== 'lobby' && room.phase.name !== 'winner';
-  return isPlaying ? gameOf(room).moveOn(room, context) : room;
-}
+const moveOn = (room: Room, context: Context) =>
+  isPlaying(room) ? gameOf(room).moveOn(room, context) : room;
 
 // ---------- What the clock does
 

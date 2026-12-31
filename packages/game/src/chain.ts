@@ -73,6 +73,21 @@ export function addLink(chains: Chain[], index: number, turn: number, link: Link
   );
 }
 
+export function chainAt({ chains, index }: { chains: Chain[]; index: number }): Chain {
+  const chain = chains[index];
+  if (!chain) throw new Error(`No chain ${index}`);
+  return chain;
+}
+
+/** What was added to a chain, in order. A turn that nobody took leaves no gap. */
+export const added = ({ links }: Chain): Link[] => links.filter((link) => link !== null);
+
+export const starterOf = ({ order }: Chain): string => order[0] ?? '';
+
+/** What the starter may choose from: places in the list of what was added, less their own. */
+export const choicesIn = (chain: Chain): number[] =>
+  added(chain).flatMap(({ author }, i) => (author === starterOf(chain) ? [] : [i]));
+
 /** Turns that nobody sent anything for are filled with nulls. */
 const setAt = (links: Chain['links'], turn: number, link: Link) =>
   Array.from({ length: Math.max(links.length, turn + 1) }, (_, i) =>

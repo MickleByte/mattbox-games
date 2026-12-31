@@ -36,6 +36,23 @@ export type Phase =
   /** `turn` counts from 0. */
   | { name: 'sketching'; turn: number; chains: Chain[]; deadline: number }
   | { name: 'captioning'; turn: number; chains: Chain[]; deadline: number }
+  /** One chain goes up on the TV, a link at a time. `shown` is how many are up. */
+  | { name: 'unrolling'; chains: Chain[]; index: number; shown: number; deadline: number }
+  /** `pick` is a place in the list of what was added, or null if nothing has been picked. */
+  | {
+      name: 'picking';
+      chains: Chain[];
+      index: number;
+      pick: number | null;
+      deadline: number;
+    }
+  | {
+      name: 'favourite';
+      chains: Chain[];
+      index: number;
+      pick: number | null;
+      deadline: number;
+    }
   | { name: 'winner' };
 
 export type PhaseNamed<N extends Phase['name']> = Extract<Phase, { name: N }>;
@@ -55,6 +72,9 @@ const TAKES_INPUT: Record<Phase['name'], boolean> = {
   'final-reveal': false,
   sketching: true,
   captioning: true,
+  unrolling: false,
+  picking: true,
+  favourite: false,
   winner: false,
 };
 
