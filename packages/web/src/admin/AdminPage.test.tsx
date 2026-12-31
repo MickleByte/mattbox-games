@@ -229,3 +229,33 @@ test('a new connection asks for the game on screen', async () => {
     { type: 'admin-prompts', token: 'token', game: 'sketch' },
   ]);
 });
+
+test('a list from before the connection dropped is asked for again when it is opened', async () => {
+  await list(1, BOOK);
+  click('Sketchy Lines');
+  await list(1, [prompt('A snail')], null, 'sketch');
+  click('Bagheads');
+  fireEvent.change(addBox(), { target: { value: 'Four' } });
+  click('Add prompt');
+  const first = FakeSocket.latest;
+  await act(async () => {
+    first.dispatchEvent(new Event('close'));
+  });
+  click('Sketchy Lines');
+  await vi.waitFor(() => expect(FakeSocket.latest).not.toBe(first), { timeout: 3000 });
+  await act(async () => {
+    FakeSocket.latest.dispatchEvent(new Event('open'));
+  });
+  await list(1, [prompt('A snail')], null, 'sketch');
+  expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+
+  click('Bagheads');
+  expect(FakeSocket.latest.sent).toEqual([
+    { type: 'admin-prompts', token: 'token', game: 'sketch' },
+    { type: 'admin-prompts', token: 'token', game: 'bagheads' },
+  ]);
+  await list(2, [prompt('Four'), ...BOOK]);
+  expect(texts()).toHaveLength(4);
+  click('Sketchy Lines');
+  expect(FakeSocket.latest.sent).toHaveLength(2);
+});
