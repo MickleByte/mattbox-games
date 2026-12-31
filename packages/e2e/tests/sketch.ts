@@ -3,7 +3,8 @@ import { expect } from './room';
 
 export const pad = (phone: Page) => phone.getByRole('img', { name: 'Your drawing' });
 /** Every line in a drawing is one of these. */
-export const lines = (sketch: ReturnType<typeof pad>) => sketch.locator('path');
+/** Not the ones in its mask, which only uncover it. */
+export const lines = (sketch: ReturnType<typeof pad>) => sketch.locator('g path');
 
 /** Draws a line across the pad, at a height of its own so that drawings can be told apart. */
 export async function drawLine(phone: Page, height = 0.5) {
