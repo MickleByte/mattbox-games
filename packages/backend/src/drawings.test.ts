@@ -71,7 +71,7 @@ test('the same drawing sent twice counts once', async () => {
   expect(save).toHaveBeenCalledTimes(1);
   save.mockRestore();
   expect(jo.last('refused')).toBeUndefined();
-  expect(tv.view().phase).toMatchObject({ name: 'sketching', finished: [expect.any(String)] });
+  expect(tv.view().phase).toMatchObject({ name: 'sketching', finished: { in: 1 } });
 });
 
 test('two at the same moment count once', async () => {
@@ -79,7 +79,7 @@ test('two at the same moment count once', async () => {
   const [jo] = phones as [TestScreen];
   await Promise.all([draw(jo, drawingOf(1)), draw(jo, drawingOf(2))]);
   expect(jo.last('refused')).toBeUndefined();
-  expect(tv.view().phase).toMatchObject({ finished: [expect.any(String)] });
+  expect(tv.view().phase).toMatchObject({ finished: { in: 1 } });
 });
 
 test('the room does not mention a drawing that could not be saved', async () => {
@@ -88,9 +88,9 @@ test('the room does not mention a drawing that could not be saved', async () => 
   const save = vi.spyOn(backend.store, 'saveDrawing').mockRejectedValueOnce(new Error('down'));
   await expect(draw(jo, drawingOf(1))).rejects.toThrow('down');
   save.mockRestore();
-  expect(tv.view().phase).toMatchObject({ finished: [] });
+  expect(tv.view().phase).toMatchObject({ finished: { in: 0 } });
   await draw(jo, drawingOf(1));
-  expect(tv.view().phase).toMatchObject({ finished: [expect.any(String)] });
+  expect(tv.view().phase).toMatchObject({ finished: { in: 1 } });
 });
 
 test('nothing is kept from someone who may not draw', async () => {
