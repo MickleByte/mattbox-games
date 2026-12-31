@@ -116,11 +116,11 @@ type ListProps = {
   /** Returns the ID of the save. */
   onSave: (replaces: string | null, change: Partial<Prompt>) => string;
   /** The same, for all of these at once. */
-  onSwitch: (texts: string[], enabled: boolean) => string;
+  onSwitch: (prompts: Prompt[], enabled: boolean) => string;
 };
 
 /** A save of everything that was ticked, and the list as it was before. */
-type Switching = { id: string; texts: string[]; before: Prompt[] };
+type Switching = { id: string; sent: Prompt[]; enabled: boolean; before: Prompt[] };
 
 function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps) {
   const { hasFinal, maxLength } = PROMPT_RULES[game];
@@ -133,13 +133,15 @@ function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps)
   /** The wording of everything ticked, whether or not it is showing. */
   const [ticks, setTicks] = useState<string[]>([]);
   const [switching, setSwitching] = useState<Switching | null>(null);
+  /** Still in the list, but someone else changed them just before they could be switched. */
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   /** Changes of wording sent from here that the list does not show yet. */
   const [rewordings, setRewordings] = useState<{ from: string; to: string }[]>([]);
   const shown = prompts.filter((prompt) => matches(prompt, filter, search));
 
   const isTicked = (text: string) => ticks.includes(text);
   const isInList = (text: string) => prompts.some((prompt) => prompt.text === text);
-  const ticked = ticks.filter(isInList);
+  const ticked = prompts.filter(({ text }) => isTicked(text));
   const shownTexts = shown.map(({ text }) => text);
   const shownTicked = shownTexts.filter(isTicked);
   const tick = (texts: string[], isOn: boolean) =>
@@ -151,8 +153,12 @@ function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps)
     // Without the whole new list, because the connection dropped or it was refused, the ticks stay.
     if (!saved.includes(switching.id) || prompts === switching.before) return;
     // What was left out stays too, so that the bar can say so.
-    const done = switching.texts.filter((text) => prompts.some((prompt) => prompt.text === text));
+    const { sent, enabled } = switching;
+    const isDone = ({ text, kind }: Prompt) =>
+      prompts.some((now) => now.text === text && now.kind === kind && now.enabled === enabled);
+    const done = sent.filter(isDone).map(({ text }) => text);
     setTicks((old) => old.filter((text) => !done.includes(text)));
+    setLeftOut(sent.map(({ text }) => text).filter((text) => !done.includes(text)));
   }, [busy, switching, saved, prompts]);
 
   // A tick goes with its prompt to a new wording. The list says whether that was saved, because the
@@ -244,11 +250,12 @@ function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps)
         <TickedBar
           count={ticked.length}
           hidden={ticked.length - shownTicked.length}
-          reworded={ticks.filter((text) => !isInList(text))}
+          leftOut={ticks.filter((text) => !isInList(text) || leftOut.includes(text))}
           busy={busy}
-          onSwitch={(enabled) =>
-            setSwitching({ id: onSwitch(ticked, enabled), texts: ticked, before: prompts })
-          }
+          onSwitch={(enabled) => {
+            setLeftOut([]);
+            setSwitching({ id: onSwitch(ticked, enabled), sent: ticked, enabled, before: prompts });
+          }}
           onClear={() => setTicks([])}
         />
         {/* Kept apart from the list, which can change at any time and would take this with it. */}

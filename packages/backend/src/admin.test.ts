@@ -30,7 +30,9 @@ async function logIn(address?: string, game: GameId = 'bagheads') {
       token,
       game,
       id: 'switch-1',
-      keys: texts.map(promptKey),
+      keys: prompts()
+        .filter(({ text }) => texts.includes(text))
+        .map(promptKey),
       enabled,
     });
   return { ...screen, token, prompts, save, switchMany };
@@ -208,7 +210,7 @@ describe('changing prompts', () => {
     const admin = await logIn(undefined, game);
     const before = await backend.store.loadPrompts(game);
     const some = before.normal.slice(0, 20);
-    await admin.switchMany([...some, 'Not one of ours'], false);
+    await admin.switchMany(some, false);
     expect(admin.last('prompts')?.saved).toBe('switch-1');
     expect(admin.prompts().filter(({ enabled }) => !enabled)).toHaveLength(20);
     expect((await backend.store.loadPrompts(game)).normal).toEqual(before.normal.slice(20));

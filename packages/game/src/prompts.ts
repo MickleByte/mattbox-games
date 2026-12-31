@@ -65,19 +65,19 @@ export function savePrompt(
 }
 
 /**
- * Stands for a prompt's wording in a message, because the whole list is too long for one. It is a
- * 64-bit FNV-1a hash, so two prompts will not share one.
+ * Stands for a prompt as it is now, because the whole list is too long for one message. Any change to
+ * the prompt changes it. It is a 64-bit FNV-1a hash, so two prompts will not share one.
  */
-export function promptKey(text: string): string {
+export function promptKey({ kind, enabled, text }: Prompt): string {
   let hash = 0xcbf29ce484222325n;
-  for (const character of text) {
+  for (const character of `${kind} ${enabled} ${text}`) {
     hash ^= BigInt(character.codePointAt(0) ?? 0);
     hash = BigInt.asUintN(64, hash * 0x100000001b3n);
   }
   return hash.toString(36);
 }
 
-/** Switches all of these on or off, or none. Any whose wording has changed since are left as they are. */
+/** Switches all of these on or off, or none. Any that have changed since are left as they are. */
 export function switchPrompts(
   prompts: Prompt[],
   keys: string[],
@@ -86,7 +86,7 @@ export function switchPrompts(
 ): Prompt[] {
   const chosen = new Set(keys);
   const next = prompts.map((prompt) =>
-    chosen.has(promptKey(prompt.text)) ? { ...prompt, enabled } : prompt,
+    chosen.has(promptKey(prompt)) ? { ...prompt, enabled } : prompt,
   );
   requireEnough(next, prompts, game);
   return next;

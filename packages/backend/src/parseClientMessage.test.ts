@@ -109,7 +109,9 @@ describe('switching many prompts', () => {
 
   test('every prompt there can be fits in one message', () => {
     const wide = (i: number) => `${i}`.padEnd(RULES.maxPromptLength, '語');
-    const keys = Array.from({ length: RULES.maxPrompts }, (_, i) => promptKey(wide(i)));
+    const keys = Array.from({ length: RULES.maxPrompts }, (_, i) =>
+      promptKey({ text: wide(i), kind: 'normal', enabled: true }),
+    );
     expect(withKeys(keys)).toEqual({ ...message, keys });
     expect(withKeys([...keys, 'more'])).toBeNull();
   });

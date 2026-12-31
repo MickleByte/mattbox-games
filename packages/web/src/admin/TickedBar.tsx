@@ -2,16 +2,16 @@ type Props = {
   /** How many are ticked, and how many of those the search and filter are hiding. */
   count: number;
   hidden: number;
-  /** Ticked, but no longer in the list under that wording. */
-  reworded: string[];
+  /** Ticked, but not switched, because they are not what they were. */
+  leftOut: string[];
   busy: boolean;
   onSwitch: (enabled: boolean) => void;
   onClear: () => void;
 };
 
 /** What can be done with everything that is ticked. */
-export function TickedBar({ count, hidden, reworded, busy, onSwitch, onClear }: Props) {
-  if (count === 0 && reworded.length === 0) return null;
+export function TickedBar({ count, hidden, leftOut, busy, onSwitch, onClear }: Props) {
+  if (count === 0 && leftOut.length === 0) return null;
   return (
     <section className="admin-card admin-ticked" aria-label="Ticked prompts">
       <div role="status">
@@ -19,10 +19,10 @@ export function TickedBar({ count, hidden, reworded, busy, onSwitch, onClear }: 
           <strong>{count} ticked</strong>
           {hidden > 0 && `, ${hidden} not showing`}
         </p>
-        {reworded.length > 0 && (
-          <p className="admin-reworded">
-            Left out, because the wording has changed:{' '}
-            {reworded.map((text) => `“${text}”`).join(', ')}
+        {leftOut.length > 0 && (
+          <p className="admin-left-out">
+            Left out, because of a change in the meantime:{' '}
+            {leftOut.map((text) => `“${text}”`).join(', ')}
           </p>
         )}
       </div>

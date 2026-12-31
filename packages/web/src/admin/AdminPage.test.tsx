@@ -291,7 +291,7 @@ describe('ticking several', () => {
     click('Switch off');
     expect(lastSwitch()).toMatchObject({
       game: 'bagheads',
-      keys: ['One', 'Three'].map(promptKey),
+      keys: ['One', 'Three'].map(prompt).map(promptKey),
       enabled: false,
     });
     expect(button('Switch on').disabled).toBe(true);
@@ -322,8 +322,25 @@ describe('ticking several', () => {
     click('Switch off');
     await list(3, [off('One'), prompt('Second'), prompt('Three')], lastSwitch().id);
     expect(bar()).toContain('0 ticked');
-    expect(bar()).toContain('Left out, because the wording has changed: “Two”');
+    expect(bar()).toContain('Left out, because of a change in the meantime: “Two”');
     click('Clear');
+    expect(bar()).toBe('');
+  });
+
+  test('says which were left out, because someone else had changed them in another way', async () => {
+    await list(1, BOOK);
+    tick('One', 'Two', 'Three');
+    click('Switch off');
+    const now = [off('One'), { ...prompt('Two'), kind: 'final' as const }, off('Three')];
+    await list(3, now, lastSwitch().id);
+    expect(bar()).toContain('1 ticked');
+    expect(bar()).toContain('Left out, because of a change in the meantime: “Two”');
+    expect(box('Tick “Two”').checked).toBe(true);
+    // Now that it is on screen as it is, it can be switched.
+    click('Switch off');
+    expect(bar()).not.toContain('Left out');
+    expect(lastSwitch().keys).toEqual(now.slice(1, 2).map(promptKey));
+    await list(4, [off('One'), { ...off('Two'), kind: 'final' }, off('Three')], lastSwitch().id);
     expect(bar()).toBe('');
   });
 
@@ -410,7 +427,7 @@ describe('ticking several', () => {
       expect(bar()).toContain('1 ticked');
       expect(bar()).not.toContain('Left out');
       click('Switch off');
-      expect(lastSwitch().keys).toEqual([promptKey('Second')]);
+      expect(lastSwitch().keys).toEqual([promptKey(prompt('Second'))]);
     },
   );
 
@@ -424,7 +441,7 @@ describe('ticking several', () => {
     await receive({ type: 'refused', reason: 'prompt-invalid', message: 'Already there.' });
     await list(2, [prompt('One'), prompt('Reworded elsewhere'), prompt('Three')]);
     expect(box('Tick “One”').checked).toBe(false);
-    expect(bar()).toContain('Left out, because the wording has changed: “Two”');
+    expect(bar()).toContain('Left out, because of a change in the meantime: “Two”');
   });
 
   test('a save that finishes after we have connected again still shows up', async () => {

@@ -204,10 +204,10 @@ export function useAdmin() {
       send.current({ type: 'admin-save', token, game: state.game, id, replaces, change });
       return id;
     },
-    switchMany: (texts: string[], enabled: boolean): string => {
+    switchMany: (prompts: Prompt[], enabled: boolean): string => {
       const id = String(++lastId.current);
       const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
-      const keys = texts.map(promptKey);
+      const keys = prompts.map(promptKey);
       send.current({ type: 'admin-switch', token, game: state.game, id, keys, enabled });
       return id;
     },

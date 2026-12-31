@@ -93,7 +93,8 @@ describe('saving something to draw', () => {
 });
 
 describe('switching many at once', () => {
-  const keys = (...texts: string[]) => texts.map(promptKey);
+  const keys = (...texts: string[]) =>
+    texts.map((text) => promptKey(bigger.find((p) => p.text === text) ?? prompt(text)));
   const off = (prompts: Prompt[]) => prompts.filter((p) => !p.enabled).map(({ text }) => text);
   const bigger = [...BOOK, ...Array.from({ length: 5 }, (_, i) => prompt(`Extra ${i}`))];
 
@@ -101,13 +102,27 @@ describe('switching many at once', () => {
     const next = switchPrompts(bigger, keys('Prompt 2', 'Extra 1'), false, 'bagheads');
     expect(off(next)).toEqual(['Prompt 2', 'Extra 1']);
     expect(next.map((p) => ({ ...p, enabled: true }))).toEqual(bigger);
-    expect(switchPrompts(next, keys('Prompt 2', 'Extra 1'), true, 'bagheads')).toEqual(bigger);
+    const switched = next.filter((p) => !p.enabled).map(promptKey);
+    expect(switchPrompts(next, switched, true, 'bagheads')).toEqual(bigger);
   });
 
   test('leaves out any that have gone, and does the rest', () => {
     expect(off(switchPrompts(bigger, keys('Gone', 'Extra 1'), false, 'bagheads'))).toEqual([
       'Extra 1',
     ]);
+  });
+
+  test('leaves out any that have changed in another way, which cannot stop the rest', () => {
+    // Someone else has just made the only final prompt a different one.
+    const now = bigger.map((p): Prompt => {
+      if (p.text === 'Last words') return { ...p, kind: 'normal' };
+      if (p.text === 'Extra 1') return { ...p, kind: 'final' };
+      return p.text === 'Extra 2' ? { ...p, enabled: false } : p;
+    });
+    const seen = keys('Extra 0', 'Extra 1', 'Extra 2');
+    expect(off(switchPrompts(now, seen, false, 'bagheads'))).toEqual(['Extra 0', 'Extra 2']);
+    const alreadyOff = bigger.map((p) => (p.text === 'Extra 0' ? { ...p, enabled: false } : p));
+    expect(off(switchPrompts(alreadyOff, seen, true, 'bagheads'))).toEqual(['Extra 0']);
   });
 
   test('changes none of them if that would leave too few', () => {
@@ -125,12 +140,12 @@ describe('switching many at once', () => {
 
   test('a list that is already too short can still be added to', () => {
     const few = [prompt('One', { enabled: false }), prompt('Two', { enabled: false })];
-    expect(off(switchPrompts(few, keys('One', 'Two'), true, 'bagheads'))).toEqual([]);
+    expect(off(switchPrompts(few, few.map(promptKey), true, 'bagheads'))).toEqual([]);
   });
 
-  test('no two wordings share a key, however alike they are', () => {
-    const texts = Array.from({ length: 20_000 }, (_, i) => `Prompt ${i}`);
-    expect(new Set(texts.map(promptKey)).size).toBe(texts.length);
-    expect(promptKey('ab')).not.toBe(promptKey('ba'));
+  test('no two prompts share a key, however alike they are', () => {
+    const many = Array.from({ length: 20_000 }, (_, i) => prompt(`Prompt ${i}`));
+    expect(new Set(many.map(promptKey)).size).toBe(many.length);
+    expect(promptKey(prompt('ab'))).not.toBe(promptKey(prompt('ba')));
   });
 });
