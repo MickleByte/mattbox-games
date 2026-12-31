@@ -11,6 +11,7 @@ let runs: { id: number; status: string; run_attempt: number; display_title: stri
 let rerun: string[];
 let head: string;
 let refuseComments: boolean;
+let failures: number;
 
 function answer(method: string, path: string, body: { body: string; labels: string[] }): unknown {
   if (method === 'GET') {
@@ -40,12 +41,16 @@ beforeEach(() => {
   rerun = [];
   head = 'abc';
   refuseComments = false;
+  failures = 0;
+  // No need to really wait between attempts.
+  vi.stubGlobal('setTimeout', (then: () => void) => queueMicrotask(then));
   vi.stubEnv('REPO', 'someone/something');
   vi.stubEnv('GITHUB_TOKEN', 'token');
   vi.stubEnv('PR', '7');
   vi.stubEnv('SHA', 'abc');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.stubGlobal('fetch', async (address: string, { method = 'GET', body }: RequestInit) => {
+    if (method === 'POST' && failures-- > 0) return new Response('Down', { status: 503 });
     const path = new URL(address).pathname.replace('/repos/someone/something/', '');
     const reply = answer(method, path, JSON.parse(String(body ?? '{}')));
     return reply === null ? new Response('Down', { status: 503 }) : Response.json(reply);
@@ -91,6 +96,13 @@ test('retries even if the comment cannot be posted', async () => {
   refuseComments = true;
   await expect(report('')).rejects.toThrow('503');
   expect(labels).toEqual(['review-retry']);
+});
+
+test('a short outage does not lose the retry label or the comment', async () => {
+  failures = 3;
+  expect(await report('')).toBe(false);
+  expect(labels).toEqual(['review-retry']);
+  expect(comments).toHaveLength(1);
 });
 
 test('a verdict on an older commit does not count', async () => {
