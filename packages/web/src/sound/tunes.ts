@@ -15,11 +15,12 @@ const D7 = { bass: [50, 45], chord: [60, 66, 69] } satisfies Partial<Bar>;
 const G7 = { bass: [43, 50], chord: [59, 65, 67] } satisfies Partial<Bar>;
 const Am = { bass: [45, 52], chord: [60, 64, 69] } satisfies Partial<Bar>;
 const Dm = { bass: [50, 45], chord: [62, 65, 69] } satisfies Partial<Bar>;
+const F = { bass: [53, 48], chord: [65, 69, 72] } satisfies Partial<Bar>;
 const E7 = { bass: [52, 47], chord: [62, 64, 68] } satisfies Partial<Bar>;
 
 const bar = (harmony: Omit<Bar, 'melody'>, ...melody: Note[]): Bar => ({ ...harmony, melody });
 
-/** Both written for this game. */
+/** All written for this game. */
 export const tunes = {
   /** The house band, warming up while people join. */
   lobby: {
@@ -48,6 +49,35 @@ export const tunes = {
       bar(Am, [0, 72], [1, 69]),
       bar(E7, [0, 71], [SWING, 74], [1, 71]),
       bar(Am, [0, 69]),
+    ],
+  },
+  /** Busy pens, and nobody quite sure what they are doing. */
+  sketching: {
+    beatsPerMinute: 116,
+    ticks: true,
+    bars: [
+      bar(C, [0, 76], [SWING, 72], [2, 76], [2 + SWING, 72]),
+      bar(F, [0, 77], [1, 81], [2, 77]),
+      bar(C, [0, 76], [SWING, 72], [2, 79]),
+      bar(G7, [0, 74], [1, 71], [2, 67]),
+      bar(C, [0, 76], [SWING, 72], [2, 76], [2 + SWING, 79]),
+      bar(F, [0, 81], [1, 77], [2, 72]),
+      bar(G7, [0, 71], [SWING, 74], [1, 77], [2, 74]),
+      bar(C, [0, 72], [2, 67]),
+    ],
+  },
+  /** A guide showing people round a very odd gallery. */
+  gallery: {
+    beatsPerMinute: 84,
+    bars: [
+      bar(Dm, [0, 69], [1 + SWING, 74]),
+      bar(A7, [0, 73], [2, 76]),
+      bar(Dm, [0, 77], [1 + SWING, 76], [2 + SWING, 74]),
+      bar(Dm),
+      bar(F, [0, 72], [1 + SWING, 77]),
+      bar(C, [0, 76], [2, 72]),
+      bar(A7, [0, 73], [1 + SWING, 76], [2 + SWING, 79]),
+      bar(Dm, [0, 74]),
     ],
   },
 } satisfies Record<string, Tune>;

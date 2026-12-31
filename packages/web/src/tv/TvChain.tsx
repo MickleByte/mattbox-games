@@ -2,6 +2,7 @@ import type { PublicPlayer } from '@mattbox/game';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Art, monsterArt } from '../Art';
 import { Fit } from '../Fit';
+import { ARROW_SECONDS, DRAW_SECONDS, prefersStill } from '../movement';
 import { playerById, points, type ViewOf } from '../show';
 import { sounds } from '../sound/sounds';
 import { FAVOURITE_BEATS, msUntil, useBeats } from '../useBeats';
@@ -18,13 +19,26 @@ const cornerFor = ({ number, of }: { number: number; of: number }) => ({
 export function TvUnrolling({ view }: { view: ViewOf<'unrolling'> }) {
   const { phase, players, code } = view;
   const { starter, prompt, links, left } = phase;
+  const newest = links.at(-1);
+  const isSketch = newest !== undefined && 'sketch' in newest;
+  useEffect(() => {
+    // Returned so that the sound stops if the starter taps again.
+    if (isSketch && !prefersStill()) return sounds.play('scribble', ARROW_SECONDS + DRAW_SECONDS);
+    return sounds.play('pop');
+  }, [isSketch]);
   return (
     <TvFrame
       title={`${playerById(players, starter).name}’s chain`}
       corner={cornerFor(phase)}
       code={code}
     >
-      <Board prompt={prompt} links={links} left={left} ringed={links.length - 1} />
+      <Board
+        prompt={prompt}
+        links={links}
+        left={left}
+        ringed={links.length - 1}
+        newest={links.length - 1}
+      />
     </TvFrame>
   );
 }
@@ -35,6 +49,7 @@ export function TvPicking({ view, endsAt }: { view: ViewOf<'picking'>; endsAt: n
   const { starter, prompt, links, choices } = phase;
   const { name } = playerById(players, starter);
   const numberOf = (link: number) => choices.indexOf(link) + 1;
+  useEffect(() => sounds.play('choose'), []);
   return (
     <TvFrame title={`${name}, which one’s your favourite?`} corner={cornerFor(phase)} code={code}>
       <Board
@@ -43,7 +58,12 @@ export function TvPicking({ view, endsAt }: { view: ViewOf<'picking'>; endsAt: n
         faded={[...links.keys()].filter((link) => !choices.includes(link))}
         pin={(link) =>
           choices.includes(link) ? (
-            <span className="badge badge-small board-number">{numberOf(link)}</span>
+            <span
+              className="badge badge-small board-number arrives"
+              style={{ animationDelay: `${numberOf(link) * 90}ms` }}
+            >
+              {numberOf(link)}
+            </span>
           ) : (
             <Credit>{name}’s own</Credit>
           )
@@ -102,7 +122,7 @@ export function TvFavourite({ view, endsAt, onShown }: FavouriteProps) {
 /** Under a space on the board. The box stays the same size, and the words shrink to fit it. */
 const Credit = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
   <Fit max={24} className="board-credit">
-    <p className={className}>{children}</p>
+    <p className={`arrives ${className}`}>{children}</p>
   </Fit>
 );
 

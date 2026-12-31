@@ -52,7 +52,9 @@ test.each([2, 3, 4, 5, 6])('%i spaces fit on the stage without touching', (count
 
 test('an arrow leads to everything that is shown, and to nothing else', () => {
   const { container } = render(<Board prompt={PROMPT} links={linksOf(4)} left={1} />);
-  const path = container.querySelector('.board-arrows')?.getAttribute('d') ?? '';
+  const path = [...container.querySelectorAll('.board-arrow')]
+    .map((arrow) => arrow.getAttribute('d'))
+    .join('');
   // Each arrow is a line and a head.
   expect(path.match(/M/g)).toHaveLength(4 * 2);
 });

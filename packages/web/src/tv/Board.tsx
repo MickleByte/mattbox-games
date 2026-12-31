@@ -1,6 +1,7 @@
 import type { BoardLink } from '@mattbox/game';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Fit } from '../Fit';
+import { ARROW_SECONDS, prefersStill } from '../movement';
 import { StoredSketch } from '../StoredSketch';
 
 const WIDTH = 262;
@@ -41,6 +42,8 @@ type Props = {
   left?: number;
   /** The link to put a gold ring round. */
   ringed?: number | null;
+  /** The link that has only just been added. */
+  newest?: number | null;
   /** The links that stand back, along with the prompt. */
   faded?: number[] | null;
   /** Something to pin on each link. */
@@ -48,7 +51,10 @@ type Props = {
 };
 
 /** A whole chain in order: the prompt, then what each player made of it. */
-export function Board({ prompt, links, left = 0, ringed = null, faded = null, pin }: Props) {
+export function Board(props: Props) {
+  const { prompt, links, left = 0, ringed = null, faded = null, pin } = props;
+  const [moves] = useState(() => !prefersStill());
+  const newest = moves ? (props.newest ?? null) : null;
   const spots = spotsFor(1 + links.length + left);
   const [start, ...rest] = spots;
   const at = ({ x, y }: Spot) => ({ left: x, top: y });
@@ -56,10 +62,17 @@ export function Board({ prompt, links, left = 0, ringed = null, faded = null, pi
   return (
     <>
       <svg className="tv-layer" viewBox="0 0 1280 720" aria-hidden="true">
-        <path
-          className="board-arrows"
-          d={links.map((_, i) => arrowTo(spots[i] ?? start, spots[i + 1] ?? start)).join('')}
-        />
+        {links.map((_, i) => (
+          <path
+            key={i}
+            className={`board-arrow ${i === newest ? 'draws' : ''}`}
+            d={arrowTo(spots[i] ?? start, spots[i + 1] ?? start)}
+            {...(i === newest && {
+              pathLength: 1,
+              style: { animationDuration: `${ARROW_SECONDS}s` },
+            })}
+          />
+        ))}
       </svg>
       <ol className="board" aria-label="The chain so far">
         <li className={`board-space board-start ${faded ? 'board-faded' : ''}`} style={at(start)}>
@@ -78,12 +91,24 @@ export function Board({ prompt, links, left = 0, ringed = null, faded = null, pi
           const classes = [
             'board-space',
             ringed === i ? 'board-ringed' : '',
+            i === newest ? 'arrives' : '',
             faded?.includes(i) ? 'board-faded' : '',
           ];
           return (
-            <li key={key} className={classes.join(' ')} style={at(spot)}>
+            <li
+              key={key}
+              className={classes.join(' ')}
+              style={{
+                ...at(spot),
+                ...(i === newest && { animationDelay: `${ARROW_SECONDS * 0.75}s` }),
+              }}
+            >
               {'sketch' in link ? (
-                <StoredSketch id={link.sketch} label={`Sketch, step ${i + 1}`} />
+                <StoredSketch
+                  id={link.sketch}
+                  label={`Sketch, step ${i + 1}`}
+                  draws={i === newest}
+                />
               ) : (
                 <Words size={33}>{link.line}</Words>
               )}
