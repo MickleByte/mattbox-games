@@ -1,6 +1,6 @@
 # Working on Mattbox
 
-Read [docs/scope.md](docs/scope.md) for the rules of the game and the architecture, and [docs/design](docs/design/README.md) before touching a screen.
+Read [docs/scope.md](docs/scope.md) for the rules of the games and the architecture, and [docs/design](docs/design/README.md) before touching a screen.
 
 ## Layout
 

@@ -1,0 +1,71 @@
+# Sketchy Lines: technical design
+
+The rules are in [scope.md](scope.md) and the screens are in [design](design/README.md). In code this game is `sketch`, and the first one is `bagheads`.
+
+**Verdict:** it fits what is there. No new AWS resources, permissions or packages.
+
+## Drawings are strokes, not images
+
+A drawing is a list of strokes: a colour number, a width number, and points on a 0-1000 grid.
+
+- Safe: the backend checks a few lists of whole numbers. There is no image or SVG from a stranger to decode, and the content security policy stays as it is.
+- Sharp on a phone and a 1080p TV, and the TV can replay it being drawn.
+- Small. Simulated drawings came to 2-7 KB after thinning out points, the largest being 75 seconds of non-stop scribbling. The cap is 24 KB, and the pad says when the pen has run dry.
+
+The cap matters: API Gateway closes a connection that sends a frame over 32 KB, and browsers give no control over frames.
+
+## Where drawings live
+
+- Each drawing is its own item, `ROOM#<code>` / `DRAWING#<id>`, with the room's TTL. The room holds only its ID.
+- They cannot go in the room item. It is rewritten on every tap, and an eight-player game has up to 24 drawings, which at the cap is well over DynamoDB's 400 KB limit.
+- They do not go in views either. Every screen gets a new view on every change and every ping. A view names a drawing, and the screen asks for it once with `get-drawing` and keeps it.
+- The backend hands a drawing over only if its ID is in that member's current view, so the rule about who sees what stays in one place.
+
+## More than one game
+
+- `room.game` says which game it is. Rooms without it are Bagheads.
+- `show.ts` mixes the life of a show (start, skip, time up, remove, end) with the rules of Bagheads. The rules move behind a small interface: start, move on, who we are waiting for, view.
+- `movesOnAt` decides whether to wait for late answers by matching `answering|voting` in the phase's name. New phases would silently miss out, so each phase should say so itself.
+- The TV and phones choose a scene by phase name already, so new scenes slot in.
+
+## Messages
+
+| Message       | From            | Carries                                      |
+| ------------- | --------------- | -------------------------------------------- |
+| `choose-game` | TV, in lobby    | game                                         |
+| `draw`        | phone           | step, strokes                                |
+| `answer`      | phone           | as now, for lines                            |
+| `next`        | starter's phone | step                                         |
+| `vote`        | starter's phone | as now, for the favourite                    |
+| `get-drawing` | any screen      | drawing ID. The reply is a `drawing` message |
+
+Only `draw` may be over today's 4 KB limit.
+
+## Prompts
+
+Drawing prompts get their own item, `PROMPTS` / `SKETCH`. The current version rewrites the whole Bagheads item on every edit and drops fields it does not know. After a rollback, one admin edit would wipe any drawing prompts kept in there. The deploy's prompt filler can already write to that key.
+
+## Screens
+
+| Where | New                                     | Changed                                        |
+| ----- | --------------------------------------- | ---------------------------------------------- |
+| TV    | Pick a game, reveal, picking, favourite | Lobby (tonight's game), writing, scenes, sound |
+| Phone | Sketch, write, run the reveal, pick one | Lobby (tonight's game), results                |
+| Admin | None                                    | Prompts page gets a tab per game               |
+
+## Fitting the delivery loop
+
+- **Every merge goes to prod.** Until the last issue, the game shows only when the TV's link has `?try=sketch`. It works in prod too, so the same E2E tests run on the local stack, the PR stack and prod.
+- **One PR at a time.** Recent runs took about 4 minutes on a PR stack and 4 to 5 for prod. Stacked PRs still merge one by one, so small issues matter more than parallel ones.
+- **PR stacks** need no change, because there is nothing new for their role to create. An S3 bucket for images would have changed that.
+- **Rollback:** a room in the middle of the new game would break if prod rolled back. That is one party's game, not lost data. Everything else stored works with the version before.
+- **Automatic rollback is unproven** while [#5](https://github.com/MickleByte/mattbox-games/issues/5) is open. Prove it before splitting up `show.ts`, which is the riskiest change here.
+- **The reviewer reads `docs/scope.md`,** so a change to the rules goes there first, in its own PR or the same one.
+- **E2E time:** the test job may take 15 minutes. One three-player game with short timers, plus one test for refreshing mid-drawing, is enough. The eight-player game goes in the party test.
+- **What tests cannot tell us:** Playwright draws with a mouse in Chromium. Scrolling, back-swipes and stray palms on an iPhone need a real phone.
+
+The work is in the [Second game](https://github.com/MickleByte/mattbox-games/milestone/3) milestone, in order.
+
+## Still to decide
+
+- Whether three players is enough. Their chains have only three steps, so there are two things to pick from. [#54](https://github.com/MickleByte/mattbox-games/issues/54) should settle it.
