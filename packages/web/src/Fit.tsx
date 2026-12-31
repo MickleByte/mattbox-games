@@ -31,7 +31,8 @@ export function Fit({ max, min = 14, wrapAt, style, children, ...rest }: Props) 
         element.style.fontSize = `${size}px`;
         shrinkTo(min);
       }
-      element.style.overflowWrap = 'anywhere';
+      // Widths are rounded, so a word that fits may be a hair too wide. It must not break for that.
+      if (overflows()) element.style.overflowWrap = 'anywhere';
     };
     fit();
     // Opening a keyboard can change the space without anything rendering.

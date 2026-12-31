@@ -6,6 +6,7 @@ import { PhoneChain } from './PhoneChain';
 import { PhoneDrawing } from './PhoneDrawing';
 import { PhoneLobby } from './PhoneLobby';
 import { PhoneMessage } from './PhoneMessage';
+import { PhonePicking } from './PhonePicking';
 import { PhoneVoting } from './PhoneVoting';
 import { PhoneWriting } from './PhoneWriting';
 
@@ -99,8 +100,17 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
     if (starter === me.id) {
       return <PhoneChain me={me} view={view} onNext={() => send({ type: 'next', step })} />;
     }
-    return <WatchTv {...common} whose={playerById(players, starter).name} />;
+    return <WatchTv {...common} note={`This is ${playerById(players, starter).name}’s chain.`} />;
   }
+
+  if (isIn(view, 'picking')) {
+    const { starter } = view.phase;
+    if (starter === me.id) return <PhonePicking {...{ me, view, endsAt }} onPick={vote} />;
+    const { name } = playerById(players, starter);
+    return <WatchTv {...common} note={`${name} is picking a favourite.`} />;
+  }
+
+  if (isIn(view, 'favourite')) return <FavouriteResult {...common} view={view} />;
 
   if (isIn(view, 'voting')) {
     const { phase } = view;
@@ -197,12 +207,12 @@ const PassedOn = (common: Common) => (
   />
 );
 
-const WatchTv = ({ whose, ...common }: Common & { whose: string }) => (
+const WatchTv = ({ note, ...common }: Common & { note: string }) => (
   <PhoneMessage
     {...common}
     title="Eyes on the big screen"
     art={monsterArt(common.me.monster, 'calm')}
-    note={`This is ${whose}’s chain.`}
+    note={note}
   />
 );
 
@@ -271,6 +281,51 @@ function MatchupResult({ me, corner, view }: Common & { view: ViewOf<'reveal'> }
         mine.points >= theirs.points && mine.points > 0 ? 'happy' : 'sad',
       )}
       note={note}
+    />
+  );
+}
+
+function FavouriteResult({ view, ...common }: Common & { view: ViewOf<'favourite'> }) {
+  const { me } = common;
+  const { phase, players } = view;
+  const { starter, links, authors, pick } = phase;
+  const isStarter = starter === me.id;
+  const starterName = playerById(players, starter).name;
+  const picked = pick === null ? undefined : links[pick];
+  const author = pick === null ? undefined : authors[pick];
+  const calm = monsterArt(me.monster, 'calm');
+  if (!picked || !author) {
+    return (
+      <PhoneMessage
+        {...common}
+        title="No favourite this time"
+        art={calm}
+        note={isStarter ? 'You didn’t pick one in time.' : `${starterName} didn’t pick one.`}
+      />
+    );
+  }
+  if (author === me.id) {
+    return (
+      <PhoneMessage
+        {...common}
+        title={`${starterName} picked yours!`}
+        big={`+${points(phase.points)}`}
+        made={picked}
+        art={monsterArt(me.monster, 'happy')}
+      />
+    );
+  }
+  const { name } = playerById(players, author);
+  return (
+    <PhoneMessage
+      {...common}
+      title={isStarter ? 'Good choice' : `${name} takes it`}
+      art={calm}
+      note={
+        isStarter
+          ? `${name} gets ${points(phase.points)} points.`
+          : `${starterName} liked ${name}’s ${'sketch' in picked ? 'sketch' : 'line'} best.`
+      }
     />
   );
 }

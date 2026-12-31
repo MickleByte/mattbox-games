@@ -601,6 +601,83 @@
   height: 222px;
 }
 
+.board-number {
+  position: absolute;
+  left: -12px;
+  top: -12px;
+}
+
+/* Just below its space, so that a name never covers what was made. */
+.board-credit {
+  position: absolute;
+  left: -20px;
+  top: 212px;
+  width: 302px;
+  height: 52px;
+  padding: 8px 3px 0;
+  display: flex;
+  justify-content: center;
+}
+
+.board-credit p {
+  flex: none;
+  height: 40px;
+  padding: 4px 14px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 rgb(28 16 56 / 45%);
+}
+
+.board-credit .art {
+  flex: none;
+  align-self: flex-end;
+  width: 38px;
+  margin-left: -8px;
+}
+
+.board-credit .board-credit-winner {
+  background: var(--curtain);
+  color: #fff;
+}
+
+.clock-side {
+  position: absolute;
+  left: 1125px;
+  top: 150px;
+  width: 154px;
+  font-size: 96px;
+  text-align: center;
+}
+
+.favourite-winner {
+  position: absolute;
+  left: 1086px;
+  top: 430px;
+  width: 190px;
+}
+
+.favourite-winner .art {
+  display: block;
+  width: 100%;
+}
+
+.favourite-winner p {
+  position: absolute;
+  left: 50%;
+  top: 192px;
+  padding: 10px 18px 2px;
+  translate: -50% 0;
+  border-radius: 10px;
+  background: var(--gold);
+  font-size: 42px;
+  font-weight: 900;
+}
+
 .scores {
   position: absolute;
   left: 180px;
@@ -805,6 +882,8 @@
 
 /* Paper and lettering go in front of the curtains. The performers stay behind them. */
 .answer-cards,
+.clock-side,
+.favourite-winner,
 .final-grid,
 .lobby-card,
 .scores {

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 /** How long the TV holds its breath before a result, as a share of its screen time. */
 export const REVEAL_BEATS = [0.1, 0.36];
 export const FINAL_REVEAL_BEATS = [0.08, 0.26];
+export const FAVOURITE_BEATS = [0.22];
 /** The winner's screen has no clock, so its beats are shares of this. */
 export const WINNER_MS = 6000;
 export const WINNER_BEATS = [0.1, 0.3, 0.6];
