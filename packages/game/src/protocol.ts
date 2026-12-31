@@ -10,8 +10,12 @@ import type { RoomView } from './view';
  */
 export type ClientMessage =
   | { type: 'ping'; id: string }
-  | { type: 'create'; timers: Partial<Timers> }
-  | { type: 'join'; code: string; name: string }
+  /**
+   * The screen makes up the token for its own seat. If the answer gets lost, it asks again with the
+   * same token and gets the same seat.
+   */
+  | { type: 'create'; token: string; timers: Partial<Timers> }
+  | { type: 'join'; token: string; code: string; name: string }
   | { type: 'rejoin'; code: string; token: string }
   | { type: 'start' }
   | { type: 'play-again' }

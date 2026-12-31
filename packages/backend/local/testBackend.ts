@@ -12,6 +12,12 @@ export const TEST_PASSWORD = 'open sesame';
 export type TestScreen = Awaited<ReturnType<TestBackend['connect']>>;
 export type TestBackend = Awaited<ReturnType<typeof startTestBackend>>;
 
+/** Each screen brings its own token, so tests only mention it when it matters. */
+type TestMessage = ClientMessage extends infer M
+  ? M extends { type: 'create' | 'join' }
+    ? Omit<M, 'token'> & { token?: string }
+    : M
+  : never;
 type Reply<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>;
 
 /** The real handler on a real local database, with the sockets and the clock under test control. */
@@ -37,6 +43,7 @@ export async function startTestBackend() {
 
   async function connect(sourceIp = '192.0.2.1') {
     const connectionId = `c${++connections}`;
+    const token = randomUUID();
     const inbox: ServerMessage[] = [];
     inboxes.set(connectionId, inbox);
     await handler({ requestContext: { connectionId, eventType: 'CONNECT' } });
@@ -46,10 +53,10 @@ export async function startTestBackend() {
       connectionId,
       inbox,
       last,
-      send: (message: ClientMessage) =>
+      send: (message: TestMessage) =>
         handler({
           requestContext: { connectionId, eventType: 'MESSAGE', identity: { sourceIp } },
-          body: JSON.stringify(message),
+          body: JSON.stringify({ token, ...message }),
         }),
       sendRaw: (body: string) =>
         handler({ requestContext: { connectionId, eventType: 'MESSAGE' }, body }),

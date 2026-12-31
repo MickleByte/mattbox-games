@@ -15,9 +15,16 @@ describe('joining', () => {
     expect(() => join(lobbyOf(8), 'Nine')).toThrow(reason('room-full'));
   });
 
-  test.each(['jo', ' JO '])('refuses %j when Jo is already in', (name) => {
-    expect(() => join(join(lobbyOf(0), 'Jo'), name)).toThrow(reason('name-taken'));
+  test('refuses a name that only differs in how its accent is spelt', () => {
+    expect(() => join(join(lobbyOf(0), 'Jos\u00e9'), 'Jose\u0301')).toThrow(reason('name-taken'));
   });
+
+  test.each(['jo', ' JO ', 'J\u200do', '\uff2a\uff4f'])(
+    'refuses %j when Jo is already in',
+    (name) => {
+      expect(() => join(join(lobbyOf(0), 'Jo'), name)).toThrow(reason('name-taken'));
+    },
+  );
 
   test.each(['', ' ', 'A name that is too long'])('refuses the name %j', (name) => {
     expect(() => join(lobbyOf(0), name)).toThrow(reason('name-invalid'));
