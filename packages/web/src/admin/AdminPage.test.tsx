@@ -390,4 +390,40 @@ describe('ticking several', () => {
     expect(bar()).not.toContain('Left out');
     expect(box('Tick “Second”').checked).toBe(true);
   });
+
+  test.each(['open', 'cancelled'])(
+    'a tick follows a rewording whose answer got lost, with the edit %s',
+    async (edit) => {
+      await list(1, BOOK);
+      tick('Two');
+      vi.useFakeTimers();
+      click('Edit “Two”');
+      const field = editBox();
+      if (field) fireEvent.change(field, { target: { value: ' Second  ' } });
+      click('Save');
+      await act(() => vi.advanceTimersByTimeAsync(REPLY_WITHIN_MS + 2000));
+      if (edit === 'cancelled') click('Cancel');
+      await act(async () => {
+        FakeSocket.latest.dispatchEvent(new Event('open'));
+      });
+      await list(2, [prompt('One'), prompt('Second'), prompt('Three')]);
+      expect(bar()).toContain('1 ticked');
+      expect(bar()).not.toContain('Left out');
+      click('Switch off');
+      expect(lastSwitch().keys).toEqual([promptKey('Second')]);
+    },
+  );
+
+  test('a tick stays put when its rewording was refused', async () => {
+    await list(1, BOOK);
+    tick('Two');
+    click('Edit “Two”');
+    const field = editBox();
+    if (field) fireEvent.change(field, { target: { value: 'One' } });
+    click('Save');
+    await receive({ type: 'refused', reason: 'prompt-invalid', message: 'Already there.' });
+    await list(2, [prompt('One'), prompt('Reworded elsewhere'), prompt('Three')]);
+    expect(box('Tick “One”').checked).toBe(false);
+    expect(bar()).toContain('Left out, because the wording has changed: “Two”');
+  });
 });

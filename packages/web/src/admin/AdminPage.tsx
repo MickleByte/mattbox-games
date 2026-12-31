@@ -133,6 +133,8 @@ function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps)
   /** The wording of everything ticked, whether or not it is showing. */
   const [ticks, setTicks] = useState<string[]>([]);
   const [switching, setSwitching] = useState<Switching | null>(null);
+  /** Every change of wording sent from here, whether or not we heard that it was saved. */
+  const [rewordings, setRewordings] = useState<{ from: string; to: string }[]>([]);
   const shown = prompts.filter((prompt) => matches(prompt, filter, search));
 
   const isTicked = (text: string) => ticks.includes(text);
@@ -153,23 +155,32 @@ function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps)
     setTicks((old) => old.filter((text) => !done.includes(text)));
   }, [busy, switching, saved, prompts]);
 
+  // A tick goes with its prompt to a new wording. The list says whether that was saved, because the
+  // answer can get lost.
+  useEffect(() => {
+    const latest = (text: string) => {
+      const wordings = new Set([text]);
+      for (const wording of wordings) {
+        if (prompts.some((prompt) => prompt.text === wording)) return wording;
+        for (const { from, to } of rewordings) if (from === wording) wordings.add(to);
+      }
+      return text;
+    };
+    setTicks((old) => [...new Set(old.map(latest))]);
+  }, [prompts, rewordings]);
+
   const edit = (prompt: Prompt | null) => {
     setEditing(prompt);
     setNames(prompt ? [prompt.text] : []);
   };
   const saveEdit = (opened: Prompt, next: Pick<Prompt, 'text' | 'kind'>) => {
     // If the answer to an earlier save got lost, the prompt may already have its new wording.
-    const name = names.find((text) => prompts.some((prompt) => prompt.text === text));
-    setNames([...names, cleanText(next.text, maxLength) ?? next.text]);
-    return onSave(name ?? opened.text, next);
-  };
-  const finishEdit = () => {
-    const latest = names.at(-1);
-    // Its tick goes with it to the new wording.
-    if (latest !== undefined && names.some(isTicked)) {
-      setTicks([...ticks.filter((text) => !names.includes(text)), latest]);
-    }
-    edit(null);
+    const from = names.find(isInList) ?? opened.text;
+    const to = cleanText(next.text, maxLength) ?? next.text;
+    setNames([...names, to]);
+    // One that is already in the list is another prompt, so this will be refused.
+    if (!isInList(to)) setRewordings([...rewordings, { from, to }]);
+    return onSave(from, next);
   };
 
   return (
@@ -251,7 +262,7 @@ function PromptList({ game, busy, prompts, saved, onSave, onSwitch }: ListProps)
               busy={busy}
               onSave={(next) => saveEdit(editing, next)}
               saved={saved}
-              onSaved={finishEdit}
+              onSaved={() => edit(null)}
               onCancel={() => edit(null)}
             />
           </section>
