@@ -206,6 +206,20 @@ test('takes a seat from another tab over a new connection', async () => {
   expect(refreshed.sent).toMatchObject([{ type: 'rejoin', token: seat.token }]);
 });
 
+test('failing to take a seat does not forget the one that another tab has since', async () => {
+  const newer = { ...seat, code: 'BCDF', token: 'newer' };
+  const { client } = await start();
+  seats.save(newer);
+  sessionStorage.clear();
+  client.takeSeat(seat);
+  expect(seats.forThisBrowser()).toEqual(newer);
+  const second = await socket(2);
+  second.open();
+  second.receive({ type: 'refused', reason: 'lost-seat', message: 'Join again.' });
+  expect(seats.forThisTab()).toBeNull();
+  expect(seats.forThisBrowser()).toEqual(newer);
+});
+
 test('a lost seat goes back to the join form with a reason', async () => {
   seats.save(seat);
   const { client, first } = await start();
