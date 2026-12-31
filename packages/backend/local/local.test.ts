@@ -102,6 +102,28 @@ test('a request that breaks off half way does not stop the server', async () => 
   other.stop();
 });
 
+test('a connection that closes while a message for it is arriving is reported as gone', async () => {
+  let connectionId = '';
+  const other = await startGateway(0, async ({ requestContext }) => {
+    connectionId = requestContext.connectionId;
+    return { statusCode: 200 };
+  });
+  const phone = new WebSocket(`ws://localhost:${other.port}`);
+  await once(phone, 'open');
+  const request = connect(other.port, 'localhost');
+  await once(request, 'connect');
+  const start = `POST /@connections/${connectionId} HTTP/1.1\r\nHost: localhost\r\n`;
+  request.write(`${start}Content-Length: 8\r\n\r\nhalf`);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  phone.close();
+  await once(phone, 'close');
+  request.write('half');
+  const [reply] = await once(request, 'data');
+  expect(String(reply)).toContain(' 410 ');
+  request.destroy();
+  other.stop();
+});
+
 test('a connection that closes during a message is only forgotten once that is done', async () => {
   const events: string[] = [];
   let finish = () => {};
