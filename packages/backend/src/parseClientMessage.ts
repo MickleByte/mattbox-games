@@ -79,6 +79,7 @@ function toMessage(fields: Fields): ClientMessage | null {
       return isText(id) ? { type, id } : null;
     case 'vote':
       return isCount(step) && isCount(choice) ? { type, step, choice } : null;
+    case 'next':
     case 'skip':
     case 'time-up':
     case 'shown':

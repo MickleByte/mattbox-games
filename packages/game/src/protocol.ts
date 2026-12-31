@@ -32,6 +32,8 @@ export type ClientMessage =
   | { type: 'draw'; step: number; drawing: Drawing }
   /** Asks for a drawing in this screen's view, which holds only its ID. */
   | { type: 'get-drawing'; id: string }
+  /** From the player whose chain is on the TV, to show the next part of it. */
+  | { type: 'next'; step: number }
   | { type: 'vote'; step: number; choice: number }
   | { type: 'time-up'; step: number }
   /** The TV has finished revealing the result, so phones may know it too. */

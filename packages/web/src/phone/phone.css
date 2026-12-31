@@ -180,6 +180,52 @@
   background: #fff;
 }
 
+.chain-newest {
+  align-self: center;
+  width: 236px;
+  aspect-ratio: 1;
+  padding: 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.chain-newest p {
+  padding: 8px;
+  font-size: 1.75rem;
+  font-weight: 900;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.phone-end {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.dots span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #6b3d8a;
+}
+
+.dots .dot-on {
+  background: var(--gold);
+}
+
 .counter {
   font-size: 1.25rem;
   text-align: right;

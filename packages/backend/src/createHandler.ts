@@ -10,6 +10,7 @@ import {
   drawingsIn,
   endGame,
   gameIdOf,
+  leadOn,
   type Member,
   markShown,
   memberByConnection,
@@ -367,6 +368,10 @@ export function createHandler(dependencies: Dependencies) {
       case 'answer':
         return play(connectionId, (room, member, context) =>
           submitAnswer(room, requirePlayer(member), message, context),
+        );
+      case 'next':
+        return play(connectionId, (room, member, context) =>
+          leadOn(room, requirePlayer(member), message.step, context),
         );
       case 'draw':
         return draw(connectionId, message);

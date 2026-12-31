@@ -33,3 +33,23 @@ export async function startSketch(tv: Page) {
   await expect(tv.getByText('Sketchy Lines')).toBeVisible();
   await tv.getByRole('button', { name: 'Start the show' }).click();
 }
+
+/** Plays every turn of a three-player game, up to the first reveal. */
+export async function playTurns(phones: Page[]) {
+  await Promise.all(phones.map((phone, i) => sendDrawing(phone, 0.2 + i * 0.1)));
+  await Promise.all(phones.map((phone, i) => sendLine(phone, `Written by ${i}`)));
+  await Promise.all(phones.map((phone, i) => sendDrawing(phone, 0.6 + i * 0.1)));
+}
+
+/** The phone of the player whose chain is on the TV. */
+export async function starterAmong(phones: Page[]): Promise<Page> {
+  const isStarter = await Promise.all(
+    phones.map(async (phone) => {
+      const mine = phone.getByRole('heading', { name: 'Your chain, your show' });
+      await expect(mine.or(phone.getByRole('heading', { name: 'Eyes on' }))).toBeVisible();
+      return mine.isVisible();
+    }),
+  );
+  expect(isStarter.filter(Boolean)).toHaveLength(1);
+  return phones[isStarter.indexOf(true)] as Page;
+}
