@@ -57,8 +57,8 @@ jobs:
         uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-          model: gpt-6.2-sol
-          effort: high
+          model: gpt-6.1-terra
+          effort: medium
           permission-profile: ":read-only"
           prompt-file: ${{ steps.trusted.outputs.review }}/prompt.md
           output-schema-file: ${{ steps.trusted.outputs.review }}/schema.json
