@@ -17,7 +17,7 @@ The cap matters: API Gateway closes a connection that sends a frame over 32 KB, 
 
 ## Where drawings live
 
-- Each drawing is its own item, `ROOM#<code>` / `DRAWING#<id>`, with the room's TTL. The room holds only its ID.
+- Each drawing is its own item, `ROOM#<code>` / `DRAWING#<id>`, and is deleted after a day. The room holds only its ID. A room goes six hours after its last change, and a drawing never changes, so it needs longer than that to outlast a show with a long break in it.
 - They cannot go in the room item. It is rewritten on every tap, and an eight-player game has up to 24 drawings, which at the cap is well over DynamoDB's 400 KB limit.
 - They do not go in views either. Every screen gets a new view on every change and every ping. A view names a drawing, and the screen asks for it once with `get-drawing` and keeps it.
 - The backend hands a drawing over only if its ID is in that member's current view, so the rule about who sees what stays in one place. Otherwise the answer is null, not an error, because the view may just have changed.
