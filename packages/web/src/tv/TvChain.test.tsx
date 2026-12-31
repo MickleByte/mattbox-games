@@ -126,7 +126,7 @@ describe('the favourite', () => {
     expect(credits(container)).toEqual(NAMES);
     expect(container.querySelector('.board-credit-winner')?.textContent).toBe('Mags');
     expect(screen.getByText('+1,000')).toBeDefined();
-    expect(onShown).toHaveBeenCalled();
+    await vi.waitFor(() => expect(onShown).toHaveBeenCalled());
   });
 
   test('may not exist, and then the names come straight away', () => {
