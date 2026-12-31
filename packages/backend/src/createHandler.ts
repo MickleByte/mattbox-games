@@ -43,7 +43,7 @@ export type SocketEvent = {
     eventType: 'CONNECT' | 'DISCONNECT' | 'MESSAGE';
     identity?: { sourceIp?: string };
   };
-  body?: string;
+  body?: string | undefined;
 };
 
 const MAX_ATTEMPTS = 25;
