@@ -24,7 +24,7 @@ The database is kept through deploys and rollbacks, so changes to what is stored
 
 ## Prompts and the admin panel
 
-Open the site with `/?admin` on the end to view, search, add, edit and switch off prompts. Changes apply from the next game. They live only in that site's database, never in this repository.
+Open the site with `/?admin` on the end to view, search, add, edit and switch off prompts. Each game has a tab. Changes apply from the next game. They live only in that site's database, never in this repository.
 
 - **Prod** uses the `ADMIN_PASSWORD` secret of the `prod` environment, which only `main` can read. Without it, the panel stays locked. The deploy hashes it with a random salt, and only the hash reaches AWS. To change the password, change the secret and run the Prod workflow by hand. That, and any other deploy, logs everyone out of the panel.
 - **PR stacks** make up a new password for each run, which is hidden in the log. Never put a private prompt on one.
