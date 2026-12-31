@@ -4,6 +4,7 @@ import { isIn } from '../show';
 import { sounds } from '../sound/sounds';
 import type { TuneName } from '../sound/tunes';
 import { HostMenu } from './HostMenu';
+import { TvUnrolling } from './TvChain';
 import { TvFinalReveal, TvFinalVoting } from './TvFinal';
 import { TvLobby } from './TvLobby';
 import { TvMaking } from './TvMaking';
@@ -77,6 +78,7 @@ function Scene({ view, endsAt, send, onShown }: SceneProps) {
   if (isIn(view, 'sketching') || isIn(view, 'captioning')) {
     return <TvMaking view={view} endsAt={endsAt} />;
   }
+  if (isIn(view, 'unrolling')) return <TvUnrolling view={view} />;
   if (isIn(view, 'winner')) {
     const onPlayAgain = () => send({ type: 'play-again' });
     return <TvWinner {...{ view, onShown, onPlayAgain }} />;

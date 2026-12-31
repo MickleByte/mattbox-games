@@ -2,6 +2,7 @@ import type { ClientMessage, PublicPlayer, RevealedAnswer, RoomView } from '@mat
 import { monsterArt } from '../Art';
 import { StoredSketch } from '../StoredSketch';
 import { isIn, namesOf, place, playerById, points, type ViewOf } from '../show';
+import { PhoneChain } from './PhoneChain';
 import { PhoneDrawing } from './PhoneDrawing';
 import { PhoneLobby } from './PhoneLobby';
 import { PhoneMessage } from './PhoneMessage';
@@ -91,6 +92,14 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
         onAnswer={(text) => send({ type: 'answer', step, prompt: 0, text })}
       />
     );
+  }
+
+  if (isIn(view, 'unrolling')) {
+    const { starter } = view.phase;
+    if (starter === me.id) {
+      return <PhoneChain me={me} view={view} onNext={() => send({ type: 'next', step })} />;
+    }
+    return <WatchTv {...common} whose={playerById(players, starter).name} />;
   }
 
   if (isIn(view, 'voting')) {
@@ -185,6 +194,15 @@ const PassedOn = (common: Common) => (
     title="Lovely. Passing it on"
     art={monsterArt(common.me.monster, 'happy')}
     note="Waiting for the others. No peeking."
+  />
+);
+
+const WatchTv = ({ whose, ...common }: Common & { whose: string }) => (
+  <PhoneMessage
+    {...common}
+    title="Eyes on the big screen"
+    art={monsterArt(common.me.monster, 'calm')}
+    note={`This is ${whose}’s chain.`}
   />
 );
 
