@@ -25,8 +25,8 @@ export type Player = Seat & {
   /** Out of the show, but kept until it ends, because their answers may still be shown. */
   gone?: boolean;
   /**
-   * Went by choice, so they may come back until the next show. Once there is a winner they are not
-   * `gone`, because the result stands.
+   * Went by choice, so they may come back while the show is on. Someone who goes once there is a
+   * winner is not `gone`, because the result stands.
    */
   left?: boolean;
 };
@@ -76,9 +76,13 @@ export function memberByToken(room: Room, token: string): Member | null {
   return player ? { role: 'player', id: player.id } : null;
 }
 
-/** Someone who left, and may come back. Someone who was removed has no token to find. */
+/**
+ * Someone who left, and may come back. Someone who was removed has no token to find, and once there is
+ * a winner, the score of someone who was not there for it could change who that is.
+ */
 export function leaverByToken(room: Room, token: string): Member | null {
-  const player = room.players.find((p) => p.token === token && p.left);
+  const candidates = room.phase.name === 'winner' ? activePlayers(room) : room.players;
+  const player = candidates.find((p) => p.token === token && p.left);
   return player ? { role: 'player', id: player.id } : null;
 }
 

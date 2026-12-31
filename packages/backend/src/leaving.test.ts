@@ -60,12 +60,19 @@ describe('leaving', () => {
     expect(tv.view().players[0]?.connected).toBe(true);
   });
 
-  test('a late request for the old seat does not undo it', async () => {
+  test('a late request from before they left does not undo it', async () => {
     const { tv, code, jo } = await openRoom();
     await tv.send({ type: 'start' });
     await jo.send({ type: 'leave' });
-    await jo.send({ type: 'rejoin', code, token: jo.seat().token });
-    expect(jo.last('refused')?.reason).toBe('lost-seat');
+    const { token } = jo.seat();
+    for (const late of [
+      { type: 'rejoin', code, token },
+      { type: 'join', code, token, name: 'Jo' },
+    ] as const) {
+      jo.inbox.length = 0;
+      await jo.send(late);
+      expect(jo.last('refused')?.reason).toBe('lost-seat');
+    }
     expect(tv.view().players[0]).toMatchObject({ connected: false, gone: true });
   });
 

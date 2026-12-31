@@ -616,6 +616,24 @@ describe('leaving', () => {
     expect(first.sent.filter(({ type }) => type === 'rejoin')).toHaveLength(1);
   });
 
+  test('works for someone who has just joined, before news of their seat', async () => {
+    const { client, first } = await start();
+    client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+    const token = first.sent[0]?.token;
+    first.receive({ type: 'view', version: 1, view: view('Jo') });
+    client.leave();
+    expect(first.sent.map(({ type }) => type)).toEqual(['join', 'leave']);
+    vi.advanceTimersByTime(ASK_AGAIN_AFTER_MS - 1);
+    expect(first.sent).toHaveLength(2);
+    expect([seats.entry(), seats.forThisTab(), seats.forThisBrowser()]).toEqual([null, null, null]);
+    first.receive({ type: 'left' });
+    expect(client.getState()).toMatchObject({ view: null, isEntering: false });
+    const second = await socket(2);
+    second.open();
+    client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+    expect(second.sent).toMatchObject([{ type: 'join', token }]);
+  });
+
   test('waits for the seat if it is still being asked for', async () => {
     seats.save(seat);
     const { client, first } = await start();

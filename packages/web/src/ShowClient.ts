@@ -137,10 +137,16 @@ export class ShowClient {
 
   /** Gives up a player's seat. It always works on this phone, even if the backend cannot be told. */
   leave(): void {
-    if (!this.seat || this.leaveTimer) return;
-    seats.saveLeft(this.seat);
+    const { entry } = this;
+    // Someone who has just joined can be shown the room before we hear of their seat.
+    const joining: SavedSeat | null = entry?.type === 'join' ? { ...entry, role: 'player' } : null;
+    const seat = this.seat ?? joining;
+    if (!seat || this.leaveTimer) return;
+    const { code, token, role } = seat;
+    seats.saveLeft({ code, token, role });
     // Before the answer, so that a refresh in between does not ask for the seat back.
-    seats.clear(this.seat);
+    seats.clear(seat);
+    this.setEntry(null);
     dropLink();
     clearTimeout(this.askTimer);
     if (this.socket?.readyState !== WebSocket.OPEN) {

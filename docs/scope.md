@@ -19,7 +19,7 @@ Party games for 3-8 people in one room. A TV or laptop shows the host screen, an
 - **Rooms:** each room is one DynamoDB item with a version number. Every change is saved only if the version has not moved, and retried if it has, so simultaneous taps are never lost.
 - **Views:** after each change, every screen is sent its own view of the room, holding only what it may see.
 - **Seats:** a private token in the browser lets a phone or TV take its place again after a refresh or a lost connection.
-- **Leaving:** a player can leave at any time. The show goes on as if the host had removed them, but until the next show the same phone can join with the same code and get its place and score back. Someone the host removed cannot.
+- **Leaving:** a player can leave at any time. The show goes on as if the host had removed them, but while the show is on, the same phone can join with the same code and get its place and score back. Once there is a winner, it can join the next show. Someone the host removed cannot come back until then.
 - **Closing:** the host can close the room at any time. The room is deleted, and every phone is told and goes back to the join screen.
 - **One UI build** serves every environment. The backend URL comes from a runtime config file.
 

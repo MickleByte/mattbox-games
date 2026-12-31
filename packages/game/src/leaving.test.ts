@@ -150,6 +150,17 @@ test('leaving once there is a winner does not change the result', () => {
   expect(seen(leave(over))).toEqual(seen(over));
 });
 
+test('someone who left during the show cannot come back to change who won', () => {
+  const room = startedWith(4);
+  const ahead = {
+    ...room,
+    players: room.players.map((player) => ({ ...player, score: player.id === 'p0' ? 9000 : 10 })),
+  };
+  const over = endGame(leave(ahead));
+  expect(over.phase.name).toBe('winner');
+  expect(leaverByToken(over, 'secret-0')).toBeNull();
+});
+
 test('the show ends when fewer than three are left', () => {
   expect(leave(startedWith(3)).phase.name).toBe('winner');
   const lobby = leave(sketchingWith(3));

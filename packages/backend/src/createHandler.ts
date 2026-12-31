@@ -224,8 +224,15 @@ export function createHandler(dependencies: Dependencies) {
     await takeSeat(connection, (sit) =>
       changeRoom(parsed, (room) => {
         // A double tap, or a phone that never heard that it was in, must not take a second seat.
-        const known = memberByToken(room, token) ?? leaverByToken(room, token);
+        const known = memberByToken(room, token);
         if (known) return sit(room, known);
+        const leaver = leaverByToken(room, token);
+        if (leaver) {
+          // Sent before they left, and late to arrive.
+          const isOld = connection.connectedAt <= seatOf(room, leaver).connectedAt;
+          if (isOld) throw new Refusal('lost-seat');
+          return sit(room, leaver);
+        }
         if (memberByConnection(room, connection.connectionId)) return room;
         return addPlayer(room, { id, token, name, ...connection });
       }),
