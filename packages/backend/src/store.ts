@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   DeleteCommand,
   type DynamoDBDocumentClient,
@@ -5,7 +6,7 @@ import {
   PutCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import type { PromptPack, Room } from '@mattbox/game';
+import { type Prompt, type PromptKind, type PromptPack, packOf, type Room } from '@mattbox/game';
 import { STARTER_PACK } from './starterPack';
 
 /** Longer than API Gateway's two-hour limit on a connection. */
@@ -13,7 +14,12 @@ const CONNECTION_TTL_SECONDS = 3 * 60 * 60;
 /** Counted from the last thing that happened in the room. */
 const ROOM_TTL_SECONDS = 6 * 60 * 60;
 
+const LOGIN_WINDOW_SECONDS = 15 * 60;
+const ADMIN_TOKEN_TTL_SECONDS = 12 * 60 * 60;
+
 export type StoredRoom = { room: Room; version: number };
+
+export type PromptBook = { prompts: Prompt[]; version: number };
 
 export type Store = {
   addConnection(connectionId: string, now: number): Promise<void>;
@@ -33,16 +39,57 @@ export type Store = {
    * has not passed to another TV's room since.
    */
   saveRoom(next: StoredRoom, previousVersion: number, now: number): Promise<boolean>;
-  /** The first call fills an empty database with the starter pack. Later ones never overwrite. */
+  /** The prompts in use. */
   loadPrompts(): Promise<PromptPack>;
+  /** Every prompt. The first call fills an empty database with the starter pack. */
+  loadPromptBook(): Promise<PromptBook>;
+  /** Saves only if nobody else has saved since `previousVersion`. */
+  savePromptBook(prompts: Prompt[], previousVersion: number): Promise<boolean>;
+  /** Counts a login attempt, and returns how many there have been lately. */
+  countLogin(who: string, now: number): Promise<number>;
+  forgetLogins(who: string, now: number): Promise<void>;
+  saveAdminToken(token: string, now: number): Promise<void>;
+  isAdminToken(token: string, now: number): Promise<boolean>;
 };
 
 const connectionKey = (connectionId: string) => ({ pk: `CONNECTION#${connectionId}`, sk: 'META' });
 const PROMPTS_KEY = { pk: 'PROMPTS', sk: 'META' };
+/** Each 15-minute window has its own count, so that old attempts drop away. */
+const loginKey = (who: string, now: number) => ({
+  pk: `LOGIN#${who}`,
+  sk: String(Math.floor(now / 1000 / LOGIN_WINDOW_SECONDS)),
+});
+/** Hashed, so that reading the database does not give anyone a way in. */
+const adminKey = (token: string) => ({
+  pk: `ADMIN#${createHash('sha256').update(token).digest('hex')}`,
+  sk: 'META',
+});
 const roomKey = (code: string) => ({ pk: `ROOM#${code}`, sk: 'META' });
 const isRefusedWrite = (error: unknown) =>
   (error as Error).name === 'ConditionalCheckFailedException';
 const expiry = (now: number, seconds: number) => Math.floor(now / 1000) + seconds;
+
+/**
+ * `normal` and `final` hold only the prompts in use, as they did before prompts could be switched
+ * off, so that prod can still roll back to an earlier version.
+ */
+type PromptItem = PromptPack & { off?: PromptPack };
+
+const fromItem = ({ off, ...on }: PromptItem): Prompt[] => {
+  const list = (pack: PromptPack | undefined, kind: PromptKind, enabled: boolean) =>
+    (pack?.[kind] ?? []).map((text) => ({ text, kind, enabled }));
+  return [
+    ...list(on, 'normal', true),
+    ...list(on, 'final', true),
+    ...list(off, 'normal', false),
+    ...list(off, 'final', false),
+  ];
+};
+
+const toItem = (prompts: Prompt[]): PromptItem => ({
+  ...packOf(prompts),
+  off: packOf(prompts.map((prompt) => ({ ...prompt, enabled: !prompt.enabled }))),
+});
 
 export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName: string): Store {
   /** Returns false if the connection has been removed, or if `condition` does not hold. */
@@ -73,30 +120,86 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
     }
   };
 
-  const readPrompts = async (): Promise<PromptPack | null> => {
+  const readPromptBook = async (): Promise<PromptBook | null> => {
     const { Item } = await db.send(
       new GetCommand({ TableName, Key: PROMPTS_KEY, ConsistentRead: true }),
     );
-    return Item ? { normal: Item.normal, final: Item.final } : null;
+    return Item ? { prompts: fromItem(Item as PromptItem), version: Item.version ?? 0 } : null;
+  };
+
+  const loadPromptBook = async (): Promise<PromptBook> => {
+    const saved = await readPromptBook();
+    if (saved) return saved;
+    try {
+      await db.send(
+        new PutCommand({
+          TableName,
+          Item: { ...PROMPTS_KEY, ...STARTER_PACK },
+          ConditionExpression: 'attribute_not_exists(pk)',
+        }),
+      );
+    } catch (error) {
+      // Someone else filled it first.
+      if (!isRefusedWrite(error)) throw error;
+    }
+    const filled = await readPromptBook();
+    if (!filled) throw new Error('No prompts');
+    return filled;
   };
 
   return {
-    async loadPrompts() {
-      const saved = await readPrompts();
-      if (saved) return saved;
+    loadPromptBook,
+    loadPrompts: async () => packOf((await loadPromptBook()).prompts),
+
+    async savePromptBook(prompts, previousVersion) {
       try {
         await db.send(
           new PutCommand({
             TableName,
-            Item: { ...PROMPTS_KEY, ...STARTER_PACK },
-            ConditionExpression: 'attribute_not_exists(pk)',
+            Item: { ...PROMPTS_KEY, ...toItem(prompts), version: previousVersion + 1 },
+            ConditionExpression:
+              previousVersion === 0 ? 'attribute_not_exists(#version)' : '#version = :previous',
+            ExpressionAttributeNames: { '#version': 'version' },
+            ...(previousVersion === 0
+              ? {}
+              : { ExpressionAttributeValues: { ':previous': previousVersion } }),
           }),
         );
+        return true;
       } catch (error) {
-        // Someone else filled it first.
-        if (!isRefusedWrite(error)) throw error;
+        if (isRefusedWrite(error)) return false;
+        throw error;
       }
-      return (await readPrompts()) ?? STARTER_PACK;
+    },
+
+    async countLogin(who, now) {
+      const { Attributes } = await db.send(
+        new UpdateCommand({
+          TableName,
+          Key: loginKey(who, now),
+          UpdateExpression: 'ADD #tries :one SET #ttl = :ttl',
+          ExpressionAttributeNames: { '#tries': 'tries', '#ttl': 'ttl' },
+          ExpressionAttributeValues: { ':one': 1, ':ttl': expiry(now, LOGIN_WINDOW_SECONDS) },
+          ReturnValues: 'ALL_NEW',
+        }),
+      );
+      return Attributes?.tries;
+    },
+
+    async forgetLogins(who, now) {
+      await db.send(new DeleteCommand({ TableName, Key: loginKey(who, now) }));
+    },
+
+    async saveAdminToken(token, now) {
+      const ttl = expiry(now, ADMIN_TOKEN_TTL_SECONDS);
+      await db.send(new PutCommand({ TableName, Item: { ...adminKey(token), ttl } }));
+    },
+
+    async isAdminToken(token, now) {
+      const { Item } = await db.send(
+        new GetCommand({ TableName, Key: adminKey(token), ConsistentRead: true }),
+      );
+      return Item !== undefined && Item.ttl > now / 1000;
     },
 
     async addConnection(connectionId, now) {

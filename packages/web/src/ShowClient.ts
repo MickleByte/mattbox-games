@@ -1,4 +1,5 @@
 import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
+import { loadBackendUrl } from './backendUrl';
 import { type Entry, type SavedSeat, seats } from './seats';
 
 export type ShowState = {
@@ -24,13 +25,6 @@ export const ASK_AGAIN_AFTER_MS = 5_000;
 /** On a bad network, a browser can sit on a dead attempt for minutes. Trying again is quicker. */
 export const CONNECT_WITHIN_MS = 8_000;
 const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
-
-/** Each deployment serves its own config.json, so one build works everywhere. */
-async function loadBackendUrl(): Promise<string> {
-  const response = await fetch('/config.json');
-  if (!response.ok) throw new Error(`config.json: ${response.status}`);
-  return ((await response.json()) as { wsUrl: string }).wsUrl;
-}
 
 type WithoutToken<T> = T extends unknown ? Omit<T, 'token'> : never;
 

@@ -1,0 +1,176 @@
+import type { ClientMessage, Prompt, ServerMessage } from '@mattbox/game';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { AdminPage } from './AdminPage';
+import { REPLY_WITHIN_MS } from './useAdmin';
+
+class FakeSocket extends EventTarget {
+  static OPEN = 1;
+  static count = 0;
+  static latest: FakeSocket;
+  readyState = 1;
+  sent: ClientMessage[] = [];
+  constructor() {
+    super();
+    FakeSocket.latest = this;
+    FakeSocket.count++;
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {}
+}
+
+const prompt = (text: string): Prompt => ({ text, kind: 'normal', enabled: true });
+const BOOK = [prompt('One'), prompt('Two'), prompt('Three')];
+
+const receive = (message: ServerMessage) =>
+  act(async () => {
+    FakeSocket.latest.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+  });
+const list = (version: number, prompts: Prompt[], saved: string | null = null) =>
+  receive({ type: 'prompts', version, from: 0, total: prompts.length, prompts, saved });
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const click = (name: string) => fireEvent.click(button(name));
+const texts = () => screen.queryAllByRole('listitem').map(({ textContent }) => textContent);
+const addBox = () => screen.getAllByLabelText<HTMLInputElement>('Prompt')[0] as HTMLInputElement;
+
+const editBox = () => screen.getAllByLabelText<HTMLInputElement>('Prompt')[1];
+
+function lastSave() {
+  const message = FakeSocket.latest.sent.at(-1);
+  if (message?.type !== 'admin-save') throw new Error('Nothing saved');
+  return message;
+}
+
+beforeEach(async () => {
+  FakeSocket.count = 0;
+  sessionStorage.setItem('mattbox-admin', 'token');
+  vi.stubGlobal('WebSocket', FakeSocket);
+  vi.stubGlobal('fetch', async () => Response.json({ wsUrl: 'ws://test' }));
+  render(<AdminPage />);
+  await vi.waitFor(() => expect(FakeSocket.count).toBe(1));
+  await act(async () => {
+    FakeSocket.latest.dispatchEvent(new Event('open'));
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+test('shows the list once every page is here, and ignores pages of an older one', async () => {
+  const page = { type: 'prompts', total: 3, saved: null } as const;
+  await receive({ ...page, version: 2, from: 0, prompts: BOOK.slice(0, 2) });
+  expect(texts()).toEqual([]);
+  await receive({ ...page, version: 1, from: 0, prompts: [prompt('Old')] });
+  await receive({ ...page, version: 2, from: 2, prompts: BOOK.slice(2) });
+  expect(texts()).toHaveLength(3);
+  expect(screen.queryByText('Old')).toBeNull();
+});
+
+test('a draft is only cleared once it has been added', async () => {
+  await list(1, BOOK);
+  fireEvent.change(addBox(), { target: { value: 'My draft' } });
+  click('Switch off “Two”');
+  expect(lastSave()).toMatchObject({ replaces: 'Two', change: { enabled: false } });
+  await list(2, BOOK, lastSave().id);
+  expect(addBox().value).toBe('My draft');
+
+  click('Add prompt');
+  expect(lastSave()).toMatchObject({ replaces: null, change: { text: 'My draft' } });
+  await list(3, [prompt('My draft'), ...BOOK], lastSave().id);
+  expect(addBox().value).toBe('');
+});
+
+test('an edit stays open until it is saved', async () => {
+  await list(1, BOOK);
+  click('Edit “Two”');
+  const box = editBox();
+  if (box) fireEvent.change(box, { target: { value: 'Second' } });
+  click('Save');
+  expect(lastSave()).toMatchObject({ replaces: 'Two', change: { text: 'Second', kind: 'normal' } });
+  await list(2, BOOK, 'something else');
+  expect(editBox()?.value).toBe('Second');
+  await list(3, [prompt('Second')], lastSave().id);
+  expect(editBox()).toBeUndefined();
+});
+
+test('nothing about a prompt can change while it is being saved', async () => {
+  await list(1, BOOK);
+  fireEvent.change(addBox(), { target: { value: 'First' } });
+  click('Add prompt');
+  expect(addBox().disabled).toBe(true);
+  expect(button('Switch off “Two”').disabled).toBe(true);
+  await receive({ type: 'refused', reason: 'bad-message', message: 'No.' });
+  expect(addBox().disabled).toBe(false);
+  expect(addBox().value).toBe('First');
+  expect(screen.getByRole('alert').textContent).toBe('No.');
+});
+
+test('a save that gets no answer says so, keeps the draft and connects again', async () => {
+  await list(1, BOOK);
+  vi.useFakeTimers();
+  fireEvent.change(addBox(), { target: { value: 'My draft' } });
+  click('Add prompt');
+  const quiet = FakeSocket.latest;
+  await act(() => vi.advanceTimersByTimeAsync(REPLY_WITHIN_MS + 2000));
+  expect(FakeSocket.latest).not.toBe(quiet);
+  await act(async () => {
+    FakeSocket.latest.dispatchEvent(new Event('open'));
+  });
+  expect(FakeSocket.latest.sent).toEqual([{ type: 'admin-prompts', token: 'token' }]);
+  await list(1, BOOK);
+  expect(screen.getByRole('alert').textContent).toContain('Check whether that was saved');
+  expect(addBox().value).toBe('My draft');
+  expect(addBox().disabled).toBe(false);
+});
+
+test('a save counts even if a newer list overtakes the one that says so', async () => {
+  await list(1, BOOK);
+  fireEvent.change(addBox(), { target: { value: 'My draft' } });
+  click('Add prompt');
+  const answer = { type: 'prompts', total: 3, saved: lastSave().id } as const;
+  await receive({ ...answer, version: 2, from: 0, prompts: BOOK.slice(0, 2) });
+  await list(3, BOOK);
+  await receive({ ...answer, version: 2, from: 2, prompts: BOOK.slice(2) });
+  expect(addBox().value).toBe('');
+});
+
+test('an edit stays open when its prompt changes, and when the login runs out', async () => {
+  await list(1, BOOK);
+  click('Edit “Two”');
+  const box = editBox();
+  if (box) fireEvent.change(box, { target: { value: 'Half a thought' } });
+  await list(2, [prompt('Renamed elsewhere')]);
+  expect(editBox()?.value).toBe('Half a thought');
+
+  await receive({ type: 'refused', reason: 'admin-expired', message: 'Please log in again.' });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  click('Log in');
+  await receive({ type: 'admin', token: 'new' });
+  await list(2, BOOK);
+  expect(screen.queryByLabelText('Password')).toBeNull();
+  expect(editBox()?.value).toBe('Half a thought');
+});
+
+test('an edit can be saved again after a rename whose answer got lost', async () => {
+  await list(1, BOOK);
+  click('Edit “Two”');
+  const type = (value: string) => {
+    const box = editBox();
+    if (box) fireEvent.change(box, { target: { value } });
+  };
+  type('Second');
+  click('Save');
+  await receive({ type: 'refused', reason: 'bad-message', message: 'Lost.' });
+  await list(2, [prompt('One'), prompt('Second'), prompt('Three')]);
+  type('Third time lucky');
+  click('Save');
+  expect(lastSave()).toMatchObject({
+    replaces: 'Second',
+    change: { text: 'Third time lucky', kind: 'normal' },
+  });
+});

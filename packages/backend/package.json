@@ -2,7 +2,10 @@
   "name": "@mattbox/backend",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./password": "./src/password.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p ."
   },

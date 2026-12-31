@@ -142,13 +142,14 @@ In Settings > Secrets and variables > Actions:
 | `AWS_ROLE_ARN`         | The last line that step 1 printed             |
 | `AWS_PREVIEW_ROLE_ARN` | The last line that step 2 printed             |
 | `OPENAI_API_KEY`       | A key with a spending limit, for the reviewer |
-| `ADMIN_PASSWORD`       | The password for the prompt admin panel       |
 
 ## 4. Limit who can deploy to prod
 
 In Settings > Environments, open `prod` (or create it) and allow deployments from the `main` branch only. Without this, a workflow changed in a PR could deploy to prod.
 
 AWS checks this too: the prod role only accepts sign-ins from the `prod` environment.
+
+Add the password for the prompt admin panel there too, as an environment secret called `ADMIN_PASSWORD`. As a repository secret, any workflow changed in a PR could read it.
 
 ## Deploying by hand
 

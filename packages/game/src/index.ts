@@ -2,6 +2,7 @@ export * from './cleanText';
 export * from './deck';
 export * from './matchup';
 export * from './phase';
+export * from './prompts';
 export * from './protocol';
 export * from './random';
 export * from './refusal';
