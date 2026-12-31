@@ -23,6 +23,10 @@ A new push clears all three, because checks belong to one commit.
 
 4. Turn on auto-merge for the PR, as a user or app rather than with the workflow token. Merges made with the workflow token do not start the prod deploy.
 
+## What blocks a merge
+
+Only something that would really matter: it spoils a game, leaks something private, is unsafe, breaks the tests, misses a requirement, costs money while idle or weakens a safeguard. The reviewer lists everything else as non-blocking, and the author fixes it later or raises an issue. The full rules are in [prompt.md](../.github/review/prompt.md).
+
 ## When review goes wrong
 
 - **No usable verdict** (an outage or a spending limit): the check fails, the PR is labelled `review-retry`, and the review runs again every 15 minutes or so. After 12 attempts it is labelled `needs-human`. It is never skipped.
