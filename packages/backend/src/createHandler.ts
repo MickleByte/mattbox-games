@@ -9,6 +9,7 @@ import {
   createRoomCode,
   drawingsIn,
   endGame,
+  gameIdOf,
   type Member,
   markShown,
   memberByConnection,
@@ -238,8 +239,10 @@ export function createHandler(dependencies: Dependencies) {
   }
 
   /** Turns others away before doing any work for them. */
-  async function checkHost(connectionId: string): Promise<void> {
-    requireHost((await seatedAt(connectionId)).member);
+  async function checkHost(connectionId: string): Promise<Room> {
+    const { room, member } = await seatedAt(connectionId);
+    requireHost(member);
+    return room;
   }
 
   /** The room as it is now, and whose seat this is in it. */
@@ -329,11 +332,12 @@ export function createHandler(dependencies: Dependencies) {
           return chooseGame(room, message.game);
         });
       case 'start': {
-        await checkHost(connectionId);
-        const pack = await store.loadPrompts();
+        const game = gameIdOf(await checkHost(connectionId));
+        const pack = await store.loadPrompts(game);
         return play(connectionId, (room, member, context) => {
           requireHost(member);
-          return startShow(room, pack, context);
+          // If the game has just been changed, these are the wrong prompts. The host can tap again.
+          return gameIdOf(room) === game ? startShow(room, pack, context) : room;
         });
       }
       case 'play-again':

@@ -1,6 +1,7 @@
 import { type Drawing, makeStroke } from '@mattbox/game';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { startTestBackend, type TestBackend, type TestScreen } from '../local/testBackend';
+import { SKETCH_PACK } from './sketchPack';
 
 let backend: TestBackend;
 beforeAll(async () => {
@@ -128,6 +129,32 @@ test('one that arrives in time counts, however long it takes to save', async () 
   save.mockRestore();
   backend.clock.now = before;
   expect(jo.last('refused')).toBeUndefined();
+});
+
+test('starting prompts come from the pack for this game, and do not repeat', async () => {
+  const { tv, phones } = await openSketch();
+  const given = () =>
+    phones.map((phone) => {
+      const { phase } = phone.view();
+      return phase.name === 'sketching' ? (phase.yours?.line ?? '') : '';
+    });
+  const first = given();
+  expect(SKETCH_PACK.normal).toEqual(expect.arrayContaining(first));
+  await tv.send({ type: 'end-game' });
+  await tv.send({ type: 'start' });
+  expect(new Set([...first, ...given()]).size).toBe(6);
+});
+
+test('a start that crosses with a change of game does nothing', async () => {
+  const { tv } = await backend.openRoom(['Jo', 'Dan', 'Priya']);
+  const { loadPrompts } = backend.store;
+  const load = vi.spyOn(backend.store, 'loadPrompts').mockImplementationOnce(async (game) => {
+    await tv.send({ type: 'choose-game', game: 'sketch' });
+    return loadPrompts(game);
+  });
+  await tv.send({ type: 'start' });
+  load.mockRestore();
+  expect(tv.view()).toMatchObject({ game: 'sketch', phase: { name: 'lobby' } });
 });
 
 test('only the TV chooses the game', async () => {

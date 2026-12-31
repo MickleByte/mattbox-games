@@ -3,12 +3,18 @@ import { once } from 'node:events';
 import { connect } from 'node:net';
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+} from '@aws-sdk/lib-dynamodb';
 import { createRoom, resolveTimers } from '@mattbox/game';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createHandler } from '../src/createHandler';
 import { apiGatewaySender, type Send } from '../src/sender';
+import { SKETCH_PACK } from '../src/sketchPack';
 import { STARTER_PACK } from '../src/starterPack';
 import { dynamoStore } from '../src/store';
 import { startDatabase } from './database';
@@ -88,8 +94,15 @@ test('a deployment fills an empty table with prompts, and leaves edited ones alo
   expect(await saved()).toEqual({ ...Key, ...STARTER_PACK });
   const edited = { ...Key, normal: ['Only this'], final: ['And this'] };
   await db.send(new PutCommand({ TableName: TABLE, Item: edited }));
+  // As a database would be from before Sketchy Lines.
+  const sketchKey = { pk: 'PROMPTS', sk: 'SKETCH' };
+  const savedSketch = async () =>
+    (await db.send(new GetCommand({ TableName: TABLE, Key: sketchKey }))).Item;
+  expect(await savedSketch()).toEqual({ ...sketchKey, ...SKETCH_PACK });
+  await db.send(new DeleteCommand({ TableName: TABLE, Key: sketchKey }));
   await fillPrompts();
   expect(await saved()).toEqual(edited);
+  expect(await savedSketch()).toEqual({ ...sketchKey, ...SKETCH_PACK });
   vi.unstubAllEnvs();
 });
 

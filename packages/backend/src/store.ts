@@ -8,12 +8,14 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import {
   type Drawing,
+  type GameId,
   type Prompt,
   type PromptKind,
   type PromptPack,
   packOf,
   type Room,
 } from '@mattbox/game';
+import { SKETCH_PACK } from './sketchPack';
 import { STARTER_PACK } from './starterPack';
 
 /** Longer than API Gateway's two-hour limit on a connection. */
@@ -54,9 +56,9 @@ export type Store = {
   /** Kept outside the room, which is saved on every tap and has to stay small. */
   saveDrawing(code: string, id: string, drawing: Drawing, now: number): Promise<void>;
   loadDrawing(code: string, id: string): Promise<Drawing | null>;
-  /** The prompts in use. */
-  loadPrompts(): Promise<PromptPack>;
-  /** Every prompt. The first call fills an empty database with the starter pack. */
+  /** The prompts in use for a game. */
+  loadPrompts(game?: GameId): Promise<PromptPack>;
+  /** Every prompt for Bagheads. The first call fills an empty database with the starter pack. */
   loadPromptBook(): Promise<PromptBook>;
   /** Saves only if nobody else has saved since `previousVersion`. */
   savePromptBook(prompts: Prompt[], previousVersion: number): Promise<boolean>;
@@ -69,6 +71,14 @@ export type Store = {
 
 const connectionKey = (connectionId: string) => ({ pk: `CONNECTION#${connectionId}`, sk: 'META' });
 const PROMPTS_KEY = { pk: 'PROMPTS', sk: 'META' };
+/**
+ * Each game has its own item. Versions from before Sketchy Lines rewrite the whole Bagheads one, and
+ * would drop anything else that was in it.
+ */
+const BOOKS: Record<GameId, { Key: { pk: string; sk: string }; starter: PromptPack }> = {
+  bagheads: { Key: PROMPTS_KEY, starter: STARTER_PACK },
+  sketch: { Key: { pk: 'PROMPTS', sk: 'SKETCH' }, starter: SKETCH_PACK },
+};
 /** Each 15-minute window has its own count, so that old attempts drop away. */
 const loginKey = (who: string, now: number) => ({
   pk: `LOGIN#${who}`,
@@ -136,21 +146,20 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
     }
   };
 
-  const readPromptBook = async (): Promise<PromptBook | null> => {
-    const { Item } = await db.send(
-      new GetCommand({ TableName, Key: PROMPTS_KEY, ConsistentRead: true }),
-    );
+  const readPromptBook = async (game: GameId): Promise<PromptBook | null> => {
+    const { Key } = BOOKS[game];
+    const { Item } = await db.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
     return Item ? { prompts: fromItem(Item as PromptItem), version: Item.version ?? 0 } : null;
   };
 
-  const loadPromptBook = async (): Promise<PromptBook> => {
-    const saved = await readPromptBook();
+  const loadPromptBook = async (game: GameId): Promise<PromptBook> => {
+    const saved = await readPromptBook(game);
     if (saved) return saved;
     try {
       await db.send(
         new PutCommand({
           TableName,
-          Item: { ...PROMPTS_KEY, ...STARTER_PACK },
+          Item: { ...BOOKS[game].Key, ...BOOKS[game].starter },
           ConditionExpression: 'attribute_not_exists(pk)',
         }),
       );
@@ -158,14 +167,14 @@ export function dynamoStore(db: Pick<DynamoDBDocumentClient, 'send'>, TableName:
       // Someone else filled it first.
       if (!isRefusedWrite(error)) throw error;
     }
-    const filled = await readPromptBook();
+    const filled = await readPromptBook(game);
     if (!filled) throw new Error('No prompts');
     return filled;
   };
 
   return {
-    loadPromptBook,
-    loadPrompts: async () => packOf((await loadPromptBook()).prompts),
+    loadPromptBook: () => loadPromptBook('bagheads'),
+    loadPrompts: async (game = 'bagheads') => packOf((await loadPromptBook(game)).prompts),
 
     async savePromptBook(prompts, previousVersion) {
       try {
