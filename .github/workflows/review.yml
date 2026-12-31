@@ -71,8 +71,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      # For the comment and the label.
-      pull-requests: write
+      issues: write
+      pull-requests: read
     steps:
       - name: Refuse pull requests from forks
         if: github.event.pull_request.head.repo.full_name != github.repository
