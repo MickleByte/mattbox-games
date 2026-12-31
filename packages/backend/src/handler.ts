@@ -12,13 +12,9 @@ function env(name: string): string {
   return value;
 }
 
-/** Only set by the local server. In Lambda, the SDK finds AWS's own database. */
-const endpoint = process.env.DATABASE_URL;
-const database = new DynamoDBClient(endpoint ? { endpoint } : {});
-
 /** Lambda entry point. The local server calls this too, with local endpoints. */
 export const handler = createHandler({
-  store: dynamoStore(DynamoDBDocumentClient.from(database), env('TABLE_NAME')),
+  store: dynamoStore(DynamoDBDocumentClient.from(new DynamoDBClient()), env('TABLE_NAME')),
   send: apiGatewaySender(new ApiGatewayManagementApiClient({ endpoint: env('CONNECTIONS_URL') })),
   now: Date.now,
   randomInt: (max) => randomInt(max),

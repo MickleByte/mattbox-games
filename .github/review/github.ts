@@ -1,4 +1,4 @@
-export type Comment = { body: string; user: { login: string } };
+export type Comment = { id: number; body: string; user: { login: string } };
 
 export function env(name: string): string {
   const value = process.env[name];

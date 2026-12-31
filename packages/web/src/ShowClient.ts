@@ -1,5 +1,5 @@
 import { type ClientMessage, type RoomView, RULES, type ServerMessage } from '@mattbox/game';
-import { type SavedSeat, seats } from './seats';
+import { type Entry, type SavedSeat, seats } from './seats';
 
 export type ShowState = {
   connection: 'connecting' | 'online' | 'offline' | 'replaced';
@@ -7,6 +7,8 @@ export type ShowState = {
   view: RoomView | null;
   /** When the clock on screen reaches zero, on `performance.now()`'s scale. */
   endsAt: number;
+  /** True from asking for a seat until there is an answer. */
+  isEntering: boolean;
   /** The last thing the backend refused, in words for the player. */
   problem: string | null;
 };
@@ -16,7 +18,7 @@ const PONG_WITHIN_MS = 5_000;
 const PROBLEM_SHOWN_FOR_MS = 5_000;
 /** Spreads out the reports that time is up, which every screen sends. */
 const REPORT_SPREAD_MS = 400;
-const WITHOUT_A_SEAT = new Set<ClientMessage['type']>(['ping', 'create', 'join', 'rejoin']);
+export const ASK_AGAIN_AFTER_MS = 5_000;
 /** On a bad network, a browser can sit on a dead attempt for minutes. Trying again is quicker. */
 export const CONNECT_WITHIN_MS = 8_000;
 const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
@@ -28,7 +30,6 @@ async function loadBackendUrl(): Promise<string> {
   return ((await response.json()) as { wsUrl: string }).wsUrl;
 }
 
-type Entry = Extract<ClientMessage, { type: 'create' | 'join' }>;
 type WithoutToken<T> = T extends unknown ? Omit<T, 'token'> : never;
 
 /** Not `randomUUID`, which browsers only offer on https and localhost. */
@@ -39,14 +40,22 @@ const createToken = () =>
 
 /** Keeps one screen connected to its room, through locked phones, refreshes and dropped wifi. */
 export class ShowClient {
-  private state: ShowState = { connection: 'connecting', view: null, endsAt: 0, problem: null };
+  private state: ShowState = {
+    connection: 'connecting',
+    view: null,
+    endsAt: 0,
+    isEntering: false,
+    problem: null,
+  };
   private readonly listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private seat: SavedSeat | null = seats.forThisTab();
   /** False until the backend has given this connection its seat. Playing before that is refused. */
   private isSeated = false;
-  /** Sent again after every reconnect until the backend answers it. */
-  private entering: Entry | null = null;
+  /** Sent again until the backend answers it. Its token makes that safe. */
+  private entry: Entry | null = seats.entry();
+  private entryTimer: ReturnType<typeof setTimeout> | undefined;
+  private pingId = '';
   private version = 0;
   private failures = 0;
   private attempt = 0;
@@ -59,6 +68,9 @@ export class ShowClient {
   constructor(roomInLink: string | null) {
     // A link to another room wins over the seat this tab had before.
     if (roomInLink && this.seat?.code !== roomInLink) this.seat = null;
+    const { entry } = this;
+    const isElsewhere = entry?.type === 'create' || entry?.code !== roomInLink;
+    this.setEntry(roomInLink && isElsewhere ? null : entry);
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -82,18 +94,10 @@ export class ShowClient {
     window.addEventListener('online', () => this.checkAlive());
   }
 
+  /** Sends something that only a seated screen can do. */
   send(message: ClientMessage): void {
-    this.update({ problem: null });
-    if (!this.trySend(message)) {
-      this.showProblem('Hang on, we’re reconnecting. Try again in a moment.');
-    }
-  }
-
-  private trySend(message: ClientMessage): boolean {
-    if (this.socket?.readyState !== WebSocket.OPEN) return false;
-    if (!this.isSeated && !WITHOUT_A_SEAT.has(message.type)) return false;
-    this.socket.send(JSON.stringify(message));
-    return true;
+    if (this.isSeated && this.post(message)) this.update({ problem: null });
+    else this.showProblem('Hang on, we’re reconnecting. Try again in a moment.');
   }
 
   private showProblem(problem: string): void {
@@ -102,21 +106,42 @@ export class ShowClient {
     this.problemTimer = setTimeout(() => this.update({ problem: null }), PROBLEM_SHOWN_FOR_MS);
   }
 
-  /** Opens a room, or joins one. On a slow network, people tap this before we are connected. */
+  /**
+   * Opens a room, or joins one. On a slow network, people tap this before we are connected. Only
+   * one request at a time, or a phone could end up in two rooms.
+   */
   enter(entry: WithoutToken<Entry>): void {
+    if (this.entry) return;
     this.update({ problem: null });
-    // One token until there is an answer, so that tapping twice does not take two seats.
-    this.entering = { ...entry, token: this.entering?.token ?? createToken() };
-    this.trySend(this.entering);
+    this.setEntry({ ...entry, token: createToken() });
+    this.askForSeat();
   }
 
   takeSeat(seat: SavedSeat): void {
     this.seat = seat;
-    this.entering = null;
     // Otherwise the seat is taken as soon as the connection opens.
-    if (this.socket?.readyState === WebSocket.OPEN) {
-      this.send({ type: 'rejoin', code: seat.code, token: seat.token });
-    }
+    this.post({ type: 'rejoin', code: seat.code, token: seat.token });
+    this.update({ problem: null });
+  }
+
+  private setEntry(entry: Entry | null): void {
+    clearTimeout(this.entryTimer);
+    this.entry = entry;
+    seats.saveEntry(entry);
+    this.update({ isEntering: entry !== null });
+  }
+
+  private askForSeat(): void {
+    clearTimeout(this.entryTimer);
+    if (!this.entry || !this.post(this.entry)) return;
+    this.entryTimer = setTimeout(() => this.askForSeat(), ASK_AGAIN_AFTER_MS);
+  }
+
+  /** Returns false if there is no open connection. */
+  private post(message: ClientMessage): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
   }
 
   /** Takes the seat back from whichever tab replaced this one. */
@@ -163,7 +188,7 @@ export class ShowClient {
         clearTimeout(this.connectTimer);
         this.failures = 0;
         this.update({ connection: 'online' });
-        if (this.entering) this.send(this.entering);
+        if (this.entry) this.askForSeat();
         else if (this.seat) this.takeSeat(this.seat);
       }),
     );
@@ -198,7 +223,8 @@ export class ShowClient {
       this.connect();
       return;
     }
-    this.trySend({ type: 'ping', id: String(Date.now()) });
+    this.pingId = String(Number(this.pingId) + 1);
+    this.post({ type: 'ping', id: this.pingId });
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
       socket.close();
@@ -209,22 +235,23 @@ export class ShowClient {
   private receive(message: ServerMessage): void {
     switch (message.type) {
       case 'pong':
-        clearTimeout(this.pongTimer);
+        // A late answer to an earlier ping says nothing about how things are now.
+        if (message.id === this.pingId) clearTimeout(this.pongTimer);
         return;
       case 'seated': {
         const { code, token, role } = message;
-        this.entering = null;
+        this.isSeated = true;
+        this.setEntry(null);
         if (this.seat?.token !== token) this.version = 0;
         this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
         seats.save(this.seat);
-        this.isSeated = true;
         return;
       }
       case 'view':
         this.show(message.version, message.view);
         return;
       case 'refused':
-        this.entering = null;
+        this.setEntry(null);
         if (message.reason === 'lost-seat') {
           this.seat = null;
           this.isSeated = false;
@@ -259,7 +286,9 @@ export class ShowClient {
     if (remainingMs !== null) {
       // If this turns out to be early, the backend sends the view again and we try once more.
       const wait = remainingMs + RULES.graceMs + Math.random() * REPORT_SPREAD_MS;
-      this.timeUpTimer = setTimeout(() => this.trySend({ type: 'time-up', step: view.step }), wait);
+      this.timeUpTimer = setTimeout(() => {
+        if (this.isSeated) this.post({ type: 'time-up', step: view.step });
+      }, wait);
     }
   }
 }

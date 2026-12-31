@@ -15,7 +15,10 @@ export function roomInLink(): string | null {
 }
 
 export function App({ client }: { client: ShowClient }) {
-  const { connection, view, problem } = useSyncExternalStore(client.subscribe, client.getState);
+  const { connection, view, isEntering, problem } = useSyncExternalStore(
+    client.subscribe,
+    client.getState,
+  );
   useWakeLock(view !== null);
 
   if (connection === 'replaced') {
@@ -30,7 +33,11 @@ export function App({ client }: { client: ShowClient }) {
   }
   return (
     <>
-      {view ? <Show view={view} client={client} /> : <Welcome client={client} />}
+      {view ? (
+        <Show view={view} client={client} />
+      ) : (
+        <Welcome client={client} isEntering={isEntering} />
+      )}
       {connection === 'offline' ? (
         <p className="toast" role="status">
           Reconnecting…
@@ -46,7 +53,7 @@ export function App({ client }: { client: ShowClient }) {
   );
 }
 
-function Welcome({ client }: { client: ShowClient }) {
+function Welcome({ client, isEntering }: { client: ShowClient; isEntering: boolean }) {
   if (client.isReturning) {
     return (
       <PhoneFrame title="Mattbox">
@@ -59,6 +66,7 @@ function Welcome({ client }: { client: ShowClient }) {
     <JoinScreen
       roomInLink={roomInLink()}
       savedSeat={seats.forThisBrowser()}
+      isEntering={isEntering}
       onJoin={(code, name) => client.enter({ type: 'join', code, name })}
       onRejoin={(seat) => client.takeSeat(seat)}
       onHost={() => client.enter({ type: 'create', timers: timersInLink() })}
