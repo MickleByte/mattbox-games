@@ -1,6 +1,6 @@
 import type { RoomView, ServerMessage } from '@mattbox/game';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { CONNECT_WITHIN_MS, ShowClient } from './ShowClient';
+import { CONNECT_WITHIN_MS, DOUBLE_TAP_MS, ShowClient } from './ShowClient';
 import { seats } from './seats';
 
 class FakeSocket extends EventTarget {
@@ -237,6 +237,17 @@ test('joining before the connection opens happens as soon as it does', async () 
   expect(first.sent).toEqual([]);
   first.open();
   expect(first.sent).toEqual([join]);
+});
+
+test('tapping “Host” twice opens one room, but trying again later works', async () => {
+  const { client, first } = await start();
+  const create = { type: 'create', timers: {} } as const;
+  client.send(create);
+  client.send(create);
+  expect(first.sent).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(DOUBLE_TAP_MS);
+  client.send(create);
+  expect(first.sent).toHaveLength(2);
 });
 
 test('taking an old seat before the connection opens asks for it once', async () => {
