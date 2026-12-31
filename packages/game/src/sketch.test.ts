@@ -1,7 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { type Chain, turnsIn } from './chain';
+import { movesOnAt } from './phase';
 import type { Room } from './room';
-import { removePlayer, skip, submitAnswer, submitSketch, submitVote, waitingFor } from './show';
+import { RULES } from './rules';
+import {
+  removePlayer,
+  skip,
+  submitAnswer,
+  submitSketch,
+  submitVote,
+  timeUp,
+  waitingFor,
+} from './show';
 import {
   context,
   expire,
@@ -54,6 +64,17 @@ describe('taking turns', () => {
     const room = sketchingWith(3);
     expect(phaseOf(room, 'sketching').deadline).toBe(75_000);
     expect(phaseOf(takeTurns(room), 'captioning').deadline).toBe(40_000);
+  });
+
+  test('time is up a moment after the deadline, so that the last sketch or line can be saved', () => {
+    const sketching = sketchingWith(3);
+    for (const room of [sketching, takeTurns(sketching)]) {
+      const { name, deadline } = room.phase as { name: Room['phase']['name']; deadline: number };
+      expect(movesOnAt(name, deadline)).toBe(deadline + RULES.settleMs);
+      expect(timeUp(room, room.step, context(deadline))).toBe(room);
+      const later = timeUp(room, room.step, context(deadline + RULES.settleMs));
+      expect(later.step).toBe(room.step + 1);
+    }
   });
 
   test('a turn ends when the last player is done', () => {
