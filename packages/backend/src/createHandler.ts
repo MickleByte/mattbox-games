@@ -22,6 +22,7 @@ import {
   timeUp,
   viewFor,
 } from '@mattbox/game';
+import { numbersFrom } from './numbersFrom';
 import { parseClientMessage } from './parseClientMessage';
 import type { Send } from './sender';
 import type { Store, StoredRoom } from './store';
@@ -109,36 +110,41 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
 
   async function create(
     connectionId: string,
-    message: Extract<ClientMessage, { type: 'create' }>,
+    { token, timers }: Extract<ClientMessage, { type: 'create' }>,
   ): Promise<void> {
+    const host = { role: 'host' } as const;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      // The code follows from the token, so asking twice finds the same room, not a second one.
+      const code = createRoomCode(numbersFrom(`${token} ${attempt}`));
       const room = createRoom({
-        code: createRoomCode(randomInt),
-        timers: resolveTimers(message.timers),
-        host: { token: newId(), connectionId },
+        code,
+        timers: resolveTimers(timers),
+        host: { token, connectionId },
       });
       const stored = { room, version: 1 };
-      if (await store.saveRoom(stored, 0, now())) {
-        return seat(connectionId, stored, { role: 'host' });
-      }
+      if (await store.saveRoom(stored, 0, now())) return seat(connectionId, stored, host);
+      const taken = await store.loadRoom(code, now());
+      if (taken?.room.host.token !== token) continue;
+      const mine = await changeRoom(code, (room) => sitDown(room, host, connectionId));
+      return seat(connectionId, mine, host);
     }
     throw new Error('Gave up finding a free room code');
   }
 
   async function join(
     connectionId: string,
-    { code, name }: Extract<ClientMessage, { type: 'join' }>,
+    { code, name, token }: Extract<ClientMessage, { type: 'join' }>,
   ): Promise<void> {
     const parsed = parseRoomCode(code);
     if (!parsed) throw new Refusal('no-room');
     const id = newId();
-    const token = newId();
-    const stored = await changeRoom(parsed, (room) =>
-      // A double tap must not seat the same phone twice.
-      memberByConnection(room, connectionId)
-        ? room
-        : addPlayer(room, { id, token, connectionId, name }),
-    );
+    const stored = await changeRoom(parsed, (room) => {
+      // A double tap, or a phone that never heard that it was in, must not take a second seat.
+      const known = memberByToken(room, token);
+      if (known) return sitDown(room, known, connectionId);
+      if (memberByConnection(room, connectionId)) return room;
+      return addPlayer(room, { id, token, connectionId, name });
+    });
     await seat(connectionId, stored, requireMember(stored.room, connectionId));
   }
 
@@ -153,7 +159,7 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
       const member = memberByToken(room, token);
       if (!member) throw new Refusal('lost-seat');
       replaced = seatOf(room, member).connectionId;
-      return replaced === connectionId ? room : setConnection(room, member, connectionId);
+      return sitDown(room, member, connectionId);
     });
     if (replaced && replaced !== connectionId) await send(replaced, { type: 'replaced' });
     await seat(connectionId, stored, requireMember(stored.room, connectionId));
@@ -244,6 +250,11 @@ export function createHandler({ store, send, now, randomInt, newId }: Dependenci
     }
     return { statusCode: 200 };
   };
+}
+
+function sitDown(room: Room, member: Member, connectionId: string): Room {
+  const isThere = seatOf(room, member).connectionId === connectionId;
+  return isThere ? room : setConnection(room, member, connectionId);
 }
 
 function requireMember(room: Room, connectionId: string): Member {

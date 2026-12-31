@@ -1,6 +1,6 @@
 import type { RoomView, ServerMessage } from '@mattbox/game';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { CONNECT_WITHIN_MS, DOUBLE_TAP_MS, ShowClient } from './ShowClient';
+import { CONNECT_WITHIN_MS, ShowClient } from './ShowClient';
 import { seats } from './seats';
 
 class FakeSocket extends EventTarget {
@@ -8,7 +8,7 @@ class FakeSocket extends EventTarget {
   static readonly OPEN = 1;
   static all: FakeSocket[] = [];
   readyState = 0;
-  sent: { type: string }[] = [];
+  sent: { type: string; token?: string }[] = [];
   constructor(readonly url: string) {
     super();
     FakeSocket.all.push(this);
@@ -222,24 +222,43 @@ test('joining before the connection opens happens as soon as it does', async () 
   const client = new ShowClient(null);
   client.start();
   const join = { type: 'join', code: 'KVTR', name: 'Jo' } as const;
-  client.send(join);
+  client.enter(join);
   expect(client.getState().problem).toBeNull();
   const first = await socket(1);
-  client.send(join);
+  client.enter(join);
   expect(first.sent).toEqual([]);
   first.open();
-  expect(first.sent).toEqual([join]);
+  expect(first.sent).toEqual([{ ...join, token: expect.stringMatching(/^[0-9a-f]{32}$/) }]);
 });
 
-test('tapping “Host” twice opens one room, but trying again later works', async () => {
+test.each([
+  { type: 'create', timers: {} } as const,
+  { type: 'join', code: 'KVTR', name: 'Jo' } as const,
+])('asks to $type with the same token until there is an answer', async (entry) => {
   const { client, first } = await start();
-  const create = { type: 'create', timers: {} } as const;
-  client.send(create);
-  client.send(create);
-  expect(first.sent).toHaveLength(1);
-  await vi.advanceTimersByTimeAsync(DOUBLE_TAP_MS);
-  client.send(create);
-  expect(first.sent).toHaveLength(2);
+  client.enter(entry);
+  client.enter(entry);
+  first.close();
+  const second = await socket(2);
+  second.open();
+  const token = first.sent[0]?.token;
+  expect([...first.sent, ...second.sent].map((message) => message.token)).toEqual(
+    Array.from({ length: 3 }, () => token),
+  );
+
+  second.receive({ type: 'refused', reason: 'name-taken', message: 'Taken' });
+  client.enter(entry);
+  expect(second.sent.at(-1)?.token).not.toBe(token);
+});
+
+test('once seated, a reconnect takes the seat instead of joining again', async () => {
+  const { client, first } = await start();
+  client.enter({ type: 'join', code: 'KVTR', name: 'Jo' });
+  first.receive({ type: 'seated', ...seat });
+  first.close();
+  const second = await socket(2);
+  second.open();
+  expect(second.sent.map(({ type }) => type)).toEqual(['rejoin']);
 });
 
 test('taking an old seat before the connection opens asks for it once', async () => {
