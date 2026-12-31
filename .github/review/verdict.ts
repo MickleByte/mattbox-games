@@ -65,10 +65,18 @@ function list(heading: string, findings: Finding[]): string {
   return `\n\n### ${heading}\n\n${items.join('\n')}`;
 }
 
-/** `round` names one answer from the reviewer, so that reporting it twice does not count twice. */
-export function formatComment(review: Review, sha: string, round = 'none'): string {
+/**
+ * `round` names one answer from the reviewer, so that reporting it twice does not count twice.
+ * `report` names the attempt that posted it.
+ */
+export function formatComment(
+  review: Review,
+  sha: string,
+  round = 'none',
+  report = 'none',
+): string {
   const isAnswer = review.outcome !== 'unavailable';
-  const about = `outcome=${review.outcome} sha=${sha}${isAnswer ? ` round=${round}` : ''}`;
+  const about = `outcome=${review.outcome} sha=${sha}${isAnswer ? ` round=${round} report=${report}` : ''}`;
   const head = `${MARKER} ${about} -->\n`;
   if (review.outcome === 'unavailable') {
     return `${head}## Review unavailable\n\nThe reviewer gave no usable verdict for ${sha.slice(0, 7)}. This PR waits, and the review is retried automatically.`;
@@ -90,17 +98,14 @@ export function formatComment(review: Review, sha: string, round = 'none'): stri
 
 const parseMarker = (comment: string) => {
   const match = comment.match(
-    /^<!-- mattbox-review outcome=(\w+) sha=(\w+)(?: round=([\w.]+))? -->/,
+    /^<!-- mattbox-review outcome=(\w+) sha=\w+(?: round=([\w.]+))?(?: report=([\w.]+))? -->/,
   );
-  return match && { outcome: match[1], sha: match[2], round: match[3] };
+  return match && { outcome: match[1], round: match[2], report: match[3] };
 };
 
-/** What the last review of this commit said, if there was one. Takes comments oldest first. */
-export const latestOutcome = (comments: string[], sha: string): string | undefined =>
-  comments
-    .map(parseMarker)
-    .filter((marker) => marker?.sha === sha)
-    .at(-1)?.outcome;
+/** Whether this attempt at a run posted that changes are needed. */
+export const askedForChanges = (comments: string[], report: string): boolean =>
+  comments.map(parseMarker).some((mark) => mark?.outcome === 'fail' && mark.report === report);
 
 /** Counts failed rounds since the last pass. Takes comments oldest first. */
 export function failedRounds(comments: string[]): number {

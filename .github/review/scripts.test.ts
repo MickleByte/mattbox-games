@@ -79,9 +79,10 @@ afterEach(() => {
 });
 
 /** Returns whether the review-openai check passes. */
-async function report(review: string, round = '1.1'): Promise<boolean> {
+async function report(review: string, round = '1.1', attempt = round): Promise<boolean> {
   vi.stubEnv('REVIEW', review);
   vi.stubEnv('ROUND', round);
+  vi.stubEnv('REPORT', attempt);
   vi.resetModules();
   await import('./report.ts');
   return process.exitCode === 0;
@@ -141,27 +142,29 @@ test('runs it again even if nothing could be posted', async () => {
   expect(rerun).toEqual(['actions/runs/2/rerun']);
 });
 
-test('leaves a review alone that asked for changes', async () => {
-  await report('');
-  await report(fail, '1.2');
+test.each([
+  ['asked for changes', '1.2'],
+  ['asked for changes, and only its report had to run twice', '1.1'],
+])('leaves a review alone that %s', async (_, round) => {
+  await report(fail, round, '1.2');
   runs = [run(1, 7, { run_attempt: 2 })];
   await retry();
   expect(rerun).toEqual([]);
 });
 
-test('leaves a review alone that passed, even if only its report had to run twice', async () => {
-  refuseComments = true;
-  await expect(report(pass)).rejects.toThrow('503');
-  refuseComments = false;
-  await report(pass);
-  runs = [run(1, 7, { run_attempt: 2, conclusion: 'success' })];
-  await retry();
-  expect(rerun).toEqual([]);
-});
+test.each(['success', 'cancelled'])(
+  'leaves a review alone that ended in %s',
+  async (conclusion) => {
+    runs = [run(1, 7, { conclusion })];
+    await retry();
+    expect(rerun).toEqual([]);
+  },
+);
 
 test.each([pass, fail])('an earlier verdict does not stop a retry', async (review) => {
   await report(review, '2.1');
-  await report('', '2.2');
+  refuseComments = true;
+  await expect(report('', '2.2')).rejects.toThrow('503');
   runs = [run(2, 7, { run_attempt: 2 })];
   await retry();
   expect(rerun).toEqual(['actions/runs/2/rerun']);
@@ -184,9 +187,9 @@ test('finds a review however many newer ones other pull requests have had', asyn
   expect(rerun).toEqual(['actions/runs/2/rerun']);
 });
 
-test('leaves running and cancelled reviews and forks alone', async () => {
-  pulls = [pull(7), pull(8), pull(9, 'a/fork')];
-  runs = [run(1, 7, { status: 'in_progress' }), run(2, 8, { conclusion: 'cancelled' }), run(3, 9)];
+test('leaves running reviews and forks alone', async () => {
+  pulls = [pull(7), pull(9, 'a/fork')];
+  runs = [run(1, 7, { status: 'in_progress' }), run(3, 9)];
   await retry();
   expect(rerun).toEqual([]);
 });
