@@ -4,7 +4,7 @@ Every deploy uses the same steps, in `deploy-and-test.yml`: build, deploy, smoke
 
 ## Pull requests
 
-`preview.yml` gives each PR its own stack, `mattbox-pr-<number>`. Its URL is the PR's "View deployment" link. The stack is deleted when the PR closes, and an hourly job deletes any that were missed. PRs from forks are never deployed.
+`preview.yml` gives each PR its own stack, `mattbox-pr-<number>`. Its URL is the PR's "View deployment" link. The stack is deleted when the PR closes, and an hourly job deletes any that were missed, two hours after their PR closed. PRs from forks are never deployed.
 
 ## Prod
 
@@ -26,7 +26,9 @@ The database is kept through deploys and rollbacks, so changes to what is stored
 
 In Settings > Secrets and variables > Actions > Variables, set `DEPLOY_FREEZE` to `true`. Merges still go into `main`, but wait. A deploy that has already started will finish.
 
-Delete the variable to lift the freeze. The latest `main` deploys within half an hour, or straight away if you run the Prod workflow by hand.
+Delete the variable to lift the freeze, and the latest `main` is deployed.
+
+Both changes are picked up within half an hour, or straight away if you run the Prod workflow by hand.
 
 ## Try a failed deploy again
 
