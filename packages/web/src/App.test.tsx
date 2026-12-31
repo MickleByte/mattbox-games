@@ -116,6 +116,13 @@ test('the TV still shows who is away once the show is on', () => {
   expect(screen.getAllByText('Away')).toHaveLength(1);
 });
 
+test('a phone in the lobby shows who has joined, and who is away', () => {
+  const players = [player('Jo', { id: 'x' }), player('Dan'), player('Priya', { connected: false })];
+  show({ view: lobby({ role: 'player', id: 'x' }, players) });
+  const names = screen.getAllByRole('listitem').map(({ textContent }) => textContent);
+  expect(names).toEqual(['Jo', 'Dan', 'Priya (away)']);
+});
+
 test('a name is shown as text, never as HTML', () => {
   show({ view: lobby({ role: 'player', id: 'x' }, [player('<b>Jo</b>', { id: 'x' })]) });
   expect(screen.getByRole('heading').textContent).toBe('You’re in, <b>Jo</b>');

@@ -28,7 +28,7 @@ export function PhoneShow({ view, me, endsAt, isUpToDate, send }: Props) {
   const common = { me, corner: code };
   const vote = (choice: number) => send({ type: 'vote', step, choice });
 
-  if (isIn(view, 'lobby')) return <PhoneLobby me={me} code={code} />;
+  if (isIn(view, 'lobby')) return <PhoneLobby me={me} players={view.players} code={code} />;
 
   if (isIn(view, 'answering')) {
     const { yours } = view.phase;

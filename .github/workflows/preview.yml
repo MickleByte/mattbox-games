@@ -25,11 +25,9 @@ jobs:
     secrets:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
 
-  # When a pull request closes, and every hour in case that was missed.
+  # Every hour, in case the teardown of a closed pull request was missed.
   find-closed:
-    if: >-
-      github.event_name != 'pull_request' || (github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: preview
@@ -46,30 +44,37 @@ jobs:
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
-          CLOSED: ${{ github.event.pull_request.number }}
         run: |
-          numbers=$CLOSED
-          if [ -z "$numbers" ]; then
-            stacks=$(aws cloudformation describe-stacks --output text \
-              --query "Stacks[?starts_with(StackName, 'mattbox-pr-')].[StackName]")
-            for stack in $stacks; do
-              number=${stack#mattbox-pr-}
-              # Not the ones that closed just now. Their last deploy may still be running, and this
-              # would take the place of a newer one waiting behind it.
-              missed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
-                --jq '.closed_at != null and (.closed_at | fromdate) < now - 7200')
-              [ "$missed" = false ] || numbers="$numbers $number"
-            done
-          fi
+          numbers=
+          stacks=$(aws cloudformation describe-stacks --output text \
+            --query "Stacks[?starts_with(StackName, 'mattbox-pr-')].[StackName]")
+          for stack in $stacks; do
+            number=${stack#mattbox-pr-}
+            # Not the ones that closed just now. Their last deploy may still be running, and this
+            # would take the place of a newer one waiting behind it.
+            if ! missed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
+              --jq '.closed_at != null and (.closed_at | fromdate) < now - 7200'); then
+              echo "::warning::Left $stack alone, because its pull request could not be read"
+            elif [ "$missed" = true ]; then
+              numbers="$numbers $number"
+            fi
+          done
           echo "numbers=$(jq -cn '$ARGS.positional' --args $numbers)" >> "$GITHUB_OUTPUT"
 
   teardown:
     needs: find-closed
-    if: needs.find-closed.outputs.numbers != '[]'
+    # A closed pull request does not wait for a job to find it. It has to queue straight away, so
+    # that if it is reopened, the new deploy comes later and takes this one's place.
+    if: >-
+      !cancelled() && (
+        (github.event.action == 'closed' &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+        (needs.find-closed.result == 'success' && needs.find-closed.outputs.numbers != '[]')
+      )
     strategy:
       fail-fast: false
       matrix:
-        number: ${{ fromJson(needs.find-closed.outputs.numbers) }}
+        number: ${{ fromJson(needs.find-closed.outputs.numbers || format('[{0}]', github.event.pull_request.number)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: preview
