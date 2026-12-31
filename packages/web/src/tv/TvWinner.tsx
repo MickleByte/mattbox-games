@@ -23,17 +23,16 @@ const CONFETTI = Array.from({ length: 46 }, (_, i) => ({
   background: CONFETTI_COLOURS[i % CONFETTI_COLOURS.length],
 }));
 
-export function TvWinner({
-  view,
-  onPlayAgain,
-}: {
-  view: ViewOf<'winner'>;
-  onPlayAgain: () => void;
-}) {
+type Props = { view: ViewOf<'winner'>; onShown: () => void; onPlayAgain: () => void };
+
+export function TvWinner({ view, onShown, onPlayAgain }: Props) {
   const { phase, players, code } = view;
   // Third place first, then second, then the winner.
   const beat = useBeats(WINNER_BEATS, WINNER_MS);
   const isOver = beat >= WINNER_BEATS.length;
+  useEffect(() => {
+    if (isOver) onShown();
+  }, [isOver, onShown]);
   useEffect(() => {
     if (isOver) sounds.play('winner');
     else if (beat > 0) sounds.play('step');

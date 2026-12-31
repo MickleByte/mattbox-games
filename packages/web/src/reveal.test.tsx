@@ -1,7 +1,6 @@
 import type { PublicPlayer, RevealedAnswer, RoomView } from '@mattbox/game';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { PhoneShow } from './phone/PhoneShow';
 import { sounds } from './sound/sounds';
 import { TvShow } from './tv/TvShow';
 
@@ -9,7 +8,6 @@ const names = ['Jo', 'Dan', 'Priya'];
 const players: PublicPlayer[] = names.map((name, monster) => {
   return { id: name, name, monster, connected: true, gone: false };
 });
-const [jo] = players as [PublicPlayer];
 const LENGTH_MS = 9000;
 
 function viewOf(phase: RoomView['phase']): RoomView {
@@ -37,22 +35,16 @@ const winner = (scores: number[]) =>
     }),
   });
 
-const tv = (view: RoomView) =>
-  render(<TvShow view={view} endsAt={performance.now() + LENGTH_MS} send={() => {}} />);
-const phone = (view: RoomView) =>
-  render(
-    <PhoneShow
-      view={view}
-      me={jo}
-      endsAt={performance.now() + LENGTH_MS}
-      isUpToDate
-      send={() => {}}
-    />,
-  );
+const send = vi.fn();
+const screenFor = (view: RoomView, isUpToDate = true) => (
+  <TvShow view={view} endsAt={performance.now() + LENGTH_MS} isUpToDate={isUpToDate} send={send} />
+);
+const tv = (view: RoomView) => render(screenFor(view));
 const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
 
 beforeEach(() => {
   vi.useFakeTimers();
+  send.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -74,12 +66,24 @@ test('the TV shows the votes first, and only then who wrote what', async () => {
   ]);
 });
 
-test('a phone gives nothing away, even if the TV hears a second later', async () => {
-  phone(REVEAL);
-  await wait(3240 + 1000);
-  expect(screen.getByText('Drum roll…')).toBeDefined();
-  await wait(1000);
-  expect(screen.getByText('You won that one')).toBeDefined();
+test('the TV says when it has shown a result, and says it again after a drop', async () => {
+  const { rerender } = tv(REVEAL);
+  await wait(3000);
+  expect(send).not.toHaveBeenCalled();
+  await wait(300);
+  expect(send.mock.calls).toEqual([[{ type: 'shown', step: 5 }]]);
+  rerender(screenFor(REVEAL, false));
+  rerender(screenFor(REVEAL));
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('the host hears when someone joins', () => {
+  const play = vi.spyOn(sounds, 'play');
+  const lobby = viewOf({ name: 'lobby' });
+  const { rerender } = tv({ ...lobby, players: players.slice(0, 1) });
+  expect(play).not.toHaveBeenCalled();
+  rerender(screenFor({ ...lobby, players: players.slice(0, 2) }));
+  expect(play.mock.calls).toEqual([['join']]);
 });
 
 test('the winner comes last', async () => {

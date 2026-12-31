@@ -53,6 +53,11 @@ export function skip(room: Room, step: number, context: Context): Room {
   return step === room.step ? moveOn(room, context) : room;
 }
 
+/** Lets phones have the result that the TV has just revealed. */
+export function markShown(room: Room, step: number): Room {
+  return step === room.step && room.shownStep !== step ? { ...room, shownStep: step } : room;
+}
+
 /** Goes straight to the winner, on the scores so far. */
 export function endGame(room: Room): Room {
   const isPlaying = room.phase.name !== 'lobby' && room.phase.name !== 'winner';

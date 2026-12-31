@@ -33,6 +33,8 @@ export type Room = {
   phase: Phase;
   /** Rises each time the phase changes, so a message meant for an earlier one can be spotted. */
   step: number;
+  /** The step whose result the TV has finished revealing. Until then, phones are not told it. */
+  shownStep?: number;
   deck: Deck | null;
   usedPrompts: string[];
 };

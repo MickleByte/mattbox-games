@@ -531,6 +531,10 @@ describe('host controls', () => {
     await tv.send({ type: 'skip', step: tv.view().step });
     expect(tv.view().phase.name).toBe('scoreboard');
     await tv.send({ type: 'end-game' });
+    expect(phones[1]?.view().phase.name).toBe('suspense');
+    await phones[1]?.send({ type: 'shown', step: tv.view().step });
+    expect(phones[1]?.last('refused')?.reason).toBe('not-host');
+    await tv.send({ type: 'shown', step: tv.view().step });
     expect(phones[1]?.view().phase.name).toBe('winner');
     expect(phones[0]?.inbox.filter(({ type }) => type === 'view')).toHaveLength(viewsBefore ?? 0);
   });
