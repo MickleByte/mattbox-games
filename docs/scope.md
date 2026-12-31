@@ -27,5 +27,5 @@ A party game for 3-8 people in one room. A TV or laptop shows the host screen, a
 - Clocks on screen reach zero two seconds early, and anything still in a phone's answer box is sent then, so last-gasp answers count.
 - A missing answer loses to a submitted one. If both are missing, the matchup is skipped.
 - **Final:** everyone answers the same prompt, then votes for one answer that is not their own. Points are tripled. Ties are joint wins.
-- The host can skip ahead, end the show, or remove a player. Answers a removed player already sent still count, and nobody waits for them. With fewer than three players left, the show goes to the winner.
+- The host can skip ahead, end the show, or remove a player. Answers a removed player already sent still count, and nobody waits for them. For the rest of that round the vote count is hidden and each vote runs its full time, because either could give away who wrote what. With fewer than three players left, the show goes to the winner.
 - Default timers are 90 seconds to answer and 20 to vote. All timers are configurable so tests run quickly.
