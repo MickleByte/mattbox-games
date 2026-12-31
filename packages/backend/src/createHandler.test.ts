@@ -13,7 +13,7 @@ const names = (view: { players: { name: string }[] }) => view.players.map(({ nam
 
 test('answers a ping', async () => {
   const screen = await backend.connect();
-  await screen.send({ type: 'ping', id: '7' });
+  await screen.send({ type: 'ping', id: '7', isSeated: false });
   expect(screen.last('pong')).toEqual({ type: 'pong', id: '7' });
 });
 
@@ -162,10 +162,11 @@ describe('asking again because the answer got lost', () => {
     const two = await backend.openRoom();
     const [jo] = one.phones;
     await jo?.send({ type: 'join', code: two.code, name: 'Jo', token });
-    expect(jo?.last('refused')).toMatchObject({ reason: 'bad-message', token });
+    expect(jo?.last('refused')).toMatchObject({ reason: 'bad-message' });
     expect(jo?.view().code).toBe(one.code);
     expect(one.tv.view().players).toMatchObject([{ connected: true }]);
-    expect(two.tv.view().players).toMatchObject([{ connected: false }]);
+    expect(two.tv.view().players).toEqual([]);
+    expect(jo?.inbox.filter(({ type }) => type === 'refused')).toHaveLength(1);
   });
 
   test('two joins at once from one connection leave it in one room', async () => {
@@ -182,7 +183,7 @@ describe('asking again because the answer got lost', () => {
       if (message.type === 'view') expect(message.view.code).toBe(code);
     }
     for (const room of rooms) {
-      expect(room.tv.view().players).toMatchObject([{ connected: room.code === code }]);
+      expect(room.tv.view().players).toHaveLength(room.code === code ? 1 : 0);
     }
   });
 
@@ -192,18 +193,14 @@ describe('asking again because the answer got lost', () => {
     const copy = await backend.connect();
     await copy.send({ type: 'rejoin', code, token: jo?.seat().token ?? '' });
     if (jo) jo.inbox.length = 0;
-    await jo?.send({ type: 'ping', id: '1' });
+    await jo?.send({ type: 'ping', id: '1', isSeated: true });
     expect(jo?.last('replaced')).toBeDefined();
     expect(copy.last('replaced')).toBeUndefined();
-  });
 
-  test('a refusal says which request it answers', async () => {
-    const { phones, code } = await backend.openRoom(['Jo']);
-    const other = await backend.connect();
-    await other.send({ type: 'join', code, name: 'Jo', token });
-    expect(other.last('refused')).toMatchObject({ reason: 'name-taken', token });
-    await phones[0]?.send({ type: 'start' });
-    expect(phones[0]?.last('refused')).not.toHaveProperty('token');
+    // One that is still joining has nothing to lose.
+    if (jo) jo.inbox.length = 0;
+    await jo?.send({ type: 'ping', id: '2', isSeated: false });
+    expect(jo?.last('replaced')).toBeUndefined();
   });
 
   test('a TV gets the room it already has, with everyone still in it', async () => {
@@ -313,7 +310,7 @@ describe('coming back', () => {
     const { tv, phones } = await backend.openRoom(['Jo', 'Dan']);
     phones[0]?.vanish();
     expect(tv.view().players[0]?.connected).toBe(true);
-    await phones[1]?.send({ type: 'ping', id: '1' });
+    await phones[1]?.send({ type: 'ping', id: '1', isSeated: true });
     expect(tv.view().players).toMatchObject([{ connected: false }, { connected: true }]);
   });
 
