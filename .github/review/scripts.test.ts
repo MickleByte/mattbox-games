@@ -253,9 +253,20 @@ test('one that GitHub refuses to run again does not hold up the others', async (
   expect(rerun).toEqual(['12/rerun-failed-jobs']);
 });
 
-test('asks for a person after twelve attempts', async () => {
+test('asks for a person after twelve attempts without a verdict', async () => {
+  await report('', '2.12');
   runs = [run(2, 7, { run_attempt: 12 })];
   await retry();
   expect(rerun).toEqual([]);
   expect(labels).toEqual(['needs-human']);
+});
+
+test('still reports a verdict that only came on the twelfth attempt', async () => {
+  await report('', '2.11');
+  refuseComments = true;
+  await expect(report(pass, '2.12')).rejects.toThrow('503');
+  runs = [run(2, 7, { run_attempt: 12 })];
+  await retry();
+  expect(rerun).toEqual(['2/rerun-failed-jobs']);
+  expect(labels).toEqual([]);
 });
