@@ -3,7 +3,8 @@ import { once } from 'node:events';
 import { connect } from 'node:net';
 import { ApiGatewayManagementApiClient } from '@aws-sdk/client-apigatewaymanagementapi';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { createRoom, resolveTimers } from '@mattbox/game';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createHandler } from '../src/createHandler';
@@ -23,7 +24,13 @@ beforeAll(async () => {
   db = DynamoDBDocumentClient.from(new DynamoDBClient(database.config));
   const store = dynamoStore(db, TABLE);
   gateway = await startGateway(0, (event) =>
-    createHandler({ store, send: (...args) => send(...args), now: Date.now })(event),
+    createHandler({
+      store,
+      send: (...args) => send(...args),
+      now: Date.now,
+      randomInt: () => 0,
+      newId: () => 'id',
+    })(event),
   );
   send = apiGatewaySender(
     new ApiGatewayManagementApiClient({
@@ -49,16 +56,18 @@ test('sending to a closed connection reports that it has gone', async () => {
   expect(await send('nobody', { type: 'pong', id: '1' })).toBe(false);
 });
 
-test('the database refuses a write whose condition fails', async () => {
-  const Item = { pk: 'ROOM#TEST', sk: 'META', version: 1 };
-  const create = () =>
-    db.send(
-      new PutCommand({ TableName: TABLE, Item, ConditionExpression: 'attribute_not_exists(pk)' }),
-    );
-  await create();
-  await expect(create()).rejects.toMatchObject({ name: 'ConditionalCheckFailedException' });
-  const { pk, sk } = Item;
-  expect((await db.send(new GetCommand({ TableName: TABLE, Key: { pk, sk } }))).Item).toEqual(Item);
+test('a save based on an old version is refused', async () => {
+  const store = dynamoStore(db, TABLE);
+  const room = createRoom({
+    code: 'KVTR',
+    timers: resolveTimers(),
+    host: { token: 't', connectionId: null, connectedAt: 0 },
+  });
+  expect(await store.saveRoom({ room, version: 1 }, 0, 1000)).toBe(true);
+  expect(await store.saveRoom({ room, version: 1 }, 0, 1000)).toBe(false);
+  expect(await store.saveRoom({ room, version: 2 }, 1, 1000)).toBe(true);
+  expect(await store.saveRoom({ room, version: 2 }, 1, 1000)).toBe(false);
+  expect(await store.loadRoom('KVTR', 1000)).toEqual({ room, version: 2 });
 });
 
 test('a malformed connection ID is refused, and the server carries on', async () => {

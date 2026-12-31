@@ -1,0 +1,183 @@
+.tv {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  overflow: hidden;
+}
+
+.tv-stage {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  transform-origin: 0 0;
+  background: url("/art/stage.svg");
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.tv-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tv-sign {
+  position: absolute;
+  left: 164px;
+  top: 36px;
+  width: 952px;
+  height: 96px;
+  padding: 8px 20px;
+  color: var(--marquee-ink);
+  font: 400 1em / 1.1 var(--display);
+}
+
+.tv-sign-text {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  height: 100%;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.tv-corner {
+  position: absolute;
+  top: 30px;
+  width: 124px;
+  color: #fff;
+  font-size: 24px;
+  text-align: center;
+}
+
+.tv-corner strong {
+  display: block;
+  font-size: 34px;
+  font-weight: 900;
+}
+
+.tv-corner-left {
+  left: 16px;
+}
+
+.tv-corner-right {
+  right: 16px;
+}
+
+.lobby-card {
+  position: absolute;
+  left: 180px;
+  top: 168px;
+  width: 920px;
+  height: 262px;
+  padding: 22px 28px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border-radius: 20px;
+  background: #fff;
+}
+
+.lobby-card svg {
+  flex: none;
+}
+
+.lobby-code {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 26px;
+}
+
+.lobby-address {
+  margin-bottom: 8px;
+  color: var(--curtain);
+  font-size: 25px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.lobby-code strong {
+  font-size: 118px;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: 6px;
+}
+
+.lobby-start {
+  flex: none;
+  width: 204px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 24px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.lobby-start button {
+  height: 116px;
+  font-size: 34px;
+}
+
+.cast {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 80px;
+  margin: 0;
+  padding: 0 104px;
+  display: flex;
+  justify-content: center;
+  background: linear-gradient(var(--gold) 8px, #5e2c17 8px);
+  list-style: none;
+}
+
+.cast li {
+  position: relative;
+  flex: 0 1 174px;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.cast .art {
+  position: absolute;
+  bottom: 74px;
+  width: min(196px, 145%);
+}
+
+.cast-name {
+  width: 100%;
+  height: 72px;
+  margin-top: 8px;
+  line-height: 72px;
+  color: #fff;
+  font-weight: 900;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cast-name[data-wrapped] {
+  /* Three lines at 24px. Only full-width letters need that many. */
+  align-content: center;
+  line-height: 1;
+  white-space: normal;
+}
+
+.cast .away .art {
+  opacity: 0.35;
+}
+
+.cast-away {
+  position: absolute;
+  bottom: 150px;
+  padding: 6px 14px 2px;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 24px;
+  font-weight: 900;
+}

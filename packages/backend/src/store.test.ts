@@ -1,37 +1,71 @@
-import { expect, test, vi } from 'vitest';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { createRoom, resolveTimers } from '@mattbox/game';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { startDatabase } from '../local/database';
 import { dynamoStore } from './store';
 
-const Item = { pk: 'CONNECTION#c1', sk: 'META', lastSeenAt: 1_000_500, ttl: 1000 + 10_800 };
+let database: Awaited<ReturnType<typeof startDatabase>>;
+let db: DynamoDBDocumentClient;
+beforeAll(async () => {
+  database = await startDatabase('test');
+  db = DynamoDBDocumentClient.from(new DynamoDBClient(database.config));
+});
+afterAll(() => database.stop());
 
-test('connections expire, in seconds as DynamoDB expects', async () => {
-  const send = vi.fn(async () => ({}));
-  await dynamoStore({ send }, 'table').addConnection('c1', 1_000_500);
-  expect(send).toHaveBeenCalledWith(
-    expect.objectContaining({ input: { TableName: 'table', Item } }),
+test('connections expire three hours after they were last heard from, in whole seconds', async () => {
+  const store = dynamoStore(db, 'test');
+  const Key = { pk: 'CONNECTION#c1', sk: 'META' };
+  const ttl = async () =>
+    (await db.send(new GetCommand({ TableName: 'test', Key }))).Item?.ttl as number;
+
+  await store.addConnection('c1', 1_000_500);
+  expect(await ttl()).toBe(1000 + 3 * 60 * 60);
+  await store.touchConnection('c1', 1_500_500);
+  expect(await ttl()).toBe(1500 + 3 * 60 * 60);
+  await store.bindConnection('c1', 'KVTR', 2_000_500);
+  expect(await ttl()).toBe(2000 + 3 * 60 * 60);
+});
+
+test('a connection belongs to one room for good', async () => {
+  const store = dynamoStore(db, 'test');
+  await store.addConnection('c3', 0);
+  const bound = await Promise.all(
+    ['KVTR', 'BCDF'].map((code) => store.bindConnection('c3', code, 0)),
   );
+  expect(bound.sort()).toEqual([false, true]);
+  const code = (await store.roomCodeFor('c3')) ?? '';
+  expect(await store.bindConnection('c3', code, 0)).toBe(true);
 });
 
 test('a late message cannot bring back a connection that has closed', async () => {
-  const refused = Object.assign(new Error(), { name: 'ConditionalCheckFailedException' });
-  const send = vi.fn(async () => Promise.reject(refused));
-  await dynamoStore({ send }, 'table').touchConnection('c1', 1_000_500);
-  const ConditionExpression = 'attribute_exists(pk)';
-  expect(send).toHaveBeenCalledWith(
-    expect.objectContaining({ input: { TableName: 'table', Item, ConditionExpression } }),
-  );
+  const store = dynamoStore(db, 'test');
+  await store.addConnection('c2', 0);
+  await store.removeConnection('c2');
+  await store.touchConnection('c2', 0);
+  expect(await store.bindConnection('c2', 'KVTR', 0)).toBe(false);
+  const Key = { pk: 'CONNECTION#c2', sk: 'META' };
+  expect((await db.send(new GetCommand({ TableName: 'test', Key }))).Item).toBeUndefined();
 });
 
 test('any other failure to keep a connection is reported', async () => {
-  const send = vi.fn(async () => Promise.reject(new Error('down')));
-  await expect(dynamoStore({ send }, 'table').touchConnection('c1', 0)).rejects.toThrow('down');
+  const send = async () => Promise.reject(new Error('down'));
+  const store = dynamoStore({ send } as never, 'test');
+  await expect(store.touchConnection('c1', 0)).rejects.toThrow('down');
+  await expect(store.bindConnection('c1', 'KVTR', 0)).rejects.toThrow('down');
 });
 
-test('removes a connection by its key', async () => {
-  const send = vi.fn(async () => ({}));
-  await dynamoStore({ send }, 'table').removeConnection('c1');
-  expect(send).toHaveBeenCalledWith(
-    expect.objectContaining({
-      input: { TableName: 'table', Key: { pk: 'CONNECTION#c1', sk: 'META' } },
-    }),
-  );
+test('a slow save cannot overwrite a newer room that got the same code', async () => {
+  const store = dynamoStore(db, 'test');
+  const HOURS = 60 * 60 * 1000;
+  const roomOf = (token: string) =>
+    createRoom({
+      code: 'KVTR',
+      timers: resolveTimers({}),
+      host: { token, connectionId: null, connectedAt: 0 },
+    });
+  await store.saveRoom({ room: roomOf('old'), version: 1 }, 0, 0);
+  expect(await store.saveRoom({ room: roomOf('new'), version: 1 }, 0, 7 * HOURS)).toBe(true);
+  expect(await store.saveRoom({ room: roomOf('old'), version: 2 }, 1, 7 * HOURS)).toBe(false);
+  expect(await store.saveRoom({ room: roomOf('new'), version: 2 }, 1, 7 * HOURS)).toBe(true);
 });

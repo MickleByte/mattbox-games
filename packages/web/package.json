@@ -11,6 +11,7 @@
     "@fontsource/grandstander": "^6.0.2",
     "@fontsource/shrikhand": "^6.0.0",
     "@mattbox/game": "*",
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

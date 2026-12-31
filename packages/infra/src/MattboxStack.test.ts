@@ -100,5 +100,5 @@ test('lets the backend do only what it needs with the table', () => {
     .flatMap(({ Properties }) => Properties.PolicyDocument.Statement)
     .flatMap(({ Action }) => Action)
     .filter((action: string) => action.startsWith('dynamodb:'));
-  expect(actions).toEqual(['dynamodb:PutItem', 'dynamodb:DeleteItem']);
+  expect(actions).toEqual(['Get', 'Put', 'Update', 'Delete'].map((verb) => `dynamodb:${verb}Item`));
 });

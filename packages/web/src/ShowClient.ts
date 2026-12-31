@@ -1,0 +1,287 @@
+import type { ClientMessage, RoomView, ServerMessage } from '@mattbox/game';
+import { type Entry, type SavedSeat, seats } from './seats';
+
+export type ShowState = {
+  connection: 'connecting' | 'online' | 'offline' | 'replaced';
+  /** What this screen should show, or null when it has no seat. */
+  view: RoomView | null;
+  /** True from asking for a seat until there is an answer. */
+  isEntering: boolean;
+  /** The last thing the backend refused, in words for the player. */
+  problem: string | null;
+};
+
+const PING_EVERY_MS = 60_000;
+const PONG_WITHIN_MS = 5_000;
+export const ASK_AGAIN_AFTER_MS = 5_000;
+/** On a bad network, a browser can sit on a dead attempt for minutes. Trying again is quicker. */
+export const CONNECT_WITHIN_MS = 8_000;
+const RETRY_DELAYS_MS = [300, 1000, 2000, 4000];
+
+/** Each deployment serves its own config.json, so one build works everywhere. */
+async function loadBackendUrl(): Promise<string> {
+  const response = await fetch('/config.json');
+  if (!response.ok) throw new Error(`config.json: ${response.status}`);
+  return ((await response.json()) as { wsUrl: string }).wsUrl;
+}
+
+type WithoutToken<T> = T extends unknown ? Omit<T, 'token'> : never;
+
+/** Not `randomUUID`, which browsers only offer on https and localhost. */
+const createToken = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+
+/** Keeps one screen connected to its room, through locked phones, refreshes and dropped wifi. */
+export class ShowClient {
+  private state: ShowState = {
+    connection: 'connecting',
+    view: null,
+    isEntering: false,
+    problem: null,
+  };
+  private readonly listeners = new Set<() => void>();
+  private socket: WebSocket | null = null;
+  private seat: SavedSeat | null = seats.forThisTab();
+  /** False until the backend has given this connection its seat. Playing before that is refused. */
+  private isSeated = false;
+  /** Sent again until the backend answers it. Its token makes that safe. */
+  private entry: Entry | null = seats.entry();
+  private askTimer: ReturnType<typeof setTimeout> | undefined;
+  private pingId = '';
+  private version = 0;
+  private failures = 0;
+  private attempt = 0;
+  private connectTimer: ReturnType<typeof setTimeout> | undefined;
+  private pongTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(roomInLink: string | null) {
+    // A link to another room wins over the seat this tab had before.
+    if (roomInLink && this.seat?.code !== roomInLink) this.seat = null;
+    const { entry } = this;
+    const isElsewhere = entry?.type === 'create' || entry?.code !== roomInLink;
+    this.setEntry(roomInLink && isElsewhere ? null : entry);
+  }
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  readonly getState = () => this.state;
+
+  /** True while we are finding our way back to a seat, so the join form does not flash up. */
+  get isReturning(): boolean {
+    return this.seat !== null && this.state.view === null;
+  }
+
+  start(): void {
+    this.connect();
+    setInterval(() => this.checkAlive(), PING_EVERY_MS);
+    // A phone that wakes up may be holding a socket that died while it slept.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.checkAlive();
+    });
+    window.addEventListener('online', () => this.checkAlive());
+  }
+
+  /** Sends something that only a seated screen can do. */
+  send(message: ClientMessage): void {
+    if (this.isSeated && this.post(message)) this.update({ problem: null });
+    else this.update({ problem: 'Hang on, we’re reconnecting. Try again in a moment.' });
+  }
+
+  /**
+   * Opens a room, or joins one. On a slow network, people tap this before we are connected. Only
+   * one request at a time, or a phone could end up in two rooms.
+   */
+  enter(entry: WithoutToken<Entry>): void {
+    if (this.entry) return;
+    this.update({ problem: null });
+    this.setEntry({ ...entry, token: createToken() });
+    this.askForSeat();
+  }
+
+  /** Goes back to a seat, even if another tab has it. That takes a newer connection than its own. */
+  takeSeat(seat: SavedSeat): void {
+    this.seat = seat;
+    seats.saveForThisTab(seat);
+    this.update({ problem: null });
+    this.connect();
+  }
+
+  private setEntry(entry: Entry | null): void {
+    this.entry = entry;
+    seats.saveEntry(entry);
+    this.update({ isEntering: entry !== null });
+  }
+
+  /** Asks for a new seat, or for the old one back, until there is an answer. */
+  private askForSeat(): void {
+    clearTimeout(this.askTimer);
+    const { entry, seat, isSeated } = this;
+    if (entry) this.post(entry);
+    else if (seat && !isSeated) this.post({ type: 'rejoin', code: seat.code, token: seat.token });
+    else return;
+    this.askTimer = setTimeout(() => {
+      // No answer yet. A ping finds out whether the connection is any good.
+      if (this.socket?.readyState === WebSocket.OPEN) this.checkAlive();
+      this.askForSeat();
+    }, ASK_AGAIN_AFTER_MS);
+  }
+
+  /** Returns false if there is no open connection. */
+  private post(message: ClientMessage): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
+  }
+
+  /** Takes the seat back from whichever tab replaced this one. */
+  resume(): void {
+    this.connect();
+  }
+
+  private update(change: Partial<ShowState>): void {
+    this.state = { ...this.state, ...change };
+    for (const listener of this.listeners) listener();
+  }
+
+  private async connect(): Promise<void> {
+    clearTimeout(this.retryTimer);
+    const attempt = ++this.attempt;
+    if (this.state.connection !== 'offline') this.update({ connection: 'connecting' });
+    clearTimeout(this.connectTimer);
+    this.connectTimer = setTimeout(() => {
+      this.attempt++;
+      const stalled = this.socket;
+      this.retry();
+      stalled?.close();
+    }, CONNECT_WITHIN_MS);
+    let url: string;
+    try {
+      url = await loadBackendUrl();
+    } catch {
+      if (attempt === this.attempt) this.retry();
+      return;
+    }
+    if (attempt !== this.attempt) return;
+    const previous = this.socket;
+    const socket = new WebSocket(url);
+    this.socket = socket;
+    this.isSeated = false;
+    previous?.close();
+    // Events from a socket we have already given up on are ignored.
+    const current = (handle: (event: MessageEvent) => void) => (event: Event) => {
+      if (this.socket === socket) handle(event as MessageEvent);
+    };
+    socket.addEventListener(
+      'open',
+      current(() => {
+        clearTimeout(this.connectTimer);
+        this.failures = 0;
+        this.update({ connection: 'online' });
+        this.askForSeat();
+      }),
+    );
+    socket.addEventListener(
+      'message',
+      current(({ data }) => this.receive(JSON.parse(data))),
+    );
+    socket.addEventListener(
+      'close',
+      current(() => this.retry()),
+    );
+  }
+
+  private retry(): void {
+    this.socket = null;
+    clearTimeout(this.connectTimer);
+    clearTimeout(this.pongTimer);
+    clearTimeout(this.retryTimer);
+    if (this.state.connection === 'replaced') return;
+    this.update({ connection: 'offline' });
+    const delay = RETRY_DELAYS_MS[Math.min(this.failures++, RETRY_DELAYS_MS.length - 1)];
+    this.retryTimer = setTimeout(() => this.connect(), delay);
+  }
+
+  private checkAlive(): void {
+    if (this.state.connection === 'replaced') return;
+    const socket = this.socket;
+    if (socket?.readyState === WebSocket.CONNECTING) return;
+    if (socket?.readyState !== WebSocket.OPEN) {
+      this.connect();
+      return;
+    }
+    this.pingId = String(Number(this.pingId) + 1);
+    this.post({ type: 'ping', id: this.pingId, isSeated: this.isSeated });
+    clearTimeout(this.pongTimer);
+    this.pongTimer = setTimeout(() => {
+      socket.close();
+      if (this.socket === socket) this.retry();
+    }, PONG_WITHIN_MS);
+  }
+
+  private receive(message: ServerMessage): void {
+    switch (message.type) {
+      case 'pong':
+        // A late answer to an earlier ping says nothing about how things are now.
+        if (message.id === this.pingId) clearTimeout(this.pongTimer);
+        return;
+      case 'seated': {
+        const { code, token, role } = message;
+        clearTimeout(this.askTimer);
+        this.isSeated = true;
+        this.setEntry(null);
+        this.seat = { ...(this.seat?.token === token ? this.seat : {}), code, token, role };
+        seats.save(this.seat);
+        return;
+      }
+      case 'view':
+        this.show(message.version, message.view);
+        return;
+      case 'refused': {
+        const isLost = message.reason === 'lost-seat';
+        if (isLost) this.forgetSeat();
+        // A new connection for the next try, so that late answers to this one cannot reach it.
+        if (isLost || this.entry) this.startAfresh();
+        this.setEntry(null);
+        this.update({ problem: message.message });
+        return;
+      }
+      case 'replaced':
+        this.update({ connection: 'replaced' });
+        this.socket?.close();
+        this.socket = null;
+        return;
+    }
+  }
+
+  private forgetSeat(): void {
+    if (this.seat) seats.clear(this.seat);
+    this.seat = null;
+    this.isSeated = false;
+    this.update({ view: null });
+  }
+
+  private startAfresh(): void {
+    const old = this.socket;
+    this.socket = null;
+    old?.close();
+    this.connect();
+  }
+
+  private show(version: number, view: RoomView): void {
+    // Views can arrive out of order when several things happen at once.
+    if (view.code === this.state.view?.code && version < this.version) return;
+    this.version = version;
+    const { you } = view;
+    const name = you.role === 'player' && view.players.find(({ id }) => id === you.id)?.name;
+    if (name && this.seat && this.seat.name !== name) {
+      this.seat = { ...this.seat, name };
+      if (this.isSeated) seats.save(this.seat);
+    }
+    this.update({ view });
+  }
+}

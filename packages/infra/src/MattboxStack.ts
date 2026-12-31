@@ -55,7 +55,13 @@ export class MattboxStack extends Stack {
       bundling: { format: OutputFormat.CJS, minify: true, sourceMap: true, externalModules: [] },
       environment: { TABLE_NAME: table.tableName, NODE_OPTIONS: '--enable-source-maps' },
     });
-    table.grant(backend, 'dynamodb:PutItem', 'dynamodb:DeleteItem');
+    table.grant(
+      backend,
+      'dynamodb:GetItem',
+      'dynamodb:PutItem',
+      'dynamodb:UpdateItem',
+      'dynamodb:DeleteItem',
+    );
 
     const route = (name: string) => ({
       integration: new WebSocketLambdaIntegration(name, backend),
